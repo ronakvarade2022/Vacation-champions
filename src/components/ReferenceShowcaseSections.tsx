@@ -371,10 +371,22 @@ export const ReferenceShowcaseSections: React.FC<ReferenceShowcaseSectionsProps>
       onNavigateTab('trilingual-dictionary');
     } else if (actionId === 'sl-thought-of-the-day') {
       onNavigateTab('thought-of-the-day');
+    } else if (actionId === 'sl-daily-learning-corner') {
+      onNavigateTab('daily-learning-corner');
+    } else if (actionId === 'sl-math-formula-library') {
+      onNavigateTab('math-formula-library');
+    } else if (actionId === 'sl-grammar-centre') {
+      onNavigateTab('grammar-centre');
+    } else if (actionId === 'sl-essay-writing-centre') {
+      onNavigateTab('essay-writing-centre');
+    } else if (actionId === 'sl-subject-improvement') {
+      onNavigateTab('subject-improvement');
     } else if (actionId === 'sl-additional-curriculum') {
       onNavigateTab('additional-curriculum');
     } else if (actionId === 'sl-creative' || actionId === 'sl-programs') {
       onNavigateTab('other-programs');
+    } else if (actionId === 'pz-games') {
+      onNavigateTab('educational-games');
     } else if (actionId === 'pz-puzzles' || actionId === 'pz-memory') {
       onNavigateTab('puzzles');
     } else if (actionId === 'pz-sudoku') {

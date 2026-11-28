@@ -474,7 +474,11 @@ export interface EducationalVideoLesson {
   providerName: string;
   officialVideoPortalUrl: string;
   dikshaSearchUrl: string;
-  ncertVideoUrl?: string;
+  embedUrl?: string;
+  directVideoUrl?: string;
+  verifiedVideoTitle?: string;
+  verifiedVideoChannel?: string;
+  embeddingUnavailableReason?: string;
   learningObjectives: string[];
   lessonOutline: string[];
   keyTakeaway: string;
@@ -525,6 +529,9 @@ export interface AssignmentItem {
   attachmentUrl?: string;
   studentSubmissionFileName?: string;
   studentSubmissionNote?: string;
+  teacherUid?: string;
+  teacherName?: string;
+  submissionDocId?: string;
 }
 
 export interface FeeRecord {

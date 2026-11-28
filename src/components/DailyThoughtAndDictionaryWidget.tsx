@@ -12,13 +12,21 @@ import {
   BookOpen,
   Calendar,
 } from 'lucide-react';
-import { getThoughtForDate } from '../data/thoughtsOfTheDayData';
 import { getDailyVocabularyWords } from '../data/trilingualDictionaryData';
-import { searchDictionarySuggestions } from '../data/comprehensiveTrilingualLexicon';
+import {
+  searchDictionarySuggestions,
+  type ComprehensiveDictionaryEntry,
+} from '../data/comprehensiveTrilingualLexicon';
 import {
   loadLocalComprehensiveDictionary,
   recordRecentSearchedWord,
+  syncFirebaseDictionaryEntries,
 } from '../services/dictionaryFirestoreService';
+import {
+  resolveThoughtForCalendarDate,
+  syncFirebaseDailyThoughts,
+  type CustomDailyThoughtEntry,
+} from '../services/thoughtsFirestoreService';
 import { speechService } from '../services/speechService';
 
 interface DailyThoughtAndDictionaryWidgetProps {
@@ -30,8 +38,31 @@ export const DailyThoughtAndDictionaryWidget: React.FC<DailyThoughtAndDictionary
   onOpenDictionary,
   onOpenThoughts,
 }) => {
-  const todayInfo = useMemo(() => getThoughtForDate(new Date()), []);
-  const dictionaryEntries = useMemo(() => loadLocalComprehensiveDictionary(), []);
+  const [customThoughtsCatalog, setCustomThoughtsCatalog] = useState<{
+    thoughts: CustomDailyThoughtEntry[];
+    deletedThoughtIds: string[];
+  } | undefined>(undefined);
+  const [dictionaryEntries, setDictionaryEntries] = useState<ComprehensiveDictionaryEntry[]>(() =>
+    loadLocalComprehensiveDictionary()
+  );
+
+  useEffect(() => {
+    let mounted = true;
+    void syncFirebaseDailyThoughts().then((res) => {
+      if (mounted) setCustomThoughtsCatalog(res);
+    });
+    void syncFirebaseDictionaryEntries().then((merged) => {
+      if (mounted) setDictionaryEntries(merged);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const todayInfo = useMemo(
+    () => resolveThoughtForCalendarDate(new Date(), customThoughtsCatalog),
+    [customThoughtsCatalog]
+  );
   const dailyWords = useMemo(
     () => getDailyVocabularyWords(dictionaryEntries, new Date(), 5),
     [dictionaryEntries]

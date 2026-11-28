@@ -444,9 +444,19 @@ export const StudyLibrarySpecialHubs: React.FC<StudyLibrarySpecialHubsProps> = (
           <h3 className="text-lg sm:text-xl font-display font-black text-white">
             Complete Formula Sheets, Metric Conversions &amp; Worked Practice Drills
           </h3>
-          <p className="text-xs sm:text-sm text-slate-300">
-            Curated for {selectedBoard} Board · {selectedClass} (100% Free offline-ready formula reference).
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+            <p className="text-xs sm:text-sm text-slate-300">
+              Curated for {selectedBoard} Board · {selectedClass} (100% Free offline-ready formula reference).
+            </p>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('math-formula-library')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold cursor-pointer"
+            >
+              <span>Open Full Math Formula Library (Classes 1–10)</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
 
         {/* Topic Selector */}
@@ -722,9 +732,29 @@ export const StudyLibrarySpecialHubs: React.FC<StudyLibrarySpecialHubsProps> = (
             </span>
             <span className="text-emerald-300 font-semibold">Maharashtra · CBSE · ICSE</span>
           </div>
-          <h3 className="text-lg sm:text-xl font-display font-black text-white">
-            Parts of Speech, All 12 Tenses, Voice, Reported Speech &amp; Vocabulary Builder
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <h3 className="text-lg sm:text-xl font-display font-black text-white">
+              Parts of Speech, All 12 Tenses, Voice, Reported Speech &amp; Vocabulary Builder
+            </h3>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigateTab('grammar-centre')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold cursor-pointer"
+              >
+                <span>Open 13-Topic Grammar Centre (EN/MR/HI)</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('essay-writing-centre')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
+              >
+                <span>Essay &amp; Writing Centre</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* Grammar Module Tabs */}

@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { AuthModalTab, PortalRegisterRole } from './AuthModal';
 import { PWAInstallButton } from './PWAInstallButton';
-import { DailyThoughtAndDictionaryWidget } from './DailyThoughtAndDictionaryWidget';
 
 export interface PublicLandingHomepageProps {
   onOpenPortal: (role: PortalRegisterRole) => void;
@@ -895,47 +894,6 @@ export function PublicLandingHomepage({
               </div>
             </button>
           </div>
-        </section>
-
-        {/* 4B. DAILY LEARNING CORNER (THOUGHT OF THE DAY & QUICK TRILINGUAL DICTIONARY) */}
-        <section aria-label="Daily Learning Corner" className="w-full space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-            <div>
-              <h2 className="text-lg sm:text-xl font-black text-[#0f296b] tracking-tight">
-                Daily Learning Corner · Thought of the Day &amp; Quick Dictionary
-              </h2>
-              <p className="text-xs sm:text-sm font-semibold text-slate-700">
-                Read today&apos;s trilingual Suvichar and search English–Marathi–Hindi words instantly — free for all visitors
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => onNavigateTab('subject-improvement')}
-                className="px-3.5 py-2 rounded-xl bg-white hover:bg-sky-50 text-[#0f296b] border border-sky-300 text-xs font-extrabold shadow-2xs cursor-pointer transition-colors"
-              >
-                Subject Improvement
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigateTab('educational-games')}
-                className="px-3.5 py-2 rounded-xl bg-white hover:bg-sky-50 text-[#0f296b] border border-sky-300 text-xs font-extrabold shadow-2xs cursor-pointer transition-colors"
-              >
-                Educational Games
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigateTab('printable-centre')}
-                className="px-3.5 py-2 rounded-xl bg-white hover:bg-sky-50 text-[#0f296b] border border-sky-300 text-xs font-extrabold shadow-2xs cursor-pointer transition-colors"
-              >
-                Printable A4 Sheets
-              </button>
-            </div>
-          </div>
-          <DailyThoughtAndDictionaryWidget
-            onOpenDictionary={() => onNavigateTab('trilingual-dictionary')}
-            onOpenThoughts={() => onNavigateTab('thought-of-the-day')}
-          />
         </section>
 
         {/* 5. BOTTOM HIGHLIGHT BAR */}

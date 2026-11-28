@@ -48,21 +48,22 @@
       ],
       "chapterSummary": "Roman numerals represent quantities using I, V, X, L, C, D, M with strict repetition (max 3 times for I, X, C, M; never V, L, D), right-side addition, and left-side subtraction rules.",
       "shortRevisionNotes": {
-        "quickSummary": "I=1, V=5, X=10, L=50, C=100, D=500, M=1000. Never repeat V; repeat I/X at most 3 times. Smaller on right = add; smaller on left = subtract.",
-        "keyPoints": [
+        "onePageSummary": "I=1, V=5, X=10, L=50, C=100, D=500, M=1000. Never repeat V; repeat I/X at most 3 times. Smaller on right = add; smaller on left = subtract.",
+        "quickRevisionPoints": [
           "1–10: I, II, III, IV, V, VI, VII, VIII, IX, X",
-          "11–20: XI, XII, XIII, XIV, XV, XVI, XVII, XVIII, XIX, XX"
+          "11–20: XI, XII, XIII, XIV, XV, XVI, XVII, XVIII, XIX, XX",
+          "Repetition Rule: Repeat I, X, C, M at most 3 times; never repeat V, L, D.",
+          "Common Mistakes to Avoid: Never write 4 as IIII (use IV), 8 as IIX (use VIII), 9 as VIIII (use IX), or 15 as VVV (use XV)."
         ],
-        "formulasToRemember": [
+        "memoryTricks": [
+          "Right = Add (VI = 5 + 1 = 6) · Left = Subtract (IV = 5 − 1 = 4)",
+          "Avoid 4-repetition errors: 4 = IV, 9 = IX, 14 = X + IV = XIV, 19 = X + IX = XIX"
+        ],
+        "importantFacts": [
           "4 = IV (not IIII)",
           "9 = IX (not VIIII)",
           "14 = X + IV = XIV",
           "19 = X + IX = XIX"
-        ],
-        "commonMistakes": [
-          "Writing 4 as IIII or 9 as VIIII (violates max-3 repetition rule).",
-          "Writing 15 as VVV (V can never be repeated).",
-          "Writing 8 as IIX (only one smaller symbol I can be placed on the left)."
         ]
       },
       "textbookExerciseSolutions": [

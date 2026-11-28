@@ -278,7 +278,10 @@ service cloud.firestore {
           isValidId(studentId) && isValidId(assignmentId) &&
           isStudentDocOwner(studentId) &&
           isValidAssignmentUpdate(incoming()) &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'submissionData', 'submittedAt'])
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'submissionData', 'submittedAt',
+            'studentSubmissionNote', 'studentSubmissionFileName', 'teacherRemarks'
+          ])
         );
       }
 
@@ -1595,6 +1598,250 @@ service cloud.firestore {
                        ]);
       allow delete: if isValidId(docId) && (
         isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid)
+      );
+    }
+
+    // 25. Collection: /msz_dictionary_catalog/{docId} (Zero-PII Trilingual Dictionary CMS Catalog)
+    function isValidDictionaryCatalogDoc(data) {
+      return data.keys().hasAll(['id', 'updatedAt']) &&
+             data.keys().hasOnly([
+               'id', 'entries', 'moderationMap', 'deletedWordKeys',
+               'customCategories', 'updatedByUid', 'updatedAt'
+             ]) &&
+             isValidId(data.id) &&
+             (!('entries' in data) || (data.entries is list && data.entries.size() <= 2000)) &&
+             (!('moderationMap' in data) || (data.moderationMap is map && data.moderationMap.size() <= 4000)) &&
+             (!('deletedWordKeys' in data) || (data.deletedWordKeys is list && data.deletedWordKeys.size() <= 2000)) &&
+             (!('customCategories' in data) || (data.customCategories is list && data.customCategories.size() <= 100)) &&
+             (!('updatedByUid' in data) || (data.updatedByUid is string && data.updatedByUid.size() <= 128)) &&
+             data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 50 &&
+             !('email' in data) &&
+             !('mobile' in data) &&
+             !('phone' in data) &&
+             !('passwordHash' in data) &&
+             !('isAdmin' in data) &&
+             !('role' in data);
+    }
+
+    match /msz_dictionary_catalog/{docId} {
+      allow get: if isValidId(docId) && (
+        docId in ['custom_verified_entries_v1', 'moderation_and_categories_v1'] || isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create, update: if isValidId(docId) &&
+                               isAdmin() &&
+                               isValidDictionaryCatalogDoc(incoming()) &&
+                               incoming().id == docId;
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    // 26. Collection: /msz_daily_thoughts_catalog/{docId} (Zero-PII Daily Thought of the Day CMS)
+    function isValidDailyThoughtsCatalogDoc(data) {
+      return data.keys().hasAll(['id', 'updatedAt']) &&
+             data.keys().hasOnly(['id', 'thoughts', 'deletedThoughtIds', 'updatedByUid', 'updatedAt']) &&
+             isValidId(data.id) &&
+             (!('thoughts' in data) || (data.thoughts is list && data.thoughts.size() <= 2000)) &&
+             (!('deletedThoughtIds' in data) || (data.deletedThoughtIds is list && data.deletedThoughtIds.size() <= 2000)) &&
+             (!('updatedByUid' in data) || (data.updatedByUid is string && data.updatedByUid.size() <= 128)) &&
+             data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 50 &&
+             !('email' in data) &&
+             !('mobile' in data) &&
+             !('phone' in data) &&
+             !('passwordHash' in data) &&
+             !('isAdmin' in data) &&
+             !('role' in data);
+    }
+
+    match /msz_daily_thoughts_catalog/{docId} {
+      allow get: if isValidId(docId) && (docId == 'custom_thoughts_v1' || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isValidId(docId) &&
+                               isAdmin() &&
+                               isValidDailyThoughtsCatalogDoc(incoming()) &&
+                               incoming().id == docId;
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    // 27. Collection: /homework_assignments/{assignmentId} (Teacher-dispatched Homework)
+    function isValidHomeworkAssignment(data) {
+      return data.keys().hasAll([
+               'id', 'teacherId', 'teacherUid', 'teacherName',
+               'board', 'classLevel', 'subject', 'title',
+               'dueDate', 'maxScore', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'teacherId', 'teacherUid', 'teacherName',
+               'board', 'classLevel', 'division', 'subject', 'chapterTitle',
+               'title', 'description', 'attachmentName', 'attachmentUrl',
+               'dueDate', 'maxScore', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.id) &&
+             isValidId(data.teacherId) &&
+             isValidId(data.teacherUid) &&
+             data.teacherName is string && data.teacherName.size() > 0 && data.teacherName.size() <= 100 &&
+             data.board in ['Maharashtra', 'CBSE', 'ICSE'] &&
+             data.classLevel is string && data.classLevel.size() > 0 && data.classLevel.size() <= 20 &&
+             (!('division' in data) || (data.division is string && data.division.size() <= 30)) &&
+             data.subject is string && data.subject.size() > 0 && data.subject.size() <= 100 &&
+             (!('chapterTitle' in data) || (data.chapterTitle is string && data.chapterTitle.size() <= 180)) &&
+             data.title is string && data.title.size() > 0 && data.title.size() <= 180 &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 2000)) &&
+             (!('attachmentName' in data) || (data.attachmentName is string && data.attachmentName.size() <= 200)) &&
+             (!('attachmentUrl' in data) || (data.attachmentUrl is string && data.attachmentUrl.size() <= 500)) &&
+             data.dueDate is string && data.dueDate.size() >= 8 && data.dueDate.size() <= 30 &&
+             data.maxScore is number && data.maxScore > 0 && data.maxScore <= 1000 &&
+             data.status in ['ACTIVE', 'CLOSED'] &&
+             data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 50 &&
+             data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 50 &&
+             !('email' in data) &&
+             !('mobile' in data) &&
+             !('phone' in data) &&
+             !('passwordHash' in data) &&
+             !('isAdmin' in data) &&
+             !('role' in data);
+    }
+
+    match /homework_assignments/{assignmentId} {
+      allow get: if isValidId(assignmentId) && (
+        isAdmin() || (
+          isSignedIn() && (
+            existing().teacherUid == request.auth.uid ||
+            existing().status == 'ACTIVE'
+          )
+        )
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && (
+          resource.data.teacherUid == request.auth.uid || (
+            resource.data.status == 'ACTIVE' &&
+            resource.data.board in ['Maharashtra', 'CBSE', 'ICSE'] &&
+            resource.data.classLevel is string &&
+            resource.data.classLevel.size() > 0 &&
+            resource.data.classLevel.size() <= 20
+          )
+        )
+      );
+      allow create: if isValidId(assignmentId) &&
+                       isSignedIn() &&
+                       isValidHomeworkAssignment(incoming()) &&
+                       incoming().id == assignmentId &&
+                       incoming().teacherUid == request.auth.uid && (
+                         isAdmin() || (
+                           isStudentDocOwner(incoming().teacherId) &&
+                           isTeacherAccount(incoming().teacherId)
+                         )
+                       );
+      allow update: if isValidId(assignmentId) &&
+                       isSignedIn() &&
+                       isValidHomeworkAssignment(incoming()) &&
+                       incoming().id == existing().id &&
+                       incoming().teacherId == existing().teacherId &&
+                       incoming().teacherUid == existing().teacherUid &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() || (
+                           existing().teacherUid == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'title', 'description', 'chapterTitle', 'attachmentName',
+                             'attachmentUrl', 'dueDate', 'maxScore', 'status', 'division', 'updatedAt'
+                           ])
+                         )
+                       );
+      allow delete: if isValidId(assignmentId) && (
+        isAdmin() || (isSignedIn() && existing().teacherUid == request.auth.uid)
+      );
+    }
+
+    // 28. Collection: /homework_submissions/{submissionId} (Student Submissions & Teacher Grading)
+    function isValidHomeworkSubmission(data) {
+      return data.keys().hasAll([
+               'id', 'assignmentId', 'teacherUid', 'studentId', 'studentUid', 'studentName',
+               'board', 'classLevel', 'subject', 'status', 'studentSubmissionNote',
+               'submittedAt', 'maxScore', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'assignmentId', 'teacherUid', 'studentId', 'studentUid', 'studentName',
+               'board', 'classLevel', 'subject', 'status', 'studentSubmissionNote',
+               'studentSubmissionFileName', 'submittedAt', 'score', 'maxScore',
+               'teacherFeedback', 'gradedAt', 'gradedByUid', 'updatedAt'
+             ]) &&
+             isValidId(data.id) &&
+             isValidId(data.assignmentId) &&
+             isValidId(data.teacherUid) &&
+             isValidId(data.studentId) &&
+             isValidId(data.studentUid) &&
+             data.studentName is string && data.studentName.size() > 0 && data.studentName.size() <= 100 &&
+             data.board in ['Maharashtra', 'CBSE', 'ICSE'] &&
+             data.classLevel is string && data.classLevel.size() > 0 && data.classLevel.size() <= 20 &&
+             data.subject is string && data.subject.size() > 0 && data.subject.size() <= 100 &&
+             data.status in ['submitted', 'graded'] &&
+             data.studentSubmissionNote is string && data.studentSubmissionNote.size() > 0 && data.studentSubmissionNote.size() <= 3000 &&
+             (!('studentSubmissionFileName' in data) || (data.studentSubmissionFileName is string && data.studentSubmissionFileName.size() <= 200)) &&
+             data.submittedAt is string && data.submittedAt.size() > 0 && data.submittedAt.size() <= 50 &&
+             data.maxScore is number && data.maxScore > 0 && data.maxScore <= 1000 &&
+             (!('score' in data) || (data.score is number && data.score >= 0 && data.score <= data.maxScore)) &&
+             (!('teacherFeedback' in data) || (data.teacherFeedback is string && data.teacherFeedback.size() <= 1500)) &&
+             (!('gradedAt' in data) || (data.gradedAt is string && data.gradedAt.size() <= 50)) &&
+             (!('gradedByUid' in data) || isValidId(data.gradedByUid)) &&
+             data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 50 &&
+             !('email' in data) &&
+             !('mobile' in data) &&
+             !('phone' in data) &&
+             !('passwordHash' in data) &&
+             !('isAdmin' in data) &&
+             !('role' in data);
+    }
+
+    match /homework_submissions/{submissionId} {
+      allow get: if isValidId(submissionId) && (
+        isAdmin() || (
+          isSignedIn() && (
+            existing().studentUid == request.auth.uid ||
+            existing().teacherUid == request.auth.uid
+          )
+        )
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && (
+          resource.data.studentUid == request.auth.uid ||
+          resource.data.teacherUid == request.auth.uid
+        )
+      );
+      allow create: if isValidId(submissionId) &&
+                       isSignedIn() &&
+                       isValidHomeworkSubmission(incoming()) &&
+                       incoming().id == submissionId &&
+                       incoming().studentUid == request.auth.uid &&
+                       incoming().status == 'submitted' &&
+                       !('score' in incoming()) &&
+                       !('gradedByUid' in incoming()) &&
+                       exists(/databases/$(database)/documents/homework_assignments/$(incoming().assignmentId)) &&
+                       get(/databases/$(database)/documents/homework_assignments/$(incoming().assignmentId)).data.teacherUid == incoming().teacherUid;
+      allow update: if isValidId(submissionId) &&
+                       isSignedIn() &&
+                       isValidHomeworkSubmission(incoming()) &&
+                       incoming().id == existing().id &&
+                       incoming().assignmentId == existing().assignmentId &&
+                       incoming().teacherUid == existing().teacherUid &&
+                       incoming().studentUid == existing().studentUid &&
+                       incoming().studentId == existing().studentId && (
+                         isAdmin() || (
+                           existing().studentUid == request.auth.uid &&
+                           existing().status == 'submitted' &&
+                           incoming().status == 'submitted' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'studentSubmissionNote', 'studentSubmissionFileName', 'submittedAt', 'updatedAt'
+                           ])
+                         ) || (
+                           existing().teacherUid == request.auth.uid &&
+                           incoming().status == 'graded' &&
+                           incoming().gradedByUid == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'score', 'teacherFeedback', 'gradedAt', 'gradedByUid', 'updatedAt'
+                           ])
+                         )
+                       );
+      allow delete: if isValidId(submissionId) && (
+        isAdmin() || (isSignedIn() && existing().teacherUid == request.auth.uid)
       );
     }
   }

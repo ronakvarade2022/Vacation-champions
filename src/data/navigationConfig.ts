@@ -40,6 +40,10 @@ export type NavSubActionId =
   | 'sl-core-skills-lab'
   | 'sl-trilingual-dictionary'
   | 'sl-thought-of-the-day'
+  | 'sl-daily-learning-corner'
+  | 'sl-math-formula-library'
+  | 'sl-grammar-centre'
+  | 'sl-essay-writing-centre'
   | 'sl-subject-improvement'
   // SECTION 4: STUDY MATERIAL
   | 'sm-textbook-learning'
@@ -282,6 +286,30 @@ export const MAIN_NAV_MENUS: NavMenuGroupConfig[] = [
         badgeText: '15 QR Tools',
       },
       {
+        id: 'sl-math-formula-library',
+        label: 'Mathematics Formula Library (1–10)',
+        description: 'Board & Class-wise Math formulas, units, definitions, flashcards & A4 sheets',
+        badgeText: 'All Boards',
+      },
+      {
+        id: 'sl-grammar-centre',
+        label: 'Grammar Learning Centre (13 Topics)',
+        description: 'English, Marathi & Hindi grammar rules, examples & interactive drills',
+        badgeText: 'EN • MR • HI',
+      },
+      {
+        id: 'sl-essay-writing-centre',
+        label: 'Essay & Writing Centre (8 Formats)',
+        description: 'Essay, Letter, Story, Notice, Speech, Application & Creative models',
+        badgeText: 'Classes 1–10',
+      },
+      {
+        id: 'sl-daily-learning-corner',
+        label: 'Daily Learning Corner',
+        description: 'Today’s Thought of the Day & Word Spotlight in 3 languages',
+        badgeText: 'Daily Corner',
+      },
+      {
         id: 'sl-trilingual-dictionary',
         label: 'Trilingual Dictionary (EN • मराठी • हिन्दी)',
         description: 'English–Marathi–Hindi Dictionary with pronunciation, synonyms, antonyms, daily vocabulary & A–Z browser for Classes 1–10',
@@ -296,7 +324,7 @@ export const MAIN_NAV_MENUS: NavMenuGroupConfig[] = [
       {
         id: 'sl-core-skills-lab',
         label: 'Vedic Maths, Abacus & Phonics',
-        description: 'Interactive Soroban 7-rod Abacus, 16 Vedic Sutras speed drills & 4-level spoken Phonics lab',
+        description: 'Interactive Soroban 7-rod Abacus, 16 Vedic Sutras & expanded Phonics lab',
         badgeText: 'Interactive Lab',
       },
       {

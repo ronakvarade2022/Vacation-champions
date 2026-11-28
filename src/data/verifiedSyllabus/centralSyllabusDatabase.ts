@@ -106,7 +106,7 @@ const ENRICHMENT_SUBJECTS = new Set<SubjectName>([
 
 function getBoardOfficialPortal(board: EducationBoard): string {
   if (board === 'CBSE') return 'https://ncert.nic.in/textbook.php';
-  if (board === 'ICSE') return 'https://cisce.org/publications/';
+  if (board === 'ICSE') return 'https://diksha.gov.in/cisce/';
   return 'https://books.ebalbharati.in/';
 }
 

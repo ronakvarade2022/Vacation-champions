@@ -169,6 +169,124 @@ export function applyExternalChapterSummaries<
   });
 }
 
+type LegacyShortRevisionShape = Partial<{
+  onePageSummary: string;
+  quickRevisionPoints: string[];
+  memoryTricks: string[];
+  importantFacts: string[];
+  quickSummary: string;
+  keyPoints: string[];
+  formulasToRemember: string[];
+  commonMistakes: string[];
+}>;
+
+function normalizeShortRevisionNotes(
+  overrideNotes: LegacyShortRevisionShape | undefined,
+  baseNotes: ChapterStudyMaterial['shortRevisionNotes'],
+  fallbackSummary: string,
+  fallbackPoints: string[],
+  fallbackFormulas: string[]
+): ChapterStudyMaterial['shortRevisionNotes'] {
+  if (!overrideNotes && !baseNotes) return undefined;
+  const o = overrideNotes || {};
+  const b = baseNotes;
+
+  const onePageSummary =
+    o.onePageSummary ||
+    o.quickSummary ||
+    b?.onePageSummary ||
+    fallbackSummary ||
+    '';
+
+  const quickRevisionPoints = Array.isArray(o.quickRevisionPoints)
+    ? o.quickRevisionPoints
+    : Array.isArray(o.keyPoints)
+    ? o.keyPoints
+    : Array.isArray(b?.quickRevisionPoints)
+    ? b.quickRevisionPoints
+    : fallbackPoints;
+
+  const memoryTricks = Array.isArray(o.memoryTricks)
+    ? o.memoryTricks
+    : Array.isArray(o.commonMistakes)
+    ? o.commonMistakes
+    : Array.isArray(b?.memoryTricks)
+    ? b.memoryTricks
+    : [];
+
+  const importantFacts = Array.isArray(o.importantFacts)
+    ? o.importantFacts
+    : Array.isArray(o.formulasToRemember)
+    ? o.formulasToRemember
+    : Array.isArray(b?.importantFacts)
+    ? b.importantFacts
+    : fallbackFormulas;
+
+  return {
+    onePageSummary,
+    quickRevisionPoints,
+    memoryTricks,
+    importantFacts,
+  };
+}
+
+function mergeChapterSafely(
+  baseChapter: ChapterStudyMaterial | null,
+  verifiedOverride: ChapterStudyMaterial
+): ChapterStudyMaterial {
+  const b = baseChapter;
+  const keyPoints = Array.isArray(verifiedOverride.keyPoints)
+    ? verifiedOverride.keyPoints
+    : b?.keyPoints || [];
+  const formulasAndRules = Array.isArray(verifiedOverride.formulasAndRules)
+    ? verifiedOverride.formulasAndRules
+    : b?.formulasAndRules || [];
+  const solvedExamples = Array.isArray(verifiedOverride.solvedExamples)
+    ? verifiedOverride.solvedExamples
+    : b?.solvedExamples || [];
+  const revisionChecklist = Array.isArray(verifiedOverride.revisionChecklist)
+    ? verifiedOverride.revisionChecklist
+    : b?.revisionChecklist || [];
+  const overview = verifiedOverride.overview || b?.overview || '';
+  const mergedDiagrams = (
+    verifiedOverride.diagramsAndVisuals ?? b?.diagramsAndVisuals
+  )?.map((d) => ({
+    ...d,
+    labels: Array.isArray(d.labels) ? d.labels : [],
+  }));
+
+  return {
+    ...(b || ({} as ChapterStudyMaterial)),
+    ...verifiedOverride,
+    overview,
+    keyPoints,
+    formulasAndRules,
+    solvedExamples,
+    revisionChecklist,
+    detailedExplanation: verifiedOverride.detailedExplanation ?? b?.detailedExplanation,
+    keyDefinitions: verifiedOverride.keyDefinitions ?? b?.keyDefinitions,
+    difficultWordsAndMeanings:
+      verifiedOverride.difficultWordsAndMeanings ?? b?.difficultWordsAndMeanings,
+    diagramsAndVisuals: mergedDiagrams,
+    topicWiseExplanations: verifiedOverride.topicWiseExplanations ?? b?.topicWiseExplanations,
+    textbookExerciseSolutions:
+      verifiedOverride.textbookExerciseSolutions ?? b?.textbookExerciseSolutions,
+    classNotebookExercises: verifiedOverride.classNotebookExercises ?? b?.classNotebookExercises,
+    qaBank: verifiedOverride.qaBank ?? b?.qaBank,
+    additionalPracticeQuestions:
+      verifiedOverride.additionalPracticeQuestions ?? b?.additionalPracticeQuestions,
+    shortRevisionNotes: normalizeShortRevisionNotes(
+      verifiedOverride.shortRevisionNotes as LegacyShortRevisionShape | undefined,
+      b?.shortRevisionNotes,
+      verifiedOverride.chapterSummary || b?.chapterSummary || overview,
+      keyPoints,
+      formulasAndRules
+    ),
+    officialTextbook: verifiedOverride.officialTextbook || b?.officialTextbook,
+    completenessStatus: verifiedOverride.completenessStatus || 'COMPLETE',
+  };
+}
+
 export function mergeSingleExternalVerifiedChapter(
   baseChapter: ChapterStudyMaterial | null,
   chapterNumber: number,
@@ -179,13 +297,7 @@ export function mergeSingleExternalVerifiedChapter(
   }
   const verifiedOverride = externalBundle.chapters.find((c) => c.chapterNumber === chapterNumber);
   if (!verifiedOverride) return baseChapter;
-  if (!baseChapter) return verifiedOverride;
-  return {
-    ...baseChapter,
-    ...verifiedOverride,
-    officialTextbook: verifiedOverride.officialTextbook || baseChapter.officialTextbook,
-    completenessStatus: verifiedOverride.completenessStatus || 'COMPLETE',
-  };
+  return mergeChapterSafely(baseChapter, verifiedOverride);
 }
 
 export function mergeExternalVerifiedChapters(
@@ -200,16 +312,13 @@ export function mergeExternalVerifiedChapters(
     byNumber.set(ch.chapterNumber, ch);
   }
   if (baseChapters.length === 0) {
-    return [...externalBundle.chapters].sort((a, b) => a.chapterNumber - b.chapterNumber);
+    return [...externalBundle.chapters]
+      .sort((a, b) => a.chapterNumber - b.chapterNumber)
+      .map((ch) => mergeChapterSafely(null, ch));
   }
   return baseChapters.map((base) => {
     const verifiedOverride = byNumber.get(base.chapterNumber);
     if (!verifiedOverride) return base;
-    return {
-      ...base,
-      ...verifiedOverride,
-      officialTextbook: verifiedOverride.officialTextbook || base.officialTextbook,
-      completenessStatus: verifiedOverride.completenessStatus || 'COMPLETE',
-    };
+    return mergeChapterSafely(base, verifiedOverride);
   });
 }

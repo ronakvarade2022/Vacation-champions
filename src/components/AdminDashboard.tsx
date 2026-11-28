@@ -952,6 +952,7 @@ export const AdminDashboard: React.FC = () => {
             {activeSubsection === 'students' && (
               <AdminStudentsSection
                 studentsList={studentsList}
+                transactions={transactions}
                 selectedBoardWorkspace={selectedBoardWorkspace}
                 onSelectBoardWorkspace={setSelectedBoardWorkspace}
                 adminPromoteOrCorrectClass={adminPromoteOrCorrectClass}

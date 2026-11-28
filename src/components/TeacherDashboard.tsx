@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import {
   Users,
   GraduationCap,
@@ -34,7 +34,6 @@ import type { UniversalPdfDocument } from '../utils/universalPdfPrintEngine';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 import { SectionLoadingFallback } from './SectionLoadingFallback';
 import { GlobalStudySearchBar, type GlobalSearchJumpTarget } from './StudyLibraryGlobalSearch';
-import { DailyThoughtAndDictionaryWidget } from './DailyThoughtAndDictionaryWidget';
 import { useApp } from '../context/AppContext';
 import type {
   ClassLevel,
@@ -50,6 +49,15 @@ import { getBoardShortLabel } from '../utils/subscriptionAccess';
 import { getSubjectsForClass } from '../data/classCurriculumConfig';
 import { ALL_130_TEACHER_TOOLS, TEACHER_LEARNING_MATERIALS } from '../data/teacherTools/teacherToolsCatalog';
 import { getEffectiveSyllabusForConsumer } from '../services/centralSyllabusService';
+import { auth } from '../services/firebase';
+import {
+  createTeacherHomeworkAssignment,
+  fetchHomeworkAssignmentsForTeacher,
+  fetchHomeworkSubmissionsForTeacher,
+  gradeTeacherHomeworkSubmission,
+  type FirestoreHomeworkAssignment,
+  type FirestoreHomeworkSubmission,
+} from '../services/homeworkFirestoreService';
 
 const TeacherToolsWorkbench = lazyWithRetry(() =>
   import('./teacher/TeacherToolsWorkbench').then((m) => ({ default: m.TeacherToolsWorkbench }))
@@ -109,6 +117,12 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   const [asnAttachmentName, setAsnAttachmentName] = useState<string>('');
   const [asnAttachmentUrl, setAsnAttachmentUrl] = useState<string>('');
   const [asnNotice, setAsnNotice] = useState<string | null>(null);
+  const [asnError, setAsnError] = useState<string | null>(null);
+  const [isDispatchingAsn, setIsDispatchingAsn] = useState<boolean>(false);
+
+  // Cross-account Firestore homework assignments & submissions
+  const [cloudAssignments, setCloudAssignments] = useState<FirestoreHomeworkAssignment[]>([]);
+  const [cloudSubmissions, setCloudSubmissions] = useState<FirestoreHomeworkSubmission[]>([]);
 
   // Student detail modal state
   const [inspectingStudent, setInspectingStudent] = useState<StudentProfile | null>(null);
@@ -120,7 +134,30 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   } | null>(null);
   const [evalScore, setEvalScore] = useState<number>(18);
   const [evalFeedback, setEvalFeedback] = useState<string>('Excellent work! Well explained.');
+  const [evalError, setEvalError] = useState<string | null>(null);
+  const [isSavingEval, setIsSavingEval] = useState<boolean>(false);
   const [printPreviewDoc, setPrintPreviewDoc] = useState<UniversalPdfDocument | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const uid = auth.currentUser?.uid;
+    if (!uid) {
+      setCloudAssignments([]);
+      setCloudSubmissions([]);
+      return;
+    }
+    void Promise.all([
+      fetchHomeworkAssignmentsForTeacher(uid),
+      fetchHomeworkSubmissionsForTeacher(uid),
+    ]).then(([assignments, submissions]) => {
+      if (!active) return;
+      setCloudAssignments(assignments);
+      setCloudSubmissions(submissions);
+    });
+    return () => {
+      active = false;
+    };
+  }, [currentStudent?.id]);
 
   const availableSubjects = useMemo(
     () => getSubjectsForClass(selectedClass, selectedBoard),
@@ -165,16 +202,152 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     });
   }, [studentsList, selectedBoard, selectedClass, selectedDivision, searchQuery]);
 
-  // Aggregate assignments from students in this class
+  // Aggregate assignments from Firestore cross-account records + local roster students
   const classAssignmentsList = useMemo(() => {
     const list: Array<{ student: StudentProfile; assignment: AssignmentItem }> = [];
+    const assignmentsById = new Map<string, FirestoreHomeworkAssignment>();
+    cloudAssignments.forEach((a) => assignmentsById.set(a.id, a));
+
+    const coveredAssignmentIds = new Set<string>();
+    const submissionPairs = new Set<string>();
+
+    // 1. Live cross-account student submissions from Firestore
+    cloudSubmissions.forEach((sub) => {
+      if (sub.board !== selectedBoard || sub.classLevel !== selectedClass) return;
+      const parentAsg = assignmentsById.get(sub.assignmentId);
+      if (
+        selectedDivision !== 'All Divisions' &&
+        parentAsg?.division &&
+        parentAsg.division !== selectedDivision
+      ) {
+        return;
+      }
+      coveredAssignmentIds.add(sub.assignmentId);
+      submissionPairs.add(`${sub.studentId}__${sub.assignmentId}`);
+
+      const matchedLocalStudent = filteredStudents.find((s) => s.id === sub.studentId);
+      const studentObj: StudentProfile = matchedLocalStudent || ({
+        id: sub.studentId,
+        name: sub.studentName,
+        parentName: '',
+        mobile: '',
+        email: '',
+        board: sub.board,
+        classLevel: sub.classLevel,
+        parentConsent: true,
+        points: 0,
+        coins: 0,
+        level: 1,
+        streakDays: 0,
+        lastActiveDate: '',
+        badges: [],
+        plan: 'free',
+        registeredAt: sub.submittedAt,
+        avatar: '🎓',
+        attemptedQuestionIds: [],
+        attemptedPuzzleIds: [],
+        completedStoryIds: [],
+      } as StudentProfile);
+
+      list.push({
+        student: studentObj,
+        assignment: {
+          id: sub.assignmentId,
+          studentId: sub.studentId,
+          title: parentAsg?.title || `${sub.subject} Homework`,
+          subject: sub.subject,
+          dueDate: parentAsg?.dueDate || sub.submittedAt.slice(0, 10),
+          status: sub.status,
+          maxScore: sub.maxScore,
+          score: sub.score,
+          obtainedScore: sub.score,
+          teacherFeedback: sub.teacherFeedback,
+          description: parentAsg?.description,
+          submittedAt: sub.submittedAt,
+          board: sub.board,
+          classLevel: sub.classLevel,
+          division: parentAsg?.division,
+          chapterTitle: parentAsg?.chapterTitle,
+          attachmentName: parentAsg?.attachmentName,
+          attachmentUrl: parentAsg?.attachmentUrl,
+          studentSubmissionFileName: sub.studentSubmissionFileName,
+          studentSubmissionNote: sub.studentSubmissionNote,
+          teacherUid: sub.teacherUid,
+          submissionDocId: sub.id,
+        },
+      });
+    });
+
+    // 2. Dispatched Firestore assignments still awaiting first student submission
+    cloudAssignments.forEach((asg) => {
+      if (asg.board !== selectedBoard || asg.classLevel !== selectedClass) return;
+      if (
+        selectedDivision !== 'All Divisions' &&
+        asg.division &&
+        asg.division !== selectedDivision
+      ) {
+        return;
+      }
+      if (coveredAssignmentIds.has(asg.id)) return;
+      coveredAssignmentIds.add(asg.id);
+
+      const broadcastStudent: StudentProfile = {
+        id: 'class_broadcast',
+        name: `${asg.board} · ${asg.classLevel}${asg.division ? ` (${asg.division})` : ''} (Live Class Feed)`,
+        parentName: '',
+        mobile: '',
+        email: '',
+        board: asg.board,
+        classLevel: asg.classLevel,
+        parentConsent: true,
+        points: 0,
+        coins: 0,
+        level: 1,
+        streakDays: 0,
+        lastActiveDate: '',
+        badges: [],
+        plan: 'free',
+        registeredAt: asg.createdAt,
+        avatar: '🏫',
+        attemptedQuestionIds: [],
+        attemptedPuzzleIds: [],
+        completedStoryIds: [],
+      };
+
+      list.push({
+        student: broadcastStudent,
+        assignment: {
+          id: asg.id,
+          studentId: 'class_broadcast',
+          title: asg.title,
+          subject: asg.subject,
+          dueDate: asg.dueDate,
+          status: 'PENDING',
+          maxScore: asg.maxScore,
+          description: asg.description,
+          board: asg.board,
+          classLevel: asg.classLevel,
+          division: asg.division,
+          chapterTitle: asg.chapterTitle,
+          attachmentName: asg.attachmentName,
+          attachmentUrl: asg.attachmentUrl,
+          teacherUid: asg.teacherUid,
+          teacherName: asg.teacherName,
+        },
+      });
+    });
+
+    // 3. Fallback local roster assignments not yet represented in cloud feed
     filteredStudents.forEach((student) => {
       (student.assignments || []).forEach((assignment) => {
+        if (submissionPairs.has(`${student.id}__${assignment.id}`)) return;
+        if (coveredAssignmentIds.has(assignment.id)) return;
         list.push({ student, assignment });
       });
     });
+
     return list.sort((a, b) => b.assignment.dueDate.localeCompare(a.assignment.dueDate));
-  }, [filteredStudents]);
+  }, [cloudAssignments, cloudSubmissions, filteredStudents, selectedBoard, selectedClass, selectedDivision]);
 
   const filteredAssignmentsList = useMemo(() => {
     if (assignmentStatusFilter === 'all') return classAssignmentsList;
@@ -197,7 +370,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     const totalPoints = filteredStudents.reduce((sum, s) => sum + (s.points || 0), 0);
     const avgPoints = totalStudents > 0 ? Math.round(totalPoints / totalStudents) : 0;
     const pendingGradingCount = classAssignmentsList.filter(
-      (item) => item.assignment.status === 'submitted'
+      (item) => String(item.assignment.status).toLowerCase() === 'submitted'
     ).length;
 
     return {
@@ -209,59 +382,129 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     };
   }, [filteredStudents, classAssignmentsList]);
 
-  // Create and dispatch an assignment to all matching students
-  const handleDispatchAssignment = (e: React.FormEvent) => {
+  // Create and dispatch an assignment to Firestore + matching local students
+  const handleDispatchAssignment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!asnTitle.trim()) return;
+    if (!asnTitle.trim() || isDispatchingAsn) return;
+    setAsnError(null);
+    setIsDispatchingAsn(true);
 
-    let dispatchedCount = 0;
-    filteredStudents.forEach((student) => {
-      addStudentAssignment(student.id, {
-        studentId: student.id,
-        title: asnTitle.trim(),
-        subject: asnSubject,
-        board: selectedBoard,
-        classLevel: selectedClass,
-        division: selectedDivision !== 'All Divisions' ? selectedDivision : undefined,
-        chapterTitle: asnChapterTitle.trim() || undefined,
-        attachmentName: asnAttachmentName.trim() || undefined,
-        attachmentUrl: asnAttachmentUrl.trim() || undefined,
-        dueDate: asnDueDate,
-        status: 'PENDING',
-        maxScore: Number(asnMaxScore) || 20,
-        description: asnDescription.trim() || `Class assignment for ${selectedClass} · ${asnSubject}`,
+    try {
+      let createdCloudId: string | undefined;
+      if (auth.currentUser?.uid && currentStudent?.id) {
+        const created = await createTeacherHomeworkAssignment({
+          teacherId: currentStudent.id,
+          teacherName: currentStudent.name || 'Class Teacher',
+          board: selectedBoard,
+          classLevel: selectedClass,
+          division: selectedDivision !== 'All Divisions' ? selectedDivision : undefined,
+          subject: asnSubject,
+          chapterTitle: asnChapterTitle.trim() || undefined,
+          title: asnTitle.trim(),
+          description: asnDescription.trim() || `Class assignment for ${selectedClass} · ${asnSubject}`,
+          attachmentName: asnAttachmentName.trim() || undefined,
+          attachmentUrl: asnAttachmentUrl.trim() || undefined,
+          dueDate: asnDueDate,
+          maxScore: Number(asnMaxScore) || 20,
+        });
+        createdCloudId = created.id;
+        setCloudAssignments((prev) => [created, ...prev]);
+      }
+
+      let dispatchedCount = 0;
+      filteredStudents.forEach((student) => {
+        addStudentAssignment(student.id, {
+          studentId: student.id,
+          title: asnTitle.trim(),
+          subject: asnSubject,
+          board: selectedBoard,
+          classLevel: selectedClass,
+          division: selectedDivision !== 'All Divisions' ? selectedDivision : undefined,
+          chapterTitle: asnChapterTitle.trim() || undefined,
+          attachmentName: asnAttachmentName.trim() || undefined,
+          attachmentUrl: asnAttachmentUrl.trim() || undefined,
+          dueDate: asnDueDate,
+          status: 'PENDING',
+          maxScore: Number(asnMaxScore) || 20,
+          description: asnDescription.trim() || `Class assignment for ${selectedClass} · ${asnSubject}`,
+        });
+        dispatchedCount += 1;
       });
-      dispatchedCount += 1;
-    });
 
-    setAsnNotice(
-      `Dispatched assignment "${asnTitle.trim()}" to ${dispatchedCount} student(s) in ${selectedBoard} · ${selectedClass}.`
-    );
-    setAsnTitle('');
-    setAsnDescription('');
-    setAsnChapterTitle('');
-    setAsnAttachmentName('');
-    setAsnAttachmentUrl('');
-    setShowNewAssignmentModal(false);
+      setAsnNotice(
+        createdCloudId
+          ? `Dispatched live assignment "${asnTitle.trim()}" to ${selectedBoard} · ${selectedClass}${dispatchedCount > 0 ? ` (${dispatchedCount} local roster match)` : ' (synced to all class student accounts)'}.`
+          : `Dispatched assignment "${asnTitle.trim()}" to ${dispatchedCount} student(s) in ${selectedBoard} · ${selectedClass}.`
+      );
+      setAsnTitle('');
+      setAsnDescription('');
+      setAsnChapterTitle('');
+      setAsnAttachmentName('');
+      setAsnAttachmentUrl('');
+      setShowNewAssignmentModal(false);
+    } catch (err) {
+      setAsnError(
+        err instanceof Error ? err.message : 'Could not dispatch homework to Firestore.'
+      );
+    } finally {
+      setIsDispatchingAsn(false);
+    }
   };
 
   // Submit evaluation for an assignment
-  const handleSaveEvaluation = (e: React.FormEvent) => {
+  const handleSaveEvaluation = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!evaluatingAssignment) return;
+    if (!evaluatingAssignment || isSavingEval) return;
+    setEvalError(null);
+    setIsSavingEval(true);
 
-    updateStudentAssignment(
-      evaluatingAssignment.student.id,
-      evaluatingAssignment.assignment.id,
-      {
-        status: 'graded',
-        score: Number(evalScore),
-        obtainedScore: Number(evalScore),
-        teacherFeedback: evalFeedback.trim(),
+    try {
+      const subDocId = evaluatingAssignment.assignment.submissionDocId;
+      if (subDocId) {
+        const updatedSub = await gradeTeacherHomeworkSubmission({
+          submissionId: subDocId,
+          score: Number(evalScore),
+          maxScore: evaluatingAssignment.assignment.maxScore,
+          teacherFeedback: evalFeedback.trim(),
+        });
+        if (updatedSub) {
+          setCloudSubmissions((prev) =>
+            prev.map((s) =>
+              s.id === subDocId
+                ? {
+                    ...s,
+                    status: 'graded',
+                    score: updatedSub.score,
+                    teacherFeedback: updatedSub.teacherFeedback,
+                    gradedAt: updatedSub.gradedAt,
+                    gradedByUid: updatedSub.gradedByUid,
+                    updatedAt: updatedSub.updatedAt,
+                  }
+                : s
+            )
+          );
+        }
       }
-    );
 
-    setEvaluatingAssignment(null);
+      if (evaluatingAssignment.student.id !== 'class_broadcast') {
+        updateStudentAssignment(
+          evaluatingAssignment.student.id,
+          evaluatingAssignment.assignment.id,
+          {
+            status: 'graded',
+            score: Number(evalScore),
+            obtainedScore: Number(evalScore),
+            teacherFeedback: evalFeedback.trim(),
+          }
+        );
+      }
+
+      setEvaluatingAssignment(null);
+    } catch (err) {
+      setEvalError(err instanceof Error ? err.message : 'Unable to save evaluation right now.');
+    } finally {
+      setIsSavingEval(false);
+    }
   };
 
   const handlePrintRoster = () => {
@@ -373,6 +616,54 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       iconBg: 'bg-indigo-400 text-slate-950',
       badge: 'Classes 1–10 Labs',
       onClick: () => onNavigateTab('subject-improvement'),
+    },
+    {
+      id: 'math-formula-library',
+      category: 'teaching-resources' as const,
+      categoryLabel: 'Teaching Resources',
+      title: 'Mathematics Formula Library (1–10)',
+      description:
+        'Searchable Board/Class formulas, definitions, worked examples, flashcards & A4 sheets.',
+      icon: BookOpen,
+      iconBg: 'bg-sky-400 text-slate-950',
+      badge: 'Math Formulas',
+      onClick: () => onNavigateTab('math-formula-library'),
+    },
+    {
+      id: 'grammar-writing-centres',
+      category: 'teaching-resources' as const,
+      categoryLabel: 'Teaching Resources',
+      title: 'Grammar (13 Topics) & Writing Centre',
+      description:
+        'English, Marathi & Hindi grammar lessons, exercises, essays, letters, stories, notices & speeches.',
+      icon: FileText,
+      iconBg: 'bg-amber-300 text-slate-950',
+      badge: 'EN • MR • HI',
+      onClick: () => onNavigateTab('grammar-centre'),
+    },
+    {
+      id: 'essay-writing-centre',
+      category: 'teaching-resources' as const,
+      categoryLabel: 'Teaching Resources',
+      title: 'Essay, Letter & Writing Centre',
+      description:
+        'Class-tiered writing outlines, format tips & original model compositions across 8 formats.',
+      icon: FileText,
+      iconBg: 'bg-emerald-300 text-slate-950',
+      badge: '8 Formats',
+      onClick: () => onNavigateTab('essay-writing-centre'),
+    },
+    {
+      id: 'daily-learning-corner',
+      category: 'teaching-resources' as const,
+      categoryLabel: 'Teaching Resources',
+      title: 'Daily Learning Corner & 3-Lang Dictionary',
+      description:
+        'Classroom Thought of the Day (Suvichar) & Word Spotlight in English, Marathi, and Hindi.',
+      icon: Sparkles,
+      iconBg: 'bg-teal-300 text-slate-950',
+      badge: 'Daily Corner',
+      onClick: () => onNavigateTab('daily-learning-corner'),
     },
     {
       id: 'lesson-planner',
@@ -1470,20 +1761,33 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     </div>
 
                     <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEvaluatingAssignment({ student, assignment });
-                          setEvalScore(assignment.score || assignment.maxScore);
-                          setEvalFeedback(assignment.teacherFeedback || 'Well done! Keep it up.');
-                        }}
-                        className="px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs cursor-pointer transition-colors"
-                      >
-                        {isGraded ? 'Update Grade' : 'Grade / Evaluate'}
-                      </button>
+                      {student.id === 'class_broadcast' ? (
+                        <span className="text-[11px] font-bold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-200">
+                          Dispatched to Class Feed
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEvalError(null);
+                            setEvaluatingAssignment({ student, assignment });
+                            setEvalScore(assignment.score || assignment.maxScore);
+                            setEvalFeedback(assignment.teacherFeedback || 'Well done! Keep it up.');
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs cursor-pointer transition-colors"
+                        >
+                          {isGraded ? 'Update Grade' : 'Grade / Evaluate'}
+                        </button>
+                      )}
 
                       <span className="text-[10px] text-slate-400">
-                        {isSubmitted ? 'Student submitted solution' : isGraded ? 'Graded' : 'Awaiting student submission'}
+                        {isSubmitted
+                          ? 'Student submitted solution'
+                          : isGraded
+                          ? 'Graded'
+                          : student.id === 'class_broadcast'
+                          ? 'Awaiting first student submission'
+                          : 'Awaiting student submission'}
                       </span>
                     </div>
                   </div>
@@ -1675,20 +1979,30 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 />
               </div>
 
+              {asnError && (
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
+                  {asnError}
+                </div>
+              )}
+
               <div className="pt-2 flex items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowNewAssignmentModal(false)}
+                  onClick={() => {
+                    setAsnError(null);
+                    setShowNewAssignmentModal(false);
+                  }}
                   className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-black cursor-pointer flex items-center gap-1.5"
+                  disabled={isDispatchingAsn}
+                  className="px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white font-black cursor-pointer flex items-center gap-1.5"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>Dispatch to Class</span>
+                  <span>{isDispatchingAsn ? 'Dispatching...' : 'Dispatch to Class'}</span>
                 </button>
               </div>
             </form>
@@ -1750,20 +2064,30 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 />
               </div>
 
+              {evalError && (
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
+                  {evalError}
+                </div>
+              )}
+
               <div className="pt-2 flex items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setEvaluatingAssignment(null)}
+                  onClick={() => {
+                    setEvalError(null);
+                    setEvaluatingAssignment(null);
+                  }}
                   className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black cursor-pointer flex items-center gap-1.5"
+                  disabled={isSavingEval}
+                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black cursor-pointer flex items-center gap-1.5"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Save Evaluation</span>
+                  <span>{isSavingEval ? 'Saving...' : 'Save Evaluation'}</span>
                 </button>
               </div>
             </form>

@@ -445,56 +445,62 @@ export const TrilingualDictionaryView: React.FC<TrilingualDictionaryViewProps> =
       .map((s) => s.trim())
       .filter(Boolean);
 
-    const updated = await saveNewOriginalDictionaryEntry(
-      baseEntry,
-      {
-        english: newSimpleEn.trim(),
-        marathi: newSimpleMr.trim(),
-        hindi: newSimpleHi.trim(),
-      },
-      {
-        english: newDetailedEn.trim() || newSimpleEn.trim(),
-        marathi: newDetailedMr.trim() || newSimpleMr.trim(),
-        hindi: newDetailedHi.trim() || newSimpleHi.trim(),
-      },
-      derivedList
-    );
+    try {
+      const updated = await saveNewOriginalDictionaryEntry(
+        baseEntry,
+        {
+          english: newSimpleEn.trim(),
+          marathi: newSimpleMr.trim(),
+          hindi: newSimpleHi.trim(),
+        },
+        {
+          english: newDetailedEn.trim() || newSimpleEn.trim(),
+          marathi: newDetailedMr.trim() || newSimpleMr.trim(),
+          hindi: newDetailedHi.trim() || newSimpleHi.trim(),
+        },
+        derivedList
+      );
 
-    setDictionaryEntries(updated);
-    const created = updated.find(
-      (w) => w.english.toLowerCase() === formattedEnglish.toLowerCase()
-    );
-    if (created) {
-      setSearchQuery(created.english);
-      handleOpenSingleWord(created, true);
+      setDictionaryEntries(updated);
+      const created = updated.find(
+        (w) => w.english.toLowerCase() === formattedEnglish.toLowerCase()
+      );
+      if (created) {
+        setSearchQuery(created.english);
+        handleOpenSingleWord(created, true);
+      }
+
+      setShowAddModal(false);
+      setAddFormError(null);
+      setNewEnglish('');
+      setNewPronunciation('');
+      setNewSimpleEn('');
+      setNewDetailedEn('');
+      setNewMarathiWord('');
+      setNewSimpleMr('');
+      setNewDetailedMr('');
+      setNewHindiWord('');
+      setNewSimpleHi('');
+      setNewDetailedHi('');
+      setNewEnSyn('');
+      setNewMrSyn('');
+      setNewHiSyn('');
+      setNewEnAnt('');
+      setNewMrAnt('');
+      setNewHiAnt('');
+      setNewEnEx('');
+      setNewMrEx('');
+      setNewHiEx('');
+      setNewWordFormsText('');
+      setToastMessage(
+        `Original entry "${formattedEnglish}" added to MyStudyZone Firebase Dictionary!`
+      );
+      setTimeout(() => setToastMessage(null), 3500);
+    } catch (err: any) {
+      setAddFormError(
+        err?.message || 'Only verified Administrators can add new entries to the public dictionary catalog.'
+      );
     }
-
-    setShowAddModal(false);
-    setAddFormError(null);
-    setNewEnglish('');
-    setNewPronunciation('');
-    setNewSimpleEn('');
-    setNewDetailedEn('');
-    setNewMarathiWord('');
-    setNewSimpleMr('');
-    setNewDetailedMr('');
-    setNewHindiWord('');
-    setNewSimpleHi('');
-    setNewDetailedHi('');
-    setNewEnSyn('');
-    setNewMrSyn('');
-    setNewHiSyn('');
-    setNewEnAnt('');
-    setNewMrAnt('');
-    setNewHiAnt('');
-    setNewEnEx('');
-    setNewMrEx('');
-    setNewHiEx('');
-    setNewWordFormsText('');
-    setToastMessage(
-      `Original entry "${formattedEnglish}" added to MyStudyZone Firebase Dictionary!`
-    );
-    setTimeout(() => setToastMessage(null), 3500);
   };
 
   const activeDirectionMeta =

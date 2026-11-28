@@ -1199,6 +1199,246 @@ export function getStudentPlanInfo(
   };
 }
 
+export interface AccountOverallSubscriptionSummary {
+  isPaidSubscriber: boolean;
+  isPaidActive: boolean;
+  isExpiringToday: boolean;
+  isPaidPlanExpired: boolean;
+  isLifetimeFree: boolean;
+  planBadgeLabel: string;
+  statusBadgeLabel:
+    | 'ACTIVE (Paid)'
+    | 'EXPIRING TODAY (Paid)'
+    | 'EXPIRED (Free Active)'
+    | 'ACTIVE (Lifetime Free)';
+  purchasedDateIso: string | null;
+  purchasedDisplay: string;
+  expiryDateIso: string | null;
+  expiryDisplay: string;
+  daysRemaining: number | null;
+  daysRemainingDisplay: string;
+  activePaidBoardClasses: ClassSubscriptionInfo[];
+  expiredPaidBoardClasses: ClassSubscriptionInfo[];
+  activePaidCategories: CategorySubscriptionInfo[];
+  expiredPaidCategories: CategorySubscriptionInfo[];
+}
+
+/**
+ * Evaluates the overall account-level subscription status across ALL Board+Class subscriptions,
+ * Category subscriptions (e.g., Scholarship, TET/CTET, All-Classes), and top-level plan dates.
+ * Ensures that:
+ * 1. An account with ANY active paid subscription is always recognized as ACTIVE (Paid).
+ * 2. Lifetime Free accounts never display subscription expiry dates.
+ * 3. Account subscription validity is completely independent of device login-session status.
+ */
+export function getAccountOverallSubscriptionSummary(
+  student: StudentProfile | null | undefined,
+  referenceNow?: Date | string | number
+): AccountOverallSubscriptionSummary {
+  if (!student) {
+    return {
+      isPaidSubscriber: false,
+      isPaidActive: false,
+      isExpiringToday: false,
+      isPaidPlanExpired: false,
+      isLifetimeFree: true,
+      planBadgeLabel: 'Free Plan (Lifetime)',
+      statusBadgeLabel: 'ACTIVE (Lifetime Free)',
+      purchasedDateIso: null,
+      purchasedDisplay: 'Lifetime Free',
+      expiryDateIso: null,
+      expiryDisplay: 'Lifetime (Never Expires)',
+      daysRemaining: null,
+      daysRemainingDisplay: 'Lifetime (Never Expires)',
+      activePaidBoardClasses: [],
+      expiredPaidBoardClasses: [],
+      activePaidCategories: [],
+      expiredPaidCategories: [],
+    };
+  }
+
+  const allBoardClassInfos = ALL_BOARDS.flatMap((brd) =>
+    ALL_CLASS_LEVELS.map((cls) => getBoardClassSubscriptionInfo(student, brd, cls, referenceNow))
+  );
+  const activePaidBoardClasses = allBoardClassInfos.filter((c) => c.isPaidActive);
+  const expiredPaidBoardClasses = allBoardClassInfos.filter((c) => c.isExpired);
+
+  const allCategoryInfos = ALL_CATEGORY_IDS.map((catId) =>
+    getCategorySubscriptionInfo(student, catId, referenceNow)
+  );
+  const activePaidCategories = allCategoryInfos.filter((c) => c.isPaidActive);
+  const expiredPaidCategories = allCategoryInfos.filter((c) => c.isExpired);
+
+  const currentWorkspacePlan = getStudentPlanInfo(student, referenceNow);
+
+  const hasStoredTopLevelPaidFlag =
+    student.plan === 'premium' || student.plan === 'basic';
+  const topLevelValidity =
+    hasStoredTopLevelPaidFlag && (student.planExpiresAt || student.planPurchasedAt)
+      ? evaluateSubscriptionValidity(
+          student.plan,
+          student.planPurchasedAt,
+          student.planExpiresAt,
+          referenceNow
+        )
+      : null;
+
+  // 1. Account has an active paid subscription on current workspace, another Board+Class, a Category, or top-level date
+  const hasAnyActivePaid =
+    currentWorkspacePlan.effectivePlan === 'premium' ||
+    currentWorkspacePlan.effectivePlan === 'basic' ||
+    activePaidBoardClasses.length > 0 ||
+    activePaidCategories.length > 0 ||
+    Boolean(topLevelValidity && topLevelValidity.isValidDate && !topLevelValidity.isExpired);
+
+  if (hasAnyActivePaid) {
+    // Prefer current workspace if it is active paid; otherwise pick the active paid subscription with longest remaining validity
+    let purchasedDateIso: string | null = null;
+    let purchasedDisplay = 'Active Paid Plan';
+    let expiryDateIso: string | null = null;
+    let expiryDisplay = 'Active (365 Days)';
+    let daysRemaining: number = PAID_SUBSCRIPTION_VALIDITY_DAYS;
+    let daysRemainingDisplay = `${PAID_SUBSCRIPTION_VALIDITY_DAYS} Days Remaining`;
+    let isExpiringToday = false;
+
+    if (
+      currentWorkspacePlan.effectivePlan === 'premium' ||
+      currentWorkspacePlan.effectivePlan === 'basic'
+    ) {
+      purchasedDateIso = currentWorkspacePlan.purchasedDateIso || null;
+      purchasedDisplay = currentWorkspacePlan.purchasedDisplay;
+      expiryDateIso = currentWorkspacePlan.expiryDateIso || null;
+      expiryDisplay = currentWorkspacePlan.expiryDisplay;
+      daysRemaining = currentWorkspacePlan.daysRemaining ?? PAID_SUBSCRIPTION_VALIDITY_DAYS;
+      daysRemainingDisplay = currentWorkspacePlan.daysRemainingDisplay;
+      isExpiringToday = Boolean(currentWorkspacePlan.isExpiringToday);
+    } else if (activePaidBoardClasses.length > 0) {
+      const primaryPaid = [...activePaidBoardClasses].sort(
+        (a, b) => (b.daysRemaining ?? 0) - (a.daysRemaining ?? 0)
+      )[0];
+      purchasedDateIso = primaryPaid.purchasedDateIso || null;
+      purchasedDisplay = primaryPaid.purchasedDisplay;
+      expiryDateIso = primaryPaid.expiryDateIso || null;
+      expiryDisplay = primaryPaid.expiryDisplay;
+      daysRemaining = primaryPaid.daysRemaining ?? PAID_SUBSCRIPTION_VALIDITY_DAYS;
+      daysRemainingDisplay = primaryPaid.daysRemainingDisplay;
+      isExpiringToday = primaryPaid.isExpiringToday;
+    } else if (activePaidCategories.length > 0) {
+      const primaryCat = [...activePaidCategories].sort(
+        (a, b) => (b.daysRemaining ?? 0) - (a.daysRemaining ?? 0)
+      )[0];
+      const catEval = evaluateSubscriptionValidity(
+        'premium',
+        primaryCat.purchasedAt,
+        primaryCat.expiresAt,
+        referenceNow
+      );
+      purchasedDateIso = catEval.purchaseDateIst;
+      purchasedDisplay = primaryCat.purchasedDisplay;
+      expiryDateIso = catEval.expiryDateIst;
+      expiryDisplay = primaryCat.expiryDisplay;
+      daysRemaining = primaryCat.daysRemaining ?? PAID_SUBSCRIPTION_VALIDITY_DAYS;
+      daysRemainingDisplay = primaryCat.daysRemainingDisplay;
+      isExpiringToday = primaryCat.isExpiringToday;
+    } else if (topLevelValidity && topLevelValidity.isValidDate) {
+      purchasedDateIso = topLevelValidity.purchaseDateIst;
+      purchasedDisplay = topLevelValidity.purchaseDateDisplay;
+      expiryDateIso = topLevelValidity.expiryDateIst;
+      expiryDisplay = topLevelValidity.expiryDateDisplay;
+      daysRemaining = topLevelValidity.daysRemaining;
+      daysRemainingDisplay = topLevelValidity.daysRemainingDisplay;
+      isExpiringToday = topLevelValidity.isExpiringToday;
+    }
+
+    return {
+      isPaidSubscriber: true,
+      isPaidActive: true,
+      isExpiringToday,
+      isPaidPlanExpired: false,
+      isLifetimeFree: false,
+      planBadgeLabel: 'Premium (₹99 • 365d)',
+      statusBadgeLabel: isExpiringToday ? 'EXPIRING TODAY (Paid)' : 'ACTIVE (Paid)',
+      purchasedDateIso,
+      purchasedDisplay,
+      expiryDateIso,
+      expiryDisplay,
+      daysRemaining,
+      daysRemainingDisplay,
+      activePaidBoardClasses,
+      expiredPaidBoardClasses,
+      activePaidCategories,
+      expiredPaidCategories,
+    };
+  }
+
+  // 2. Account had a paid subscription, and ALL paid subscriptions have expired
+  const hasAnyExpiredPaid =
+    currentWorkspacePlan.isPaidPlanExpired ||
+    expiredPaidBoardClasses.length > 0 ||
+    expiredPaidCategories.length > 0 ||
+    Boolean(topLevelValidity && topLevelValidity.isValidDate && topLevelValidity.isExpired);
+
+  if (hasAnyExpiredPaid) {
+    const latestExpiredClass = expiredPaidBoardClasses[0];
+    const latestExpiredCat = expiredPaidCategories[0];
+    const purchasedDateIso =
+      currentWorkspacePlan.purchasedDateIso ||
+      latestExpiredClass?.purchasedDateIso ||
+      topLevelValidity?.purchaseDateIst ||
+      null;
+    const expiryDateIso =
+      currentWorkspacePlan.expiryDateIso ||
+      latestExpiredClass?.expiryDateIso ||
+      topLevelValidity?.expiryDateIst ||
+      null;
+
+    return {
+      isPaidSubscriber: true,
+      isPaidActive: false,
+      isExpiringToday: false,
+      isPaidPlanExpired: true,
+      isLifetimeFree: false,
+      planBadgeLabel: 'Premium (₹99 • 365d)',
+      statusBadgeLabel: 'EXPIRED (Free Active)',
+      purchasedDateIso,
+      purchasedDisplay: purchasedDateIso
+        ? formatDateIstDisplay(purchasedDateIso)
+        : latestExpiredCat?.purchasedDisplay || '—',
+      expiryDateIso,
+      expiryDisplay: expiryDateIso
+        ? formatDateIstDisplay(expiryDateIso)
+        : latestExpiredCat?.expiryDisplay || 'Expired',
+      daysRemaining: 0,
+      daysRemainingDisplay: '0 Days Remaining (Expired • Renew ₹99)',
+      activePaidBoardClasses,
+      expiredPaidBoardClasses,
+      activePaidCategories,
+      expiredPaidCategories,
+    };
+  }
+
+  // 3. Pure Lifetime Free Plan account — never displays an expiry date
+  return {
+    isPaidSubscriber: false,
+    isPaidActive: false,
+    isExpiringToday: false,
+    isPaidPlanExpired: false,
+    isLifetimeFree: true,
+    planBadgeLabel: 'Free Plan (Lifetime)',
+    statusBadgeLabel: 'ACTIVE (Lifetime Free)',
+    purchasedDateIso: null,
+    purchasedDisplay: 'Lifetime Free',
+    expiryDateIso: null,
+    expiryDisplay: 'Lifetime (Never Expires)',
+    daysRemaining: null,
+    daysRemainingDisplay: 'Lifetime (Never Expires)',
+    activePaidBoardClasses,
+    expiredPaidBoardClasses,
+    activePaidCategories,
+    expiredPaidCategories,
+  };
+}
+
 /**
  * Checks whether a specific Subject is unlocked for the user's selected (Board, Class).
  */

@@ -300,25 +300,25 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
           id: 'vedic-maths',
           icon: '🔢',
           title: 'Vedic Maths Lab',
-          description: 'High-speed mental arithmetic sutras & step-by-step drills',
+          description: 'All 16 Sutras, Division tricks, 60s speed drill & A4 sheets',
           color: 'border-amber-200 bg-amber-50/60 hover:border-amber-500',
-          onClick: () => navigateToSection('core-skills-lab'),
+          onClick: () => navigateToSection('core-skills-lab-vedic'),
         },
         {
           id: 'abacus-lab',
           icon: '🧮',
           title: 'Japanese Soroban Abacus',
-          description: 'Interactive bead visualization & speed calculation practice',
+          description: '12-step Soroban beads, bead recognition, Flash Anzan & drills',
           color: 'border-emerald-200 bg-emerald-50/60 hover:border-emerald-500',
-          onClick: () => navigateToSection('core-skills-lab'),
+          onClick: () => navigateToSection('core-skills-lab-abacus'),
         },
         {
           id: 'phonics-lab',
           icon: '🗣️',
-          title: 'English Phonics Audio Lab',
-          description: '4-level letter sounds, blending & pronunciation studio',
+          title: 'Phonics Learning Lab',
+          description: 'A–Z sounds, sound positions, blending, digraphs & sight words',
           color: 'border-sky-200 bg-sky-50/60 hover:border-sky-500',
-          onClick: () => navigateToSection('core-skills-lab'),
+          onClick: () => navigateToSection('core-skills-lab-phonics'),
         },
         {
           id: 'subject-improvement-lab',
@@ -739,113 +739,352 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
         )}
       </div>
 
-      {/* 2. MAIN STUDENT PORTAL CATEGORY CARDS GRID (CLEAN APP INTERFACE) */}
-      <div>
-        <div className="flex items-center justify-between mb-3 px-1">
-          <div>
-            <h2 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-indigo-600" />
-              <span>Student Portal Main Categories</span>
-            </h2>
-            <p className="text-xs text-slate-500 font-medium">
-              Click any category card to open that section in full screen
-            </p>
+      {/* 2. ORGANIZED STUDENT LEARNING HUBS (3 CORE GROUPS + EXAMS & PROGRESS) */}
+      <div className="space-y-6">
+        {/* SECTION A: ACADEMIC LEARNING CENTRE */}
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <div>
+              <h2 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-indigo-600" />
+                <span>1. Academic Learning Centre</span>
+              </h2>
+              <p className="text-xs text-slate-500 font-medium">
+                Board textbooks, subject improvement labs, maths formulas, trilingual grammar &amp; writing formats
+              </p>
+            </div>
+            <span className="hidden sm:inline-flex items-center px-3 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-extrabold">
+              {getBoardShortLabel(effectiveBoard)} • {effectiveClass} ({subjectsForCurrentClass.length} Subjects)
+            </span>
           </div>
-          <span className="hidden sm:inline-flex items-center px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-extrabold">
-            {getBoardShortLabel(effectiveBoard)} • {effectiveClass}
-          </span>
-        </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4">
-          {mainCategories.map((cat) => (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={cat.onClick}
-              className={`group relative rounded-3xl bg-gradient-to-b ${cat.lightBg} bg-white border-2 p-5 text-left transition-all duration-200 hover:-translate-y-1 hover:shadow-xl flex flex-col justify-between gap-4 cursor-pointer`}
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {[
+              {
+                id: 'study-materials',
+                icon: '📘',
+                title: 'Study Materials & Textbooks',
+                description: 'Textbooks, chapter notes, Q&A banks & video lessons',
+                gradient: 'from-blue-600 to-indigo-700',
+                lightBg: 'from-blue-50 to-indigo-50/70 border-blue-200 hover:border-blue-400',
+                badge: `${subjectsForCurrentClass.length} Subjects`,
+                onClick: () => navigateToSection('study-materials', 'chapter_notes'),
+              },
+              {
+                id: 'subject-improvement',
+                icon: '🧭',
+                title: 'Subject Improvement Centre',
+                description: 'Visual slides, SVG diagrams, chapter labs & assessments',
+                gradient: 'from-[#0f296b] to-blue-700',
+                lightBg: 'from-sky-50 to-indigo-50/70 border-sky-200 hover:border-sky-500',
+                badge: 'Classes 1–10',
+                onClick: () => navigateToSection('subject-improvement'),
+              },
+              {
+                id: 'math-formula-library',
+                icon: '📐',
+                title: 'Mathematics Formula Library',
+                description: 'Board & class-wise formulas, units, flashcards & A4 print',
+                gradient: 'from-indigo-600 to-violet-700',
+                lightBg: 'from-indigo-50 to-violet-50/70 border-indigo-200 hover:border-indigo-400',
+                badge: '9 Topic Hubs',
+                onClick: () => navigateToSection('math-formula-library'),
+              },
+              {
+                id: 'grammar-centre',
+                icon: '✍️',
+                title: 'Grammar Learning Centre',
+                description: 'All 13 grammar topics across English, मराठी & हिन्दी with MCQs',
+                gradient: 'from-emerald-600 to-teal-700',
+                lightBg: 'from-emerald-50 to-teal-50/70 border-emerald-200 hover:border-emerald-400',
+                badge: '13 Topics • 3 Lang',
+                onClick: () => navigateToSection('grammar-centre'),
+              },
+              {
+                id: 'essay-writing-centre',
+                icon: '📝',
+                title: 'Essay & Writing Centre',
+                description: '8 formats: Essay, Letter, Story, Notice, Speech & Creative Writing',
+                gradient: 'from-amber-600 to-orange-600',
+                lightBg: 'from-amber-50 to-orange-50/70 border-amber-200 hover:border-amber-400',
+                badge: '8 Formats • A4',
+                onClick: () => navigateToSection('essay-writing-centre'),
+              },
+              {
+                id: 'worksheets-exams',
+                icon: '🎯',
+                title: 'Worksheets & Online Exams',
+                description: 'Practice sheets & 4-level interactive chapter quizzes',
+                gradient: 'from-sky-600 to-cyan-700',
+                lightBg: 'from-sky-50 to-cyan-50/70 border-sky-200 hover:border-sky-400',
+                badge: 'Practice + Quiz',
+                onClick: () => {
+                  if (isAuthenticated && onNavigateTab) {
+                    onNavigateTab('quizzes');
+                  } else if (onOpenDemo) {
+                    onOpenDemo('live-quiz');
+                  } else {
+                    navigateToSection('worksheets');
+                  }
+                },
+              },
+            ].map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={cat.onClick}
+                className={`group rounded-2xl bg-gradient-to-b ${cat.lightBg} bg-white border-2 p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg flex flex-col justify-between gap-3 cursor-pointer`}
+              >
+                <div className="flex items-start gap-3">
                   <div
-                    className={`w-13 h-13 rounded-2xl bg-gradient-to-br ${cat.gradient} text-white flex items-center justify-center text-2xl shadow-md group-hover:scale-105 transition-transform`}
+                    className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${cat.gradient} text-white flex items-center justify-center text-2xl shadow-sm shrink-0 group-hover:scale-105 transition-transform`}
                   >
                     {cat.icon}
                   </div>
-                  <span className="px-2.5 py-1 rounded-full bg-white/90 border border-slate-200 text-[10px] font-black text-slate-700 shadow-2xs">
-                    {cat.badge}
-                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-sm sm:text-base font-black text-slate-900 group-hover:text-indigo-700 leading-snug">
+                        {cat.title}
+                      </h3>
+                      <span className="px-2 py-0.5 rounded-md bg-white/90 border border-slate-200 text-[10px] font-black text-slate-700 shrink-0">
+                        {cat.badge}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 font-medium mt-1 leading-relaxed">
+                      {cat.description}
+                    </p>
+                  </div>
                 </div>
-                <h3 className="text-base sm:text-lg font-black text-slate-900 group-hover:text-indigo-700 leading-snug">
-                  {cat.title}
-                </h3>
-                <p className="text-xs text-slate-600 font-medium mt-1 leading-relaxed">
-                  {cat.description}
-                </p>
-              </div>
+                <div className="flex items-center justify-end text-xs font-extrabold text-indigo-700">
+                  <span>Open</span>
+                  <ArrowRight className="w-3.5 h-3.5 ml-1 group-hover:translate-x-0.5 transition-transform" />
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
 
-              <div className="pt-2.5 border-t border-slate-200/70 flex items-center justify-between text-xs font-extrabold text-indigo-700">
-                <span>Open</span>
-                <span className="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 inline-flex items-center justify-center group-hover:translate-x-0.5 transition-transform">
-                  <ArrowRight className="w-3.5 h-3.5" />
+        {/* SECTION B: DIGITAL LEARNING & SKILL LABS */}
+        <section className="space-y-3">
+          <div className="px-1">
+            <h2 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
+              <span>🧮</span>
+              <span>2. Digital Learning &amp; Skill Labs</span>
+            </h2>
+            <p className="text-xs text-slate-500 font-medium">
+              Phonics, Vedic Maths, Soroban Abacus, Educational Games, Printable A4 Studio &amp; Smart Tools
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            {[
+              {
+                id: 'phonics-direct',
+                icon: '🗣️',
+                title: 'Phonics Learning Lab',
+                description: 'A–Z sounds, sound positions, blending, digraphs & sight words',
+                badge: '5 Interactive Labs',
+                color: 'border-sky-200 bg-sky-50/70 hover:border-sky-500',
+                onClick: () => navigateToSection('core-skills-lab-phonics'),
+              },
+              {
+                id: 'vedic-direct',
+                icon: '🔢',
+                title: 'Vedic Maths Lab',
+                description: 'All 16 Sutras, Division tricks, 60s speed drill & A4 sheets',
+                badge: '16 Sutras',
+                color: 'border-amber-200 bg-amber-50/70 hover:border-amber-500',
+                onClick: () => navigateToSection('core-skills-lab-vedic'),
+              },
+              {
+                id: 'abacus-direct',
+                icon: '🧮',
+                title: 'Soroban Abacus Lab',
+                description: '12-step Soroban beads, bead recognition & Flash Anzan',
+                badge: '12 Lessons',
+                color: 'border-emerald-200 bg-emerald-50/70 hover:border-emerald-500',
+                onClick: () => navigateToSection('core-skills-lab-abacus'),
+              },
+              {
+                id: 'educational-games',
+                icon: '🎮',
+                title: 'Subject Educational Games',
+                description: '8 chapter-aligned matching, scramble & timed challenges',
+                badge: '8 Games',
+                color: 'border-rose-200 bg-rose-50/70 hover:border-rose-500',
+                onClick: () => navigateToSection('educational-games'),
+              },
+              {
+                id: 'printable-centre',
+                icon: '🖨️',
+                title: 'Printable A4 Centre',
+                description: 'Formula sheets, SVG science diagrams, maps & skill sheets',
+                badge: 'A4 PDF Ready',
+                color: 'border-orange-200 bg-orange-50/70 hover:border-orange-500',
+                onClick: () => navigateToSection('printable-centre'),
+              },
+              {
+                id: 'snapsolve',
+                icon: '📸',
+                title: 'SnapSolve AI',
+                description: 'Scan or upload questions for step-by-step explanations',
+                badge: 'Free AI',
+                color: 'border-indigo-200 bg-indigo-50/70 hover:border-indigo-500',
+                onClick: () => navigateToSection('snapsolve'),
+              },
+              {
+                id: 'worksheets-direct',
+                icon: '📄',
+                title: 'Worksheets & PDF Studio',
+                description: 'Printable worksheets & 19 browser document/PDF utilities',
+                badge: 'Practice + PDF',
+                color: 'border-purple-200 bg-purple-50/70 hover:border-purple-500',
+                onClick: () => navigateToSection('worksheets'),
+              },
+              {
+                id: 'all-tools-folder',
+                icon: '✨',
+                title: 'All Learning Tools (30+)',
+                description: 'Open Student AI Tools & Document Studio directory',
+                badge: 'View All Tools',
+                color: 'border-slate-200 bg-slate-50 hover:border-slate-500',
+                onClick: () => setActiveFolder('learning-tools'),
+              },
+            ].map((lab) => (
+              <button
+                key={lab.id}
+                type="button"
+                onClick={lab.onClick}
+                className={`group rounded-2xl border-2 ${lab.color} bg-white p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md flex flex-col justify-between gap-2.5 cursor-pointer`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <span className="text-2xl">{lab.icon}</span>
+                    <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-black text-slate-700">
+                      {lab.badge}
+                    </span>
+                  </div>
+                  <h3 className="text-sm font-black text-slate-900 group-hover:text-indigo-700">
+                    {lab.title}
+                  </h3>
+                  <p className="text-xs text-slate-600 font-medium mt-1 leading-relaxed">
+                    {lab.description}
+                  </p>
+                </div>
+                <div className="flex items-center justify-end text-[11px] font-extrabold text-indigo-700">
+                  <span>Open Lab</span>
+                  <ArrowRight className="w-3.5 h-3.5 ml-1" />
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* SECTION C: DICTIONARY & DAILY LEARNING + EXAMS & PROGRESS */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-6 space-y-3">
+            <div className="px-1">
+              <h2 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
+                <span>📖</span>
+                <span>3. Dictionary &amp; Daily Learning</span>
+              </h2>
+              <p className="text-xs text-slate-500 font-medium">
+                Trilingual vocabulary (English • मराठी • हिन्दी), daily vocabulary &amp; 1,085+ Suvichar
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <button
+                type="button"
+                onClick={() => navigateToSection('daily-learning-corner')}
+                className="group rounded-2xl border-2 border-amber-300 bg-amber-50/75 hover:border-amber-500 p-4 text-left transition-all cursor-pointer flex flex-col justify-between gap-2"
+              >
+                <div>
+                  <span className="text-2xl block mb-1.5">☀️</span>
+                  <h3 className="text-sm font-black text-slate-900">Daily Learning Corner</h3>
+                  <p className="text-[11px] text-slate-600 font-medium mt-1">
+                    Combined Daily Thought + 5 Daily Words + Instant Word Lookup
+                  </p>
+                </div>
+                <span className="text-[11px] font-extrabold text-amber-800 inline-flex items-center gap-1">
+                  Open Corner <ArrowRight className="w-3.5 h-3.5" />
                 </span>
-              </div>
-            </button>
-          ))}
-        </div>
+              </button>
 
-        {/* Focused Academic Improvement & Interactive Labs Strip */}
-        <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-3.5">
-          <button
-            type="button"
-            onClick={() => navigateToSection('subject-improvement')}
-            className="rounded-3xl bg-gradient-to-r from-[#0f296b] to-[#1d4ed8] hover:from-[#1e3a8a] hover:to-[#0284c7] text-white p-5 text-left shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center justify-between gap-3"
-          >
-            <div className="space-y-1">
-              <span className="inline-block px-2.5 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[10px] font-black uppercase tracking-wider">
-                Classes 1–10 · Interactive
-              </span>
-              <h3 className="text-base font-black">Subject Improvement Centre</h3>
-              <p className="text-xs text-sky-100 font-medium">
-                Chapter Slides, SVG Diagrams, Grammar/Maths Labs &amp; Assessments
+              <button
+                type="button"
+                onClick={() => navigateToSection('trilingual-dictionary')}
+                className="group rounded-2xl border-2 border-sky-200 bg-sky-50/75 hover:border-sky-500 p-4 text-left transition-all cursor-pointer flex flex-col justify-between gap-2"
+              >
+                <div>
+                  <span className="text-2xl block mb-1.5">📖</span>
+                  <h3 className="text-sm font-black text-slate-900">Trilingual Dictionary</h3>
+                  <p className="text-[11px] text-slate-600 font-medium mt-1">
+                    6 translation directions, audio pronunciation &amp; favourites
+                  </p>
+                </div>
+                <span className="text-[11px] font-extrabold text-sky-800 inline-flex items-center gap-1">
+                  Open Dictionary <ArrowRight className="w-3.5 h-3.5" />
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigateToSection('thought-of-the-day')}
+                className="group rounded-2xl border-2 border-orange-200 bg-orange-50/75 hover:border-orange-500 p-4 text-left transition-all cursor-pointer flex flex-col justify-between gap-2"
+              >
+                <div>
+                  <span className="text-2xl block mb-1.5">🌅</span>
+                  <h3 className="text-sm font-black text-slate-900">Thought of the Day</h3>
+                  <p className="text-[11px] text-slate-600 font-medium mt-1">
+                    Browse 1,085+ English, Marathi &amp; Hindi thoughts with audio
+                  </p>
+                </div>
+                <span className="text-[11px] font-extrabold text-orange-800 inline-flex items-center gap-1">
+                  Browse Thoughts <ArrowRight className="w-3.5 h-3.5" />
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6 space-y-3">
+            <div className="px-1">
+              <h2 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
+                <span>🏆</span>
+                <span>Scholarship, Creative Hub &amp; Progress</span>
+              </h2>
+              <p className="text-xs text-slate-500 font-medium">
+                Competitive exams, Shivaji Maharaj history, stories, homework &amp; certificates
               </p>
             </div>
-            <ArrowRight className="w-5 h-5 shrink-0 text-amber-300" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => navigateToSection('educational-games')}
-            className="rounded-3xl bg-gradient-to-r from-emerald-700 to-teal-600 hover:from-emerald-800 hover:to-teal-700 text-white p-5 text-left shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center justify-between gap-3"
-          >
-            <div className="space-y-1">
-              <span className="inline-block px-2.5 py-0.5 rounded-full bg-white/20 text-white text-[10px] font-black uppercase tracking-wider">
-                8 Chapter Games
-              </span>
-              <h3 className="text-base font-black">Subject Educational Games</h3>
-              <p className="text-xs text-emerald-100 font-medium">
-                Concept Matching, Word Scramble, Number Puzzles &amp; 30s Blitz
-              </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {mainCategories
+                .filter((cat) =>
+                  ['scholarship-competitive', 'creative-cultural', 'progress-account'].includes(cat.id)
+                )
+                .map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={cat.onClick}
+                    className={`group rounded-2xl bg-gradient-to-b ${cat.lightBg} bg-white border-2 p-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-md flex flex-col justify-between gap-2 cursor-pointer`}
+                  >
+                    <div>
+                      <span className="text-2xl block mb-1.5">{cat.icon}</span>
+                      <h3 className="text-sm font-black text-slate-900 group-hover:text-indigo-700 leading-snug">
+                        {cat.title}
+                      </h3>
+                      <p className="text-[11px] text-slate-600 font-medium mt-1 leading-relaxed">
+                        {cat.description}
+                      </p>
+                    </div>
+                    <span className="text-[11px] font-extrabold text-indigo-700 inline-flex items-center gap-1">
+                      Open <ArrowRight className="w-3.5 h-3.5" />
+                    </span>
+                  </button>
+                ))}
             </div>
-            <ArrowRight className="w-5 h-5 shrink-0 text-amber-200" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => navigateToSection('printable-centre')}
-            className="rounded-3xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white p-5 text-left shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center justify-between gap-3"
-          >
-            <div className="space-y-1">
-              <span className="inline-block px-2.5 py-0.5 rounded-full bg-slate-950/30 text-white text-[10px] font-black uppercase tracking-wider">
-                A4 Print / PDF Ready
-              </span>
-              <h3 className="text-base font-black">Printable Learning Centre</h3>
-              <p className="text-xs text-amber-50 font-medium">
-                Formula Sheets, SVG Diagrams, Maps, Grammar Charts &amp; Skill Sheets
-              </p>
-            </div>
-            <ArrowRight className="w-5 h-5 shrink-0 text-white" />
-          </button>
-        </div>
+          </div>
+        </section>
       </div>
     </div>
   );

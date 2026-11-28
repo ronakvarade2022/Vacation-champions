@@ -9,3 +9,5 @@ data/ai_policy_usage.json
 .env*
 !.env.example
 !.env.staging.example
+/.playwright-cli/
+/server.js

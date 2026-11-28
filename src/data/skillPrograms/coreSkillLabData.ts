@@ -1,8 +1,11 @@
+export type VedicTechniqueCategory = 'all' | 'add_sub' | 'mul' | 'div' | 'squares' | 'algebra';
+
 export interface VedicSutraItem {
   id: string;
   number: number;
   sanskrit: string;
   english: string;
+  techniqueGroup: Exclude<VedicTechniqueCategory, 'all'>;
   bestUse: string;
   ruleSummary: string;
   exampleProblem: string;
@@ -12,6 +15,7 @@ export interface VedicSutraItem {
 export interface VedicChapterPractice {
   id: string;
   level: 'Beginner' | 'Intermediate' | 'Advanced';
+  techniqueGroup: Exclude<VedicTechniqueCategory, 'all'>;
   title: string;
   sutraUsed: string;
   rule: string;
@@ -57,6 +61,7 @@ export const ALL_16_VEDIC_SUTRAS: VedicSutraItem[] = [
     number: 1,
     sanskrit: 'Ekadhikena Purvena',
     english: 'By one more than the previous one',
+    techniqueGroup: 'squares',
     bestUse: 'Squaring numbers ending in 5 and multiplying decimals with sum-10 units.',
     ruleSummary: 'Multiply the tens digit n by (n + 1), then append 25.',
     exampleProblem: '65 x 65',
@@ -67,6 +72,7 @@ export const ALL_16_VEDIC_SUTRAS: VedicSutraItem[] = [
     number: 2,
     sanskrit: 'Nikhilam Navatashcaramam Dashatah',
     english: 'All from 9 and the last from 10',
+    techniqueGroup: 'add_sub',
     bestUse: 'Subtraction from powers of 10 and multiplying numbers near 10, 100, 1000.',
     ruleSummary: 'Subtract every digit from 9 except the rightmost non-zero digit, which is subtracted from 10.',
     exampleProblem: '1000 - 364',
@@ -77,6 +83,7 @@ export const ALL_16_VEDIC_SUTRAS: VedicSutraItem[] = [
     number: 3,
     sanskrit: 'Urdhva-Tiryagbhyam',
     english: 'Vertically and Crosswise',
+    techniqueGroup: 'mul',
     bestUse: 'Universal 2-digit and 3-digit mental multiplication in a single line.',
     ruleSummary: 'Multiply units vertically, cross-multiply tens and units, multiply tens vertically with carry.',
     exampleProblem: '23 x 14',
@@ -87,6 +94,7 @@ export const ALL_16_VEDIC_SUTRAS: VedicSutraItem[] = [
     number: 4,
     sanskrit: 'Paravartya Yojayet',
     english: 'Transpose and Adjust',
+    techniqueGroup: 'div',
     bestUse: 'Division by numbers slightly above a base (11, 12, 103) and linear equations.',
     ruleSummary: 'Flip the signs of the divisor digits after the leading digit and bring down quotient digits.',
     exampleProblem: '1248 / 12',
@@ -97,6 +105,7 @@ export const ALL_16_VEDIC_SUTRAS: VedicSutraItem[] = [
     number: 5,
     sanskrit: 'Shunyam Samyasamuccaye',
     english: 'When the sum is the same, that sum is zero',
+    techniqueGroup: 'algebra',
     bestUse: 'Instant solving of algebraic equations with identical factors or equal numerators.',
     ruleSummary: 'If a common term appears across every expression, equate it directly to 0.',
     exampleProblem: '4x + 7x = 5x + 6x (common factor x)',
@@ -107,6 +116,7 @@ export const ALL_16_VEDIC_SUTRAS: VedicSutraItem[] = [
     number: 6,
     sanskrit: 'Anurupyena',
     english: 'Proportionately',
+    techniqueGroup: 'mul',
     bestUse: 'Multiplying near sub-bases like 20, 50, 200, or 500.',
     ruleSummary: 'Apply the base method relative to a convenient sub-base, then scale the left side.',
     exampleProblem: '48 x 47 (sub-base 50 = 100/2)',
@@ -117,6 +127,7 @@ export const ALL_16_VEDIC_SUTRAS: VedicSutraItem[] = [
     number: 7,
     sanskrit: 'Sankalana-Vyavakalanabhyam',
     english: 'By addition and by subtraction',
+    techniqueGroup: 'add_sub',
     bestUse: 'Simultaneous equations where x and y coefficients are interchanged.',
     ruleSummary: 'Add both equations for (x + y) and subtract them for (x - y).',
     exampleProblem: '45x + 23y = 113 and 23x + 45y = 91',
@@ -127,6 +138,7 @@ export const ALL_16_VEDIC_SUTRAS: VedicSutraItem[] = [
     number: 8,
     sanskrit: 'Puranapuranabhyam',
     english: 'By the completion or non-completion',
+    techniqueGroup: 'add_sub',
     bestUse: 'Completing tens/hundreds for fast addition and completing quadratic squares.',
     ruleSummary: 'Group complementary pairs making 10 or 100 before adding remaining digits.',
     exampleProblem: '38 + 47 + 62 + 53',
@@ -137,6 +149,7 @@ export const ALL_16_VEDIC_SUTRAS: VedicSutraItem[] = [
     number: 9,
     sanskrit: 'Calana-Kalanabhyam',
     english: 'Differences and similarities',
+    techniqueGroup: 'algebra',
     bestUse: 'Factorization and finding discriminants of quadratic expressions.',
     ruleSummary: 'Use first derivative/difference patterns to identify roots rapidly.',
     exampleProblem: 'Find vertex of x^2 - 6x + 5',
@@ -147,6 +160,7 @@ export const ALL_16_VEDIC_SUTRAS: VedicSutraItem[] = [
     number: 10,
     sanskrit: 'Yavadunam',
     english: 'Whatever the extent of its deficiency',
+    techniqueGroup: 'squares',
     bestUse: 'Squaring numbers close to 10, 100, or 1000.',
     ruleSummary: 'Reduce the number further by its deficiency d, then append d^2.',
     exampleProblem: '96^2 (base 100, d = -4)',
@@ -157,6 +171,7 @@ export const ALL_16_VEDIC_SUTRAS: VedicSutraItem[] = [
     number: 11,
     sanskrit: 'Vyashtisamashti',
     english: 'Part and Whole',
+    techniqueGroup: 'algebra',
     bestUse: 'Averages, factorization, and symmetric series sums.',
     ruleSummary: 'Compare parts around an assumed mean to calculate exact group averages.',
     exampleProblem: 'Average of 72, 75, 68, 77',
@@ -167,6 +182,7 @@ export const ALL_16_VEDIC_SUTRAS: VedicSutraItem[] = [
     number: 12,
     sanskrit: 'Sheshanyankena Charamena',
     english: 'The remainders by the last digit',
+    techniqueGroup: 'div',
     bestUse: 'Converting fractions like 1/19 or 1/29 into exact recurring decimals.',
     ruleSummary: 'Multiply backwards from the last digit using the Ekadhika multiplier.',
     exampleProblem: 'Decimal value of 1/19',
@@ -177,6 +193,7 @@ export const ALL_16_VEDIC_SUTRAS: VedicSutraItem[] = [
     number: 13,
     sanskrit: 'Sopantyadvayamantyam',
     english: 'The ultimate and twice the penultimate',
+    techniqueGroup: 'algebra',
     bestUse: 'Rational equations with four symmetric denominators.',
     ruleSummary: 'Equate the last term plus twice the second-last term to zero.',
     exampleProblem: '1/(x+1)(x+2) + 1/(x+1)(x+3) = 0',
@@ -187,6 +204,7 @@ export const ALL_16_VEDIC_SUTRAS: VedicSutraItem[] = [
     number: 14,
     sanskrit: 'Ekanyunena Purvena',
     english: 'By one less than the previous one',
+    techniqueGroup: 'mul',
     bestUse: 'Instant multiplication by 9, 99, 999, 9999.',
     ruleSummary: 'Left part = (Number - 1); Right part = Base-complement of the number.',
     exampleProblem: '74 x 99',
@@ -197,6 +215,7 @@ export const ALL_16_VEDIC_SUTRAS: VedicSutraItem[] = [
     number: 15,
     sanskrit: 'Gunitasamuccayah',
     english: 'The product of the sum is equal to the sum of the product',
+    techniqueGroup: 'algebra',
     bestUse: 'Fast verification of polynomial expansions and factorizations.',
     ruleSummary: 'Verify coefficient sums before and after multiplication.',
     exampleProblem: 'Verify (x+2)(x+3) = x^2 + 5x + 6',
@@ -207,7 +226,8 @@ export const ALL_16_VEDIC_SUTRAS: VedicSutraItem[] = [
     number: 16,
     sanskrit: 'Gunakasamuccayah',
     english: 'Factors of the sum equal sum of factors',
-    bestUse: 'Checking factor pairs in quadratic and cubic expressions.',
+    techniqueGroup: 'squares',
+    bestUse: 'Checking factor pairs and Digital Root parity in multiplication & division.',
     ruleSummary: 'Match factor coefficient totals against the original expression sum.',
     exampleProblem: 'Check factors of x^2 + 7x + 12',
     workedSteps: ['Sum of coefficients = 20', '(1+3)(1+4) = 4 x 5 = 20 (Verified)'],
@@ -218,6 +238,7 @@ export const VEDIC_CHAPTER_PRACTICE: VedicChapterPractice[] = [
   {
     id: 'vc-1',
     level: 'Beginner',
+    techniqueGroup: 'add_sub',
     title: 'Chapter 1: Complimentary Addition (Puranapuranabhyam)',
     sutraUsed: 'Sutra 8 · Puranapuranabhyam',
     rule: 'Pair numbers ending in complementary digits (1+9, 2+8, 3+7, 4+6, 5+5) to form 10s or 100s first.',
@@ -230,6 +251,7 @@ export const VEDIC_CHAPTER_PRACTICE: VedicChapterPractice[] = [
   {
     id: 'vc-2',
     level: 'Beginner',
+    techniqueGroup: 'add_sub',
     title: 'Chapter 2: Instant Subtraction from 100 & 1000 (Nikhilam)',
     sutraUsed: 'Sutra 2 · Nikhilam',
     rule: 'Subtract all digits from 9 and the last non-zero digit from 10.',
@@ -242,6 +264,7 @@ export const VEDIC_CHAPTER_PRACTICE: VedicChapterPractice[] = [
   {
     id: 'vc-3',
     level: 'Beginner',
+    techniqueGroup: 'mul',
     title: 'Chapter 3: Rapid Multiplication by 11',
     sutraUsed: 'Anurupyena Shortcut',
     rule: 'Keep first and last digits outside, place the sum of adjacent digits in between.',
@@ -254,6 +277,7 @@ export const VEDIC_CHAPTER_PRACTICE: VedicChapterPractice[] = [
   {
     id: 'vc-4',
     level: 'Intermediate',
+    techniqueGroup: 'squares',
     title: 'Chapter 4: Squares Ending in 5 (Ekadhikena)',
     sutraUsed: 'Sutra 1 · Ekadhikena Purvena',
     rule: 'Multiply tens digit n by (n + 1), then attach 25.',
@@ -266,6 +290,7 @@ export const VEDIC_CHAPTER_PRACTICE: VedicChapterPractice[] = [
   {
     id: 'vc-5',
     level: 'Intermediate',
+    techniqueGroup: 'mul',
     title: 'Chapter 5: Multiplying by 99 & 999 (Ekanyunena)',
     sutraUsed: 'Sutra 14 · Ekanyunena Purvena',
     rule: 'Subtract 1 from multiplicand for left side, then subtract left side from 99 or 999.',
@@ -278,6 +303,7 @@ export const VEDIC_CHAPTER_PRACTICE: VedicChapterPractice[] = [
   {
     id: 'vc-6',
     level: 'Intermediate',
+    techniqueGroup: 'mul',
     title: 'Chapter 6: Base-100 Multiplication (Nikhilam)',
     sutraUsed: 'Sutra 2 · Nikhilam Base Method',
     rule: 'Find deviations from 100; cross-add for left side and multiply deviations for 2-digit right side.',
@@ -290,6 +316,7 @@ export const VEDIC_CHAPTER_PRACTICE: VedicChapterPractice[] = [
   {
     id: 'vc-7',
     level: 'Advanced',
+    techniqueGroup: 'mul',
     title: 'Chapter 7: Two-Digit Crosswise (Urdhva-Tiryagbhyam)',
     sutraUsed: 'Sutra 3 · Vertically & Crosswise',
     rule: 'Right product | Cross sum | Left product.',
@@ -302,6 +329,7 @@ export const VEDIC_CHAPTER_PRACTICE: VedicChapterPractice[] = [
   {
     id: 'vc-8',
     level: 'Advanced',
+    techniqueGroup: 'squares',
     title: 'Chapter 8: Fast Squaring near 50 & 100 (Yavadunam)',
     sutraUsed: 'Sutra 10 · Yavadunam',
     rule: 'Near 100: (N + d) | d^2. Near 50: (25 + d) | d^2.',
@@ -314,6 +342,7 @@ export const VEDIC_CHAPTER_PRACTICE: VedicChapterPractice[] = [
   {
     id: 'vc-9',
     level: 'Advanced',
+    techniqueGroup: 'squares',
     title: 'Chapter 9: Digital Root (Beejank) Verification',
     sutraUsed: 'Gunakasamuccayah Parity Check',
     rule: 'Sum digits repeatedly until single digit (1–9, with 9 ≡ 0) to verify arithmetic mentally.',
@@ -321,6 +350,32 @@ export const VEDIC_CHAPTER_PRACTICE: VedicChapterPractice[] = [
       { id: 'vc9-q1', prompt: 'Digital root (Beejank) of 758 = ?', answer: 2, hint: '7 + 5 + 8 = 20 -> 2 + 0.', steps: ['7 + 5 + 8 = 20', '2 + 0 = 2'] },
       { id: 'vc9-q2', prompt: 'Digital root (Beejank) of 468 = ?', answer: 9, hint: 'Cast out 9s: 4 + 6 + 8 = 18.', steps: ['4 + 6 + 8 = 18', '1 + 8 = 9'] },
       { id: 'vc9-q3', prompt: 'If 23 x 14 = 322, what is the Beejank of both sides?', answer: 7, hint: 'Beejank(23)=5, Beejank(14)=5 -> 25 -> 7.', steps: ['5 x 5 = 25 -> 2 + 5 = 7', '3 + 2 + 2 = 7 (Matches)'] },
+    ],
+  },
+  {
+    id: 'vc-10',
+    level: 'Intermediate',
+    techniqueGroup: 'div',
+    title: 'Chapter 10: Vedic Division by Transpose (Paravartya Yojayet)',
+    sutraUsed: 'Sutra 4 · Paravartya Yojayet',
+    rule: 'For divisors just above 10 or 100 (e.g., 12, 13, 102), negate the trailing divisor digits as flag adjustments and multiply/adjust left-to-right.',
+    questions: [
+      { id: 'vc10-q1', prompt: '1344 / 12 = ?', answer: 112, hint: 'Flag digit = -2. Bring down 1 -> 3 - 2(1) = 1 -> 4 - 2(1) = 2 -> Remainder 4 - 2(2) = 0.', steps: ['Base = 10, flag = -2', 'Q1 = 1', 'Next gross = 3 - 2(1) = 1 -> Q2 = 1', 'Next = 4 - 2(1) = 2 -> Q3 = 2, Remainder = 0 -> 112'] },
+      { id: 'vc10-q2', prompt: '2688 / 12 = ?', answer: 224, hint: 'Bring down 2, subtract 2(2)=4 from 6 -> 2, subtract 2(2)=4 from 8 -> 4.', steps: ['Q1 = 2', '6 - 2(2) = 2 -> Q2 = 2', '8 - 2(2) = 4 -> Q3 = 4, R = 8 - 2(4) = 0 -> 224'] },
+      { id: 'vc10-q3', prompt: '1122 / 11 = ?', answer: 102, hint: 'Flag for 11 is -1.', steps: ['Q1 = 1', '1 - 1(1) = 0 -> Q2 = 0', '2 - 1(0) = 2 -> Q3 = 2, R = 0 -> 102'] },
+    ],
+  },
+  {
+    id: 'vc-11',
+    level: 'Advanced',
+    techniqueGroup: 'div',
+    title: 'Chapter 11: Flag / Straight Division (Dhvajanka Method)',
+    sutraUsed: 'Dhvajanka Flag Division Technique',
+    rule: 'Divide by the leading digit of the divisor while subtracting Flag × last Quotient digit at each step.',
+    questions: [
+      { id: 'vc11-q1', prompt: '462 / 21 = ?', answer: 22, hint: 'Main divisor = 2, Flag = 1. 4 / 2 = 2, gross 6 - 1(2) = 4, 4 / 2 = 2.', steps: ['4 / 2 = 2 (Q1 = 2)', 'Adjust: 6 - 1×2 = 4; 4 / 2 = 2 (Q2 = 2)', 'Final R = 2 - 1×2 = 0 -> 22'] },
+      { id: 'vc11-q2', prompt: '736 / 32 = ?', answer: 23, hint: 'Main divisor = 3, Flag = 2. 7 / 3 = 2 (R1 -> 13). Adjust 13 - 2(2) = 9, 9 / 3 = 3.', steps: ['7 / 3 = 2 R 1 -> carry to 3 = 13', '13 - 2×2 = 9; 9 / 3 = 3 (Q2 = 3)', 'R = 6 - 2×3 = 0 -> 23'] },
+      { id: 'vc11-q3', prompt: '882 / 42 = ?', answer: 21, hint: 'Main divisor = 4, Flag = 2.', steps: ['8 / 4 = 2 R 0', '8 - 2×2 = 4; 4 / 4 = 1 (Q2 = 1)', 'R = 2 - 2×1 = 0 -> 21'] },
     ],
   },
 ];
@@ -424,7 +479,27 @@ export const ABACUS_CURRICULUM_LESSONS: AbacusLessonItem[] = [
     concept: 'Track flashing numbers at 0.8s–1.2s intervals and compute totals without pencil or paper.',
     formulaRule: 'Keep eyes relaxed on virtual bead positions; update after every flash.',
     practiceTarget: 240,
-    workedExample: 'Practice with the interactive Flash Anzan trainer on the right panel.',
+    workedExample: 'Practice with the interactive Flash Anzan trainer on the left panel.',
+  },
+  {
+    id: 'ab-11',
+    lessonNo: 11,
+    title: 'Soroban Multiplication (2-Digit × 1-Digit & 2-Digit)',
+    level: 'Level 4: Speed & Anzan',
+    concept: 'Multiply place values left-to-right on adjacent answer rods, adding partial products continuously on the Soroban.',
+    formulaRule: 'Tens product placed on Hundreds/Tens rods, then add Ones product onto Tens/Ones rods.',
+    practiceTarget: 180,
+    workedExample: '36 × 5: Set 3 × 5 = 15 (150 on Hundreds & Tens rods), then add 6 × 5 = 30 on Tens & Ones rods → 180.',
+  },
+  {
+    id: 'ab-12',
+    lessonNo: 12,
+    title: 'Soroban Division (Quotient Placement & Remainder)',
+    level: 'Level 4: Speed & Anzan',
+    concept: 'Divide the leftmost dividend digits by the divisor, record the quotient on the left rod, and clear the partial product from remaining rods.',
+    formulaRule: 'Set dividend on right rods; write quotient digits left-to-right after dividing each place.',
+    practiceTarget: 24,
+    workedExample: '144 ÷ 6: Divide 14 ÷ 6 = 2 (remainder 2 -> 24 remaining), then 24 ÷ 6 = 4 → Quotient = 24.',
   },
 ];
 
@@ -487,6 +562,131 @@ export const PHONICS_LEVEL_MODULES: PhonicsLevelModule[] = [
 export const PHONICS_ONSETS = ['c', 'b', 'm', 'p', 'r', 's', 't', 'sh', 'ch', 'st'];
 export const PHONICS_RIMES = ['at', 'an', 'ap', 'en', 'et', 'in', 'ip', 'ot', 'un', 'ake'];
 
+export interface PhonicsAlphabetCard {
+  letter: string;
+  upper: string;
+  type: 'vowel' | 'consonant';
+  soundCue: string;
+  shortLongNote: string;
+  exampleWord: string;
+  sentence: string;
+}
+
+export const PHONICS_ALPHABET_AZ: PhonicsAlphabetCard[] = [
+  { letter: 'a', upper: 'A', type: 'vowel', soundCue: '/æ/ ah as in apple · /eɪ/ as in cake', shortLongNote: 'Short /æ/ (ant) or Long /eɪ/ (acorn)', exampleWord: 'apple', sentence: 'A crisp apple grows on the tree.' },
+  { letter: 'b', upper: 'B', type: 'consonant', soundCue: '/b/ buh as in bat', shortLongNote: 'Voiced lip stop sound', exampleWord: 'ball', sentence: 'Bounce the blue ball softly.' },
+  { letter: 'c', upper: 'C', type: 'consonant', soundCue: '/k/ kuh as in cat · /s/ before e, i, y', shortLongNote: 'Hard C (cat) / Soft C (city)', exampleWord: 'cat', sentence: 'A cute cat sits near the cup.' },
+  { letter: 'd', upper: 'D', type: 'consonant', soundCue: '/d/ duh as in dog', shortLongNote: 'Crisp tongue-tap stop sound', exampleWord: 'drum', sentence: 'Deepak beats the drum rhythmically.' },
+  { letter: 'e', upper: 'E', type: 'vowel', soundCue: '/ɛ/ eh as in egg · /iː/ as in tree', shortLongNote: 'Short /ɛ/ (pen) or Long /iː/ (equal)', exampleWord: 'egg', sentence: 'Every morning starts with fresh energy.' },
+  { letter: 'f', upper: 'F', type: 'consonant', soundCue: '/f/ fff as in fish', shortLongNote: 'Unvoiced air sound between lip and teeth', exampleWord: 'fish', sentence: 'Five silver fish swim fast.' },
+  { letter: 'g', upper: 'G', type: 'consonant', soundCue: '/ɡ/ guh as in goat · /dʒ/ before e, i', shortLongNote: 'Hard G (gate) / Soft G (giraffe)', exampleWord: 'goat', sentence: 'Green grass feeds the gentle goat.' },
+  { letter: 'h', upper: 'H', type: 'consonant', soundCue: '/h/ huh breath as in hat', shortLongNote: 'Soft breathy sound', exampleWord: 'hat', sentence: 'Hang your straw hat on the hook.' },
+  { letter: 'i', upper: 'I', type: 'vowel', soundCue: '/ɪ/ ih as in ink · /aɪ/ as in kite', shortLongNote: 'Short /ɪ/ (igloo) or Long /aɪ/ (ice)', exampleWord: 'ink', sentence: 'Dip the nib into blue ink.' },
+  { letter: 'j', upper: 'J', type: 'consonant', soundCue: '/dʒ/ juh as in jam', shortLongNote: 'Crisp voiced blend sound', exampleWord: 'jug', sentence: 'Fill the glass jug with cool water.' },
+  { letter: 'k', upper: 'K', type: 'consonant', soundCue: '/k/ kuh as in kite', shortLongNote: 'Same crisp /k/ sound as hard C', exampleWord: 'kite', sentence: 'Keep your colourful kite flying high.' },
+  { letter: 'l', upper: 'L', type: 'consonant', soundCue: '/l/ lll as in lamp', shortLongNote: 'Tongue tip touches roof behind upper teeth', exampleWord: 'lamp', sentence: 'Light the study lamp on the desk.' },
+  { letter: 'm', upper: 'M', type: 'consonant', soundCue: '/m/ mmm as in mango', shortLongNote: 'Humming sound with closed lips', exampleWord: 'mango', sentence: 'Sweet ripe mangoes taste delicious.' },
+  { letter: 'n', upper: 'N', type: 'consonant', soundCue: '/n/ nnn as in nest', shortLongNote: 'Nasal tongue sound with open lips', exampleWord: 'nest', sentence: 'Two tiny birds built a warm nest.' },
+  { letter: 'o', upper: 'O', type: 'vowel', soundCue: '/ɒ/ aw as in orange · /oʊ/ as in boat', shortLongNote: 'Short /ɒ/ (pot) or Long /oʊ/ (open)', exampleWord: 'orange', sentence: 'Peel the juicy orange carefully.' },
+  { letter: 'p', upper: 'P', type: 'consonant', soundCue: '/p/ puh puff as in pen', shortLongNote: 'Unvoiced puff of air from lips', exampleWord: 'pen', sentence: 'Write your homework with a blue pen.' },
+  { letter: 'q', upper: 'Q', type: 'consonant', soundCue: '/kw/ kwuh as in queen (always with u)', shortLongNote: 'Always paired as qu = /kw/', exampleWord: 'queen', sentence: 'Answer the quiz question quickly.' },
+  { letter: 'r', upper: 'R', type: 'consonant', soundCue: '/r/ rrr as in rabbit', shortLongNote: 'Smooth curled-tongue r sound', exampleWord: 'rain', sentence: 'Gentle rain cools the warm earth.' },
+  { letter: 's', upper: 'S', type: 'consonant', soundCue: '/s/ sss as in sun', shortLongNote: 'Clean hissing sound', exampleWord: 'sun', sentence: 'The golden sun shines brightly.' },
+  { letter: 't', upper: 'T', type: 'consonant', soundCue: '/t/ tuh as in tiger', shortLongNote: 'Crisp unvoiced tongue tap', exampleWord: 'tree', sentence: 'Plant a green tree near your school.' },
+  { letter: 'u', upper: 'U', type: 'vowel', soundCue: '/ʌ/ uh as in umbrella · /juː/ as in tube', shortLongNote: 'Short /ʌ/ (cup) or Long /juː/ (unit)', exampleWord: 'umbrella', sentence: 'Carry an umbrella during monsoon.' },
+  { letter: 'v', upper: 'V', type: 'consonant', soundCue: '/v/ vvv as in van', shortLongNote: 'Voiced vibration on lower lip', exampleWord: 'van', sentence: 'The school van arrives on time.' },
+  { letter: 'w', upper: 'W', type: 'consonant', soundCue: '/w/ wuh as in watch', shortLongNote: 'Round lips outward smoothly', exampleWord: 'water', sentence: 'Save clean drinking water every day.' },
+  { letter: 'x', upper: 'X', type: 'consonant', soundCue: '/ks/ kss as in box', shortLongNote: 'Combines /k/ + /s/ at word ends', exampleWord: 'box', sentence: 'Place the pencils inside the box.' },
+  { letter: 'y', upper: 'Y', type: 'consonant', soundCue: '/j/ yuh as in yak · acts as vowel at ends', shortLongNote: 'Consonant at start (yes); vowel in sky/happy', exampleWord: 'yellow', sentence: 'Yellow sunflowers turn toward the sun.' },
+  { letter: 'z', upper: 'Z', type: 'consonant', soundCue: '/z/ zzz buzz as in zebra', shortLongNote: 'Voiced buzzing sound', exampleWord: 'zebra', sentence: 'A striped zebra runs across the plain.' },
+];
+
+export interface PhonicsSoundPositionDrill {
+  id: string;
+  position: 'beginning' | 'middle' | 'ending';
+  word: string;
+  phonemes: string[];
+  targetSound: string;
+  options: string[];
+  explanation: string;
+}
+
+export const PHONICS_SOUND_POSITION_DRILLS: PhonicsSoundPositionDrill[] = [
+  {
+    id: 'pos-b1',
+    position: 'beginning',
+    word: 'ship',
+    phonemes: ['sh', 'i', 'p'],
+    targetSound: 'sh',
+    options: ['sh', 'ch', 'p'],
+    explanation: '"ship" starts with the consonant digraph /sh/ (sh + i + p).',
+  },
+  {
+    id: 'pos-b2',
+    position: 'beginning',
+    word: 'frog',
+    phonemes: ['fr', 'o', 'g'],
+    targetSound: 'fr',
+    options: ['fr', 'fl', 'gr'],
+    explanation: '"frog" opens with the /fr/ consonant blend (f-r-o-g).',
+  },
+  {
+    id: 'pos-m1',
+    position: 'middle',
+    word: 'cat',
+    phonemes: ['c', 'a', 't'],
+    targetSound: 'short a',
+    options: ['short a', 'short e', 'short i'],
+    explanation: 'The middle vowel in c-a-t is short /a/ (/æ/).',
+  },
+  {
+    id: 'pos-m2',
+    position: 'middle',
+    word: 'rain',
+    phonemes: ['r', 'ai', 'n'],
+    targetSound: 'ai (long a)',
+    options: ['ai (long a)', 'ee (long e)', 'oo'],
+    explanation: '"ai" is the middle vowel team making the long A sound in r-ai-n.',
+  },
+  {
+    id: 'pos-e1',
+    position: 'ending',
+    word: 'lamp',
+    phonemes: ['l', 'a', 'mp'],
+    targetSound: 'mp',
+    options: ['mp', 'nt', 'st'],
+    explanation: '"lamp" finishes with the ending blend /mp/.',
+  },
+  {
+    id: 'pos-e2',
+    position: 'ending',
+    word: 'bath',
+    phonemes: ['b', 'a', 'th'],
+    targetSound: 'th',
+    options: ['th', 'sh', 'ch'],
+    explanation: '"bath" finishes with the digraph /th/.',
+  },
+];
+
+export interface PhonicsSightWordItem {
+  id: string;
+  word: string;
+  tier: 'Beginner' | 'Intermediate';
+  hint: string;
+  sentence: string;
+}
+
+export const PHONICS_SIGHT_WORDS: PhonicsSightWordItem[] = [
+  { id: 'sw-1', word: 'said', tier: 'Beginner', hint: 'Irregular vowel sound — rhymes with bed', sentence: 'Meera said thank you to her teacher.' },
+  { id: 'sw-2', word: 'because', tier: 'Intermediate', hint: 'be + cause (reason word)', sentence: 'We carry umbrellas because it is raining.' },
+  { id: 'sw-3', word: 'friend', tier: 'Intermediate', hint: 'fr + i + end ("i" comes before "e")', sentence: 'A good friend always helps honestly.' },
+  { id: 'sw-4', word: 'they', tier: 'Beginner', hint: 'th + ey (pronoun)', sentence: 'They read storybooks together in the library.' },
+  { id: 'sw-5', word: 'where', tier: 'Beginner', hint: 'wh + ere (asks about place)', sentence: 'Where did you keep your science notebook?' },
+  { id: 'sw-6', word: 'thought', tier: 'Intermediate', hint: 'th + ought (silent gh)', sentence: 'Read today’s inspiring thought carefully.' },
+  { id: 'sw-7', word: 'school', tier: 'Beginner', hint: 'sch + ool (/sk/ + long oo)', sentence: 'Our school library opens at nine.' },
+  { id: 'sw-8', word: 'enough', tier: 'Intermediate', hint: 'e + nough ("gh" sounds like /f/)', sentence: 'Drink enough clean water every day.' },
+];
+
 export function generateVedicSpeedQuestions(count = 20): { prompt: string; answer: number; ruleTag: string }[] {
   const pool: { prompt: string; answer: number; ruleTag: string }[] = [];
   const tensEnd5 = [15, 25, 35, 45, 55, 65, 75, 85, 95];
@@ -500,6 +700,21 @@ export function generateVedicSpeedQuestions(count = 20): { prompt: string; answe
   const nines = [24, 37, 48, 59, 66, 73, 84, 91];
   for (const n of nines) {
     pool.push({ prompt: `${n} × 99`, answer: n * 99, ruleTag: 'Ekanyunena (× 99)' });
+  }
+  const divisionPairs: [number, number][] = [
+    [1344, 12],
+    [2688, 12],
+    [1122, 11],
+    [462, 21],
+    [736, 32],
+    [882, 42],
+  ];
+  for (const [dividend, divisor] of divisionPairs) {
+    pool.push({
+      prompt: `${dividend} ÷ ${divisor}`,
+      answer: dividend / divisor,
+      ruleTag: 'Paravartya / Flag Division',
+    });
   }
   const base100Pairs: [number, number][] = [
     [98, 97],

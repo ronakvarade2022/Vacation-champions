@@ -103,8 +103,14 @@ import {
   handleAiTextGenerate
 } from './server/aiToolsService.ts';
 import {
-  getServerCustomDictionaryEntries,
-  addServerCustomDictionaryEntry
+  getServerDictionarySnapshot,
+  addServerCustomDictionaryEntry,
+  setServerDictionaryModeration,
+  deleteServerDictionaryEntry,
+  saveServerDictionaryCategories,
+  getServerDailyThoughtsCatalog,
+  upsertServerDailyThought,
+  deleteServerDailyThought
 } from './server/dictionaryService.ts';
 import {
   getSnapSolveStatus,
@@ -2757,7 +2763,63 @@ app.get('/api/admin/sessions', async (req: Request, res: Response) => {
   });
 });
 
-// 8.0g Admin: Terminate a user's active device session immediately
+// ============================================================================
+// 8.0h Admin Account Governance, Permanent Account Protection & Audit Ledger
+// ============================================================================
+export type ServerAdminAccountStatus = 'ACTIVE' | 'RECOVERED' | 'ADMINISTRATIVE_HOLD';
+
+export type ServerAdminAuditActionType =
+  | 'REACTIVATE_RECOVER_ACCOUNT'
+  | 'VERIFY_ACCOUNT_PROTECTION'
+  | 'SET_ADMINISTRATIVE_HOLD'
+  | 'PROMOTE_OR_CORRECT_CLASS'
+  | 'APPROVE_365_DAY_SUBSCRIPTION_MIGRATION'
+  | 'TERMINATE_DEVICE_SESSION'
+  | 'EXPORT_AUTHORIZED_CSV';
+
+export interface ServerAdminAccountAuditEntry {
+  id: string;
+  createdAt: string;
+  actionType: ServerAdminAuditActionType;
+  studentId: string;
+  studentName: string;
+  adminName: string;
+  adminEmail: string;
+  adminUid: string;
+  reason: string;
+  previousStatus: string;
+  newStatus: string;
+  details: string;
+  confirmed: boolean;
+}
+
+export interface ServerAdminAccountGovernanceRecord {
+  studentId: string;
+  studentName: string;
+  accountStatus: ServerAdminAccountStatus;
+  permanentProtectionEnabled: true;
+  lastActionType: ServerAdminAuditActionType;
+  lastReason: string;
+  lastUpdatedByAdmin: string;
+  lastUpdatedByEmail: string;
+  lastUpdatedAt: string;
+  recoveryCount: number;
+}
+
+const adminAccountGovernanceMap = new Map<string, ServerAdminAccountGovernanceRecord>();
+const adminAccountAuditLedger: ServerAdminAccountAuditEntry[] = [];
+
+const ALLOWED_ADMIN_AUDIT_ACTIONS = new Set<ServerAdminAuditActionType>([
+  'REACTIVATE_RECOVER_ACCOUNT',
+  'VERIFY_ACCOUNT_PROTECTION',
+  'SET_ADMINISTRATIVE_HOLD',
+  'PROMOTE_OR_CORRECT_CLASS',
+  'APPROVE_365_DAY_SUBSCRIPTION_MIGRATION',
+  'TERMINATE_DEVICE_SESSION',
+  'EXPORT_AUTHORIZED_CSV',
+]);
+
+// 8.0g Admin: Terminate a user's active device session immediately (requires reason & logs audit)
 app.post('/api/admin/sessions/terminate', async (req: Request, res: Response) => {
   const adminCheck = await verifyAdminRequest(req.headers);
   if (!adminCheck.authorized) {
@@ -2772,16 +2834,207 @@ app.post('/api/admin/sessions/terminate', async (req: Request, res: Response) =>
     if (!userId) {
       return res.status(400).json({ success: false, error: 'userId is required.' });
     }
-    const reason = String(req.body?.reason || 'Terminated by administrator');
+    const reason = String(req.body?.reason || '').trim();
+    if (reason.length < 5) {
+      return res.status(400).json({
+        success: false,
+        error: 'A mandatory documented reason (minimum 5 characters) is required to terminate a device session.'
+      });
+    }
+    const adminName = String(req.body?.adminName || adminCheck.email || 'Authorized Administrator').trim();
+    const studentName = String(req.body?.studentName || userId).trim();
+
     const result = await terminateDeviceSessionAdminServer(userId, reason);
+
+    const auditEntry: ServerAdminAccountAuditEntry = {
+      id: `audit_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+      createdAt: new Date().toISOString(),
+      actionType: 'TERMINATE_DEVICE_SESSION',
+      studentId: userId,
+      studentName,
+      adminName,
+      adminEmail: adminCheck.email || 'ronakvarade2022@gmail.com',
+      adminUid: adminCheck.uid || 'admin',
+      reason,
+      previousStatus: 'SESSION ACTIVE',
+      newStatus: 'SESSION TERMINATED',
+      details: 'Force-logged out active device session (Account & Subscription preserved intact).',
+      confirmed: true,
+    };
+    adminAccountAuditLedger.unshift(auditEntry);
+
     return res.json({
       success: true,
-      session: result.session
+      session: result.session,
+      auditEntry,
     });
   } catch (error: any) {
     return res.status(500).json({
       success: false,
       error: error?.message || 'Failed to terminate session.'
+    });
+  }
+});
+
+// 8.0h-1 Admin: Fetch permanent account protection state & immutable audit history
+app.get('/api/admin/account-governance/state', async (req: Request, res: Response) => {
+  const adminCheck = await verifyAdminRequest(req.headers);
+  if (!adminCheck.authorized) {
+    return res.status(adminCheck.statusCode).json({
+      success: false,
+      error: adminCheck.error || 'Administrator authentication required.'
+    });
+  }
+
+  const governanceRecords: Record<string, ServerAdminAccountGovernanceRecord> = {};
+  for (const [k, v] of adminAccountGovernanceMap.entries()) {
+    governanceRecords[k] = v;
+  }
+
+  return res.json({
+    success: true,
+    policy: {
+      permanentAccountProtection: true,
+      autoDeleteDisabled: true,
+      autoDeactivateOnInactivityDisabled: true,
+      autoExpireOnSessionOrSubscriptionDisabled: true,
+      bulkDestructiveActionsBlocked: true,
+      mandatoryReasonRequired: true,
+      explicitConfirmationRequired: true,
+    },
+    governanceRecords,
+    auditLogs: adminAccountAuditLedger.slice(0, 500),
+  });
+});
+
+// 8.0h-2 Admin: Execute authorized account governance action with mandatory reason & confirmation
+app.post('/api/admin/account-governance/action', async (req: Request, res: Response) => {
+  const adminCheck = await verifyAdminRequest(req.headers);
+  if (!adminCheck.authorized) {
+    return res.status(adminCheck.statusCode).json({
+      success: false,
+      error: adminCheck.error || 'Only authorised administrators can perform account-management actions.'
+    });
+  }
+
+  try {
+    const body = req.body || {};
+
+    // Prevent accidental or automated bulk deletion, cancellation, or suspension
+    if (Array.isArray(body.studentIds) || body.bulk === true) {
+      return res.status(403).json({
+        success: false,
+        error: 'Permanent Account Protection: Bulk deletion, cancellation, or suspension is strictly prohibited.'
+      });
+    }
+
+    const rawActionType = String(body.actionType || '').trim() as ServerAdminAuditActionType;
+    if (!ALLOWED_ADMIN_AUDIT_ACTIONS.has(rawActionType)) {
+      return res.status(403).json({
+        success: false,
+        error: 'Permanent Account Protection: Destructive or unrecognized account action is blocked.'
+      });
+    }
+
+    if (body.explicitConfirmation !== true) {
+      return res.status(400).json({
+        success: false,
+        error: 'Explicit administrator confirmation is required before executing this action.'
+      });
+    }
+
+    const reason = String(body.reason || '').trim();
+    if (reason.length < 5) {
+      return res.status(400).json({
+        success: false,
+        error: 'A mandatory documented reason (minimum 5 characters) is required for every account action.'
+      });
+    }
+
+    const adminName = String(body.adminName || '').trim();
+    if (adminName.length < 2) {
+      return res.status(400).json({
+        success: false,
+        error: 'Authorised administrator name is required for the audit log.'
+      });
+    }
+
+    const studentId = String(body.studentId || '').trim();
+    if (!studentId) {
+      return res.status(400).json({
+        success: false,
+        error: 'A valid target studentId is required.'
+      });
+    }
+
+    const studentName = String(body.studentName || studentId).trim();
+    const details = String(body.details || '').trim();
+    const nowIso = new Date().toISOString();
+
+    const existingGov = adminAccountGovernanceMap.get(studentId);
+    const previousStatus = existingGov?.accountStatus || String(body.previousStatus || 'ACTIVE');
+    let nextAccountStatus: ServerAdminAccountStatus = existingGov?.accountStatus || 'ACTIVE';
+
+    if (rawActionType === 'REACTIVATE_RECOVER_ACCOUNT') {
+      nextAccountStatus = 'RECOVERED';
+    } else if (rawActionType === 'VERIFY_ACCOUNT_PROTECTION') {
+      nextAccountStatus = 'ACTIVE';
+    } else if (rawActionType === 'SET_ADMINISTRATIVE_HOLD') {
+      nextAccountStatus = 'ADMINISTRATIVE_HOLD';
+    }
+
+    let governanceRecord: ServerAdminAccountGovernanceRecord | undefined = existingGov;
+    if (
+      rawActionType === 'REACTIVATE_RECOVER_ACCOUNT' ||
+      rawActionType === 'VERIFY_ACCOUNT_PROTECTION' ||
+      rawActionType === 'SET_ADMINISTRATIVE_HOLD'
+    ) {
+      governanceRecord = {
+        studentId,
+        studentName,
+        accountStatus: nextAccountStatus,
+        permanentProtectionEnabled: true,
+        lastActionType: rawActionType,
+        lastReason: reason,
+        lastUpdatedByAdmin: adminName,
+        lastUpdatedByEmail: adminCheck.email || 'ronakvarade2022@gmail.com',
+        lastUpdatedAt: nowIso,
+        recoveryCount:
+          (existingGov?.recoveryCount || 0) +
+          (rawActionType === 'REACTIVATE_RECOVER_ACCOUNT' ? 1 : 0),
+      };
+      adminAccountGovernanceMap.set(studentId, governanceRecord);
+    }
+
+    const auditEntry: ServerAdminAccountAuditEntry = {
+      id: `audit_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+      createdAt: nowIso,
+      actionType: rawActionType,
+      studentId,
+      studentName,
+      adminName,
+      adminEmail: adminCheck.email || 'ronakvarade2022@gmail.com',
+      adminUid: adminCheck.uid || 'admin',
+      reason,
+      previousStatus,
+      newStatus: String(body.newStatus || nextAccountStatus),
+      details:
+        details ||
+        `Authorized ${rawActionType} executed by ${adminName}. All student profiles, academic records, subscriptions, and payments preserved.`,
+      confirmed: true,
+    };
+
+    adminAccountAuditLedger.unshift(auditEntry);
+
+    return res.json({
+      success: true,
+      governanceRecord: governanceRecord || null,
+      auditEntry,
+    });
+  } catch (error: any) {
+    return res.status(500).json({
+      success: false,
+      error: error?.message || 'Failed to execute account governance action.'
     });
   }
 });
@@ -4077,29 +4330,47 @@ app.delete('/api/snapsolve/session/:sessionId', async (req: Request, res: Respon
   }
 });
 
-// 11c. 100% Original MyStudyZone Firebase-Backed Trilingual Dictionary Endpoints
-app.get('/api/dictionary/entries', async (_req: Request, res: Response) => {
+// 11c. 100% Original MyStudyZone Firebase-Backed Trilingual Dictionary & Thoughts CMS Endpoints
+app.get('/api/dictionary/entries', async (req: Request, res: Response) => {
   try {
-    const entries = await getServerCustomDictionaryEntries();
+    let isAdminViewer = false;
+    if (req.headers.authorization || req.headers['x-admin-secret']) {
+      const adminCheck = await verifyAdminRequest(req.headers);
+      isAdminViewer = adminCheck.authorized;
+    }
+    const snapshot = await getServerDictionarySnapshot(isAdminViewer);
     return res.json({
       success: true,
-      count: entries.length,
-      entries,
+      count: snapshot.entries.length,
+      entries: snapshot.entries,
+      moderationMap: snapshot.moderationMap,
+      deletedWordKeys: snapshot.deletedWordKeys,
+      customCategories: snapshot.customCategories,
     });
   } catch (err: any) {
     console.error('[Dictionary GET Error]:', err);
     return res.status(500).json({
       success: false,
       entries: [],
-      message: 'Failed to load custom dictionary entries.',
+      moderationMap: {},
+      deletedWordKeys: [],
+      customCategories: [],
+      message: 'Failed to load dictionary catalog.',
     });
   }
 });
 
 app.post('/api/dictionary/entries', async (req: Request, res: Response) => {
   try {
-    const result = await addServerCustomDictionaryEntry(
-      (req.body || {}) as Record<string, unknown>
+    const authCheck = await verifyAdminRequest(req.headers);
+    if (!authCheck.authorized) {
+      return res.status(authCheck.statusCode).json({
+        success: false,
+        message: authCheck.error || 'Verified administrator privileges required.',
+      });
+    }
+    const result = await runWithRequestBearerToken(req.headers.authorization, () =>
+      addServerCustomDictionaryEntry((req.body || {}) as Record<string, unknown>, authCheck.uid)
     );
     return res.status(result.statusCode).json(result.payload);
   } catch (err: any) {
@@ -4107,6 +4378,142 @@ app.post('/api/dictionary/entries', async (req: Request, res: Response) => {
     return res.status(500).json({
       success: false,
       message: 'Failed to save dictionary entry.',
+    });
+  }
+});
+
+app.patch('/api/dictionary/entries/:wordKey/moderation', async (req: Request, res: Response) => {
+  try {
+    const authCheck = await verifyAdminRequest(req.headers);
+    if (!authCheck.authorized) {
+      return res.status(authCheck.statusCode).json({
+        success: false,
+        message: authCheck.error || 'Verified administrator privileges required.',
+      });
+    }
+    const result = await runWithRequestBearerToken(req.headers.authorization, () =>
+      setServerDictionaryModeration(
+        req.params.wordKey || '',
+        (req.body || {}) as Record<string, unknown>,
+        authCheck.uid
+      )
+    );
+    return res.status(result.statusCode).json(result.payload);
+  } catch (err: any) {
+    console.error('[Dictionary Moderation PATCH Error]:', err);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to update dictionary moderation status.',
+    });
+  }
+});
+
+app.delete('/api/dictionary/entries/:wordKey', async (req: Request, res: Response) => {
+  try {
+    const authCheck = await verifyAdminRequest(req.headers);
+    if (!authCheck.authorized) {
+      return res.status(authCheck.statusCode).json({
+        success: false,
+        message: authCheck.error || 'Verified administrator privileges required.',
+      });
+    }
+    const result = await runWithRequestBearerToken(req.headers.authorization, () =>
+      deleteServerDictionaryEntry(req.params.wordKey || '', authCheck.uid)
+    );
+    return res.status(result.statusCode).json(result.payload);
+  } catch (err: any) {
+    console.error('[Dictionary DELETE Error]:', err);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to delete dictionary entry.',
+    });
+  }
+});
+
+app.put('/api/dictionary/categories', async (req: Request, res: Response) => {
+  try {
+    const authCheck = await verifyAdminRequest(req.headers);
+    if (!authCheck.authorized) {
+      return res.status(authCheck.statusCode).json({
+        success: false,
+        message: authCheck.error || 'Verified administrator privileges required.',
+      });
+    }
+    const body = (req.body || {}) as { categories?: unknown[] };
+    const result = await runWithRequestBearerToken(req.headers.authorization, () =>
+      saveServerDictionaryCategories(body.categories || [], authCheck.uid)
+    );
+    return res.status(result.statusCode).json(result.payload);
+  } catch (err: any) {
+    console.error('[Dictionary Categories PUT Error]:', err);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to save dictionary categories.',
+    });
+  }
+});
+
+// 11d. Admin-Managed Trilingual Thought of the Day Endpoints
+app.get('/api/thoughts/custom', async (_req: Request, res: Response) => {
+  try {
+    const catalog = await getServerDailyThoughtsCatalog();
+    return res.json({
+      success: true,
+      count: catalog.thoughts.length,
+      thoughts: catalog.thoughts,
+      deletedThoughtIds: catalog.deletedThoughtIds,
+    });
+  } catch (err: any) {
+    console.error('[Thoughts GET Error]:', err);
+    return res.status(500).json({
+      success: false,
+      thoughts: [],
+      deletedThoughtIds: [],
+      message: 'Failed to load daily thoughts catalog.',
+    });
+  }
+});
+
+app.post('/api/thoughts/custom', async (req: Request, res: Response) => {
+  try {
+    const authCheck = await verifyAdminRequest(req.headers);
+    if (!authCheck.authorized) {
+      return res.status(authCheck.statusCode).json({
+        success: false,
+        message: authCheck.error || 'Verified administrator privileges required.',
+      });
+    }
+    const result = await runWithRequestBearerToken(req.headers.authorization, () =>
+      upsertServerDailyThought((req.body || {}) as Record<string, unknown>, authCheck.uid)
+    );
+    return res.status(result.statusCode).json(result.payload);
+  } catch (err: any) {
+    console.error('[Thoughts POST Error]:', err);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to save Thought of the Day.',
+    });
+  }
+});
+
+app.delete('/api/thoughts/custom/:thoughtId', async (req: Request, res: Response) => {
+  try {
+    const authCheck = await verifyAdminRequest(req.headers);
+    if (!authCheck.authorized) {
+      return res.status(authCheck.statusCode).json({
+        success: false,
+        message: authCheck.error || 'Verified administrator privileges required.',
+      });
+    }
+    const result = await runWithRequestBearerToken(req.headers.authorization, () =>
+      deleteServerDailyThought(req.params.thoughtId || '', authCheck.uid)
+    );
+    return res.status(result.statusCode).json(result.payload);
+  } catch (err: any) {
+    console.error('[Thoughts DELETE Error]:', err);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to delete Thought of the Day.',
     });
   }
 });

@@ -726,6 +726,87 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "DictionaryCatalogDoc": {
+      "title": "DictionaryCatalogDoc",
+      "description": "Zero-PII Firestore-persisted Trilingual Dictionary custom entries, moderation flags, deleted word keys, and custom categories managed by Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "entries": { "type": "array", "items": { "type": "object" } },
+        "moderationMap": { "type": "object" },
+        "deletedWordKeys": { "type": "array", "items": { "type": "string" } },
+        "customCategories": { "type": "array", "items": { "type": "string" } },
+        "updatedByUid": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "updatedAt"]
+    },
+    "DailyThoughtsCatalogDoc": {
+      "title": "DailyThoughtsCatalogDoc",
+      "description": "Zero-PII Firestore-persisted Admin custom Thought of the Day entries, date pins, and hidden thought IDs.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "thoughts": { "type": "array", "items": { "type": "object" } },
+        "deletedThoughtIds": { "type": "array", "items": { "type": "string" } },
+        "updatedByUid": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "updatedAt"]
+    },
+    "HomeworkAssignment": {
+      "title": "HomeworkAssignment",
+      "description": "Classroom homework assignment created by a verified Teacher for a specific Board, Class, Division, and Subject.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "teacherUid": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "board": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "classLevel": { "type": "string" },
+        "division": { "type": "string" },
+        "subject": { "type": "string" },
+        "chapterTitle": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "attachmentName": { "type": "string" },
+        "attachmentUrl": { "type": "string" },
+        "dueDate": { "type": "string" },
+        "maxScore": { "type": "number" },
+        "status": { "type": "string", "enum": ["ACTIVE", "CLOSED"] },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "teacherId", "teacherUid", "teacherName", "board", "classLevel", "subject", "title", "dueDate", "maxScore", "status", "createdAt", "updatedAt"]
+    },
+    "HomeworkSubmission": {
+      "title": "HomeworkSubmission",
+      "description": "Student homework submission and teacher grading/feedback record linked to a HomeworkAssignment.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "assignmentId": { "type": "string" },
+        "teacherUid": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentUid": { "type": "string" },
+        "studentName": { "type": "string" },
+        "board": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "classLevel": { "type": "string" },
+        "subject": { "type": "string" },
+        "status": { "type": "string", "enum": ["submitted", "graded"] },
+        "studentSubmissionNote": { "type": "string" },
+        "studentSubmissionFileName": { "type": "string" },
+        "submittedAt": { "type": "string" },
+        "score": { "type": "number" },
+        "maxScore": { "type": "number" },
+        "teacherFeedback": { "type": "string" },
+        "gradedAt": { "type": "string" },
+        "gradedByUid": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "assignmentId", "teacherUid", "studentId", "studentUid", "studentName", "board", "classLevel", "subject", "status", "studentSubmissionNote", "submittedAt", "maxScore", "updatedAt"]
     }
   },
   "firestore": {
@@ -872,6 +953,22 @@
     "/snapsolve_documents/{docId}": {
       "schema": { "$ref": "#/entities/SnapSolveDocument" },
       "description": "Private owner-isolated SnapSolve AI saved question-and-answer documents (never stores large raw page images)."
+    },
+    "/msz_dictionary_catalog/{docId}": {
+      "schema": { "$ref": "#/entities/DictionaryCatalogDoc" },
+      "description": "Trilingual dictionary custom entries, moderation states, deleted keys, and custom categories."
+    },
+    "/msz_daily_thoughts_catalog/{docId}": {
+      "schema": { "$ref": "#/entities/DailyThoughtsCatalogDoc" },
+      "description": "Admin-managed Thought of the Day custom entries and date pins."
+    },
+    "/homework_assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/HomeworkAssignment" },
+      "description": "Teacher-dispatched classroom homework assignments filtered by board and class."
+    },
+    "/homework_submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/HomeworkSubmission" },
+      "description": "Student homework submissions and teacher grading/feedback records."
     }
   }
 }

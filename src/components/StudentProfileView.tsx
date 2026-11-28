@@ -1,6 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { ClassLevel, EducationBoard } from '../types';
+import { AssignmentItem, ClassLevel, EducationBoard } from '../types';
+import { auth } from '../services/firebase';
+import {
+  fetchStudentHomeworkFeed,
+  submitStudentHomeworkToFirestore,
+} from '../services/homeworkFirestoreService';
 import { 
   User, 
   Phone, 
@@ -78,11 +83,32 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
   const [promotionBannerMsg, setPromotionBannerMsg] = useState<string | null>(null);
   const [mediumSavedMsg, setMediumSavedMsg] = useState<string | null>(null);
   const [ledgerBoard, setLedgerBoard] = useState<EducationBoard>(activeBoard);
-  const [submittingAssignment, setSubmittingAssignment] = useState<any | null>(null);
+  const [submittingAssignment, setSubmittingAssignment] = useState<AssignmentItem | null>(null);
   const [submissionNote, setSubmissionNote] = useState<string>('');
   const [submissionFileName, setSubmissionFileName] = useState<string>('');
   const [submissionSuccessMsg, setSubmissionSuccessMsg] = useState<string | null>(null);
+  const [submissionErrorMsg, setSubmissionErrorMsg] = useState<string | null>(null);
+  const [isSubmittingHomework, setIsSubmittingHomework] = useState<boolean>(false);
+  const [firestoreAssignments, setFirestoreAssignments] = useState<AssignmentItem[]>([]);
   const [assignmentFilter, setAssignmentFilter] = useState<'all' | 'today' | 'pending' | 'submitted' | 'overdue'>('all');
+
+  useEffect(() => {
+    let active = true;
+    if (!currentStudent || !auth.currentUser?.uid) {
+      setFirestoreAssignments([]);
+      return;
+    }
+    void fetchStudentHomeworkFeed({
+      board: currentStudent.board || activeBoard,
+      classLevel: currentStudent.classLevel,
+      studentId: currentStudent.id,
+    }).then((items) => {
+      if (active) setFirestoreAssignments(items);
+    });
+    return () => {
+      active = false;
+    };
+  }, [currentStudent?.id, currentStudent?.board, currentStudent?.classLevel, activeBoard, currentUser?.uid]);
 
   if (!currentStudent) return null;
 
@@ -1215,7 +1241,11 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
         )}
 
         {(() => {
-          const allAssignments = currentStudent.assignments || [];
+          const cloudIds = new Set(firestoreAssignments.map((a) => a.id));
+          const localOnly = (currentStudent.assignments || []).filter((a) => !cloudIds.has(a.id));
+          const allAssignments = [...firestoreAssignments, ...localOnly].sort((a, b) =>
+            (b.dueDate || '').localeCompare(a.dueDate || '')
+          );
           const todayIso = new Date().toISOString().slice(0, 10);
           const filtered = allAssignments.filter((a) => {
             const st = String(a.status || 'PENDING').toLowerCase();
@@ -1384,31 +1414,86 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
                 />
               </div>
 
+              {submissionErrorMsg && (
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
+                  {submissionErrorMsg}
+                </div>
+              )}
+
               <div className="flex items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setSubmittingAssignment(null)}
+                  onClick={() => {
+                    setSubmissionErrorMsg(null);
+                    setSubmittingAssignment(null);
+                  }}
                   className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (!submissionNote.trim()) return;
-                    updateStudentAssignment(currentStudent.id, submittingAssignment.id, {
-                      status: 'submitted',
-                      submittedAt: new Date().toISOString(),
-                      studentSubmissionNote: submissionNote.trim(),
-                      studentSubmissionFileName: submissionFileName.trim() || undefined,
-                      teacherRemarks: `Student Submission: ${submissionNote.trim()}`
-                    });
-                    setSubmissionSuccessMsg(`Submitted "${submittingAssignment.title}" to teacher.`);
-                    setSubmittingAssignment(null);
+                  disabled={isSubmittingHomework || !submissionNote.trim()}
+                  onClick={async () => {
+                    const note = submissionNote.trim();
+                    const file = submissionFileName.trim() || undefined;
+                    if (!note || !submittingAssignment) return;
+                    setSubmissionErrorMsg(null);
+                    setIsSubmittingHomework(true);
+                    try {
+                      if (submittingAssignment.teacherUid) {
+                        const saved = await submitStudentHomeworkToFirestore({
+                          assignmentId: submittingAssignment.id,
+                          teacherUid: submittingAssignment.teacherUid,
+                          studentId: currentStudent.id,
+                          studentName: currentStudent.name,
+                          board: submittingAssignment.board || currentStudent.board || activeBoard,
+                          classLevel: submittingAssignment.classLevel || currentStudent.classLevel,
+                          subject: submittingAssignment.subject,
+                          maxScore: submittingAssignment.maxScore,
+                          studentSubmissionNote: note,
+                          studentSubmissionFileName: file,
+                        });
+                        setFirestoreAssignments((prev) =>
+                          prev.map((a) =>
+                            a.id === submittingAssignment.id
+                              ? {
+                                  ...a,
+                                  status: 'submitted',
+                                  submittedAt: saved.submittedAt,
+                                  studentSubmissionNote: saved.studentSubmissionNote,
+                                  studentSubmissionFileName: saved.studentSubmissionFileName,
+                                  submissionDocId: saved.id,
+                                }
+                              : a
+                          )
+                        );
+                      }
+                      const hasLocal = (currentStudent.assignments || []).some(
+                        (a) => a.id === submittingAssignment.id
+                      );
+                      if (hasLocal) {
+                        updateStudentAssignment(currentStudent.id, submittingAssignment.id, {
+                          status: 'submitted',
+                          submittedAt: new Date().toISOString(),
+                          studentSubmissionNote: note,
+                          studentSubmissionFileName: file,
+                          teacherRemarks: `Student Submission: ${note}`,
+                        });
+                      }
+                      setSubmissionSuccessMsg(`Submitted "${submittingAssignment.title}" to teacher.`);
+                      setSubmittingAssignment(null);
+                    } catch (err) {
+                      setSubmissionErrorMsg(
+                        err instanceof Error ? err.message : 'Unable to submit homework right now.'
+                      );
+                    } finally {
+                      setIsSubmittingHomework(false);
+                    }
                   }}
-                  className="px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-black text-xs cursor-pointer shadow-xs"
+                  className="px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white font-black text-xs cursor-pointer shadow-xs"
                 >
-                  Confirm Submission
+                  {isSubmittingHomework ? 'Submitting...' : 'Confirm Submission'}
                 </button>
               </div>
             </div>

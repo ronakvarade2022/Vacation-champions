@@ -21,10 +21,14 @@ import type { UniversalPdfDocument } from '../../utils/universalPdfPrintEngine';
 import {
   ABACUS_CURRICULUM_LESSONS,
   ALL_16_VEDIC_SUTRAS,
+  PHONICS_ALPHABET_AZ,
   PHONICS_LEVEL_MODULES,
   PHONICS_ONSETS,
   PHONICS_RIMES,
+  PHONICS_SIGHT_WORDS,
+  PHONICS_SOUND_POSITION_DRILLS,
   VEDIC_CHAPTER_PRACTICE,
+  type VedicTechniqueCategory,
   generateVedicSpeedQuestions,
 } from '../../data/skillPrograms/coreSkillLabData';
 import {
@@ -52,6 +56,17 @@ const PLACE_LABELS = ['10L / M', '1L / 100K', '10K', '1K', '100', '10', '1'];
 
 const EMPTY_RODS = (): RodState[] =>
   Array.from({ length: 7 }, () => ({ heaven: false, earth: 0 }));
+
+const setRodsFromNumber = (num: number): RodState[] => {
+  const clamped = Math.max(0, Math.min(9999999, Math.floor(num)));
+  return PLACE_VALUES.map((placeVal) => {
+    const digit = Math.floor(clamped / placeVal) % 10;
+    return {
+      heaven: digit >= 5,
+      earth: digit % 5,
+    };
+  });
+};
 
 export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
   initialProgram = 'vedic-maths',
@@ -81,6 +96,7 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
 
   /* -------------------- VEDIC MATHS STATE -------------------- */
   const [vedicMode, setVedicMode] = useState<'sutras' | 'chapters' | 'speed'>('sutras');
+  const [vedicTechniqueFilter, setVedicTechniqueFilter] = useState<VedicTechniqueCategory>('all');
   const [selectedSutraId, setSelectedSutraId] = useState<string>(ALL_16_VEDIC_SUTRAS[0].id);
   const [selectedChapterId, setSelectedChapterId] = useState<string>(VEDIC_CHAPTER_PRACTICE[0].id);
   const [chapterAnswers, setChapterAnswers] = useState<Record<string, string>>({});
@@ -153,7 +169,11 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
 
   /* -------------------- ABACUS SOROBAN STATE -------------------- */
   const [rods, setRods] = useState<RodState[]>(EMPTY_RODS);
+  const [abacusMode, setAbacusMode] = useState<'build' | 'recognize'>('build');
   const [abacusTarget, setAbacusTarget] = useState<number>(47);
+  const [abacusRecognizeTarget, setAbacusRecognizeTarget] = useState<number>(358);
+  const [abacusRecognizeInput, setAbacusRecognizeInput] = useState<string>('');
+  const [abacusRecognizeMsg, setAbacusRecognizeMsg] = useState<string>('');
   const [selectedAbacusLessonId, setSelectedAbacusLessonId] = useState<string>(
     ABACUS_CURRICULUM_LESSONS[0].id
   );
@@ -204,8 +224,50 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
 
   const handleNewRandomTarget = () => {
     const next = Math.floor(Math.random() * 9800) + 15;
-    setAbacusTarget(next);
-    setRods(EMPTY_RODS());
+    if (abacusMode === 'recognize') {
+      setAbacusRecognizeTarget(next);
+      setRods(setRodsFromNumber(next));
+      setAbacusRecognizeInput('');
+      setAbacusRecognizeMsg('');
+    } else {
+      setAbacusTarget(next);
+      setRods(EMPTY_RODS());
+    }
+  };
+
+  const switchAbacusMode = (mode: 'build' | 'recognize') => {
+    setAbacusMode(mode);
+    if (mode === 'recognize') {
+      const next = Math.floor(Math.random() * 9800) + 25;
+      setAbacusRecognizeTarget(next);
+      setRods(setRodsFromNumber(next));
+      setAbacusRecognizeInput('');
+      setAbacusRecognizeMsg('');
+    } else {
+      setRods(EMPTY_RODS());
+    }
+  };
+
+  const checkAbacusRecognition = (e: React.FormEvent) => {
+    e.preventDefault();
+    const entered = Number(abacusRecognizeInput.trim());
+    if (!abacusRecognizeInput.trim() || !Number.isFinite(entered)) {
+      setAbacusRecognizeMsg('Enter the number shown by the Soroban beads.');
+      return;
+    }
+    if (entered === abacusRecognizeTarget) {
+      setAbacusRecognizeMsg(
+        `Correct! The beads read ${abacusRecognizeTarget.toLocaleString('en-IN')}. +5 pts added.`
+      );
+      updateProgress((prev) => ({
+        ...prev,
+        abacusBestFlashScore: Math.max(prev.abacusBestFlashScore + 5, 5),
+      }));
+    } else {
+      setAbacusRecognizeMsg(
+        `Not quite — read each rod left to right: top Heaven bead = 5, each raised Earth bead = 1. Exact value is ${abacusRecognizeTarget.toLocaleString('en-IN')}.`
+      );
+    }
   };
 
   const startFlashAnzan = () => {
@@ -256,6 +318,17 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
   };
 
   /* -------------------- PHONICS STUDIO STATE -------------------- */
+  const [phonicsSubTab, setPhonicsSubTab] = useState<
+    'alphabet' | 'levels' | 'positions' | 'blending' | 'sightwords'
+  >('alphabet');
+  const [alphabetFilter, setAlphabetFilter] = useState<'all' | 'vowel' | 'consonant'>('all');
+  const [positionFilter, setPositionFilter] = useState<'all' | 'beginning' | 'middle' | 'ending'>('all');
+  const [positionSelectedAns, setPositionSelectedAns] = useState<Record<string, string>>({});
+  const [sightIdx, setSightIdx] = useState<number>(0);
+  const [sightInput, setSightInput] = useState<string>('');
+  const [sightHintVisible, setSightHintVisible] = useState<boolean>(false);
+  const [sightFeedback, setSightFeedback] = useState<string>('');
+
   const [selectedPhonicsLevelId, setSelectedPhonicsLevelId] = useState<string>(
     PHONICS_LEVEL_MODULES[0].id
   );
@@ -320,10 +393,28 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
     }
   };
 
+  const filteredSutras = useMemo(
+    () =>
+      vedicTechniqueFilter === 'all'
+        ? ALL_16_VEDIC_SUTRAS
+        : ALL_16_VEDIC_SUTRAS.filter((s) => s.techniqueGroup === vedicTechniqueFilter),
+    [vedicTechniqueFilter]
+  );
+
+  const filteredChapters = useMemo(
+    () =>
+      vedicTechniqueFilter === 'all'
+        ? VEDIC_CHAPTER_PRACTICE
+        : VEDIC_CHAPTER_PRACTICE.filter((c) => c.techniqueGroup === vedicTechniqueFilter),
+    [vedicTechniqueFilter]
+  );
+
   const activeSutra =
-    ALL_16_VEDIC_SUTRAS.find((s) => s.id === selectedSutraId) || ALL_16_VEDIC_SUTRAS[0];
+    filteredSutras.find((s) => s.id === selectedSutraId) || filteredSutras[0] || ALL_16_VEDIC_SUTRAS[0];
   const activeChapter =
-    VEDIC_CHAPTER_PRACTICE.find((c) => c.id === selectedChapterId) || VEDIC_CHAPTER_PRACTICE[0];
+    filteredChapters.find((c) => c.id === selectedChapterId) ||
+    filteredChapters[0] ||
+    VEDIC_CHAPTER_PRACTICE[0];
   const activeAbacusLesson =
     ABACUS_CURRICULUM_LESSONS.find((l) => l.id === selectedAbacusLessonId) ||
     ABACUS_CURRICULUM_LESSONS[0];
@@ -427,7 +518,7 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
                   : 'text-slate-700 hover:bg-slate-100'
               }`}
             >
-              9-Chapter Guided Practice
+              11-Chapter Guided Practice (incl. Division)
             </button>
             <button
               type="button"
@@ -442,13 +533,42 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
             </button>
           </div>
 
+          {vedicMode !== 'speed' && (
+            <div className="flex flex-wrap items-center gap-1.5 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
+              <span className="text-[11px] font-bold text-slate-600 mr-1">Filter Technique:</span>
+              {(
+                [
+                  { id: 'all', label: 'All Techniques' },
+                  { id: 'add_sub', label: 'Addition & Subtraction' },
+                  { id: 'mul', label: 'Multiplication' },
+                  { id: 'div', label: 'Division (Paravartya & Flag)' },
+                  { id: 'squares', label: 'Squares & Parity Checks' },
+                  { id: 'algebra', label: 'Algebra & Averages' },
+                ] as const
+              ).map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setVedicTechniqueFilter(cat.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                    vedicTechniqueFilter === cat.id
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+          )}
+
           {vedicMode === 'sutras' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
               <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 space-y-2 max-h-[560px] overflow-y-auto">
                 <h2 className="text-sm font-bold text-slate-900 px-1 pb-2 border-b border-slate-100">
-                  All 16 Traditional Vedic Sutras
+                  Vedic Sutras ({filteredSutras.length} of 16)
                 </h2>
-                {ALL_16_VEDIC_SUTRAS.map((s) => (
+                {filteredSutras.map((s) => (
                   <button
                     key={s.id}
                     type="button"
@@ -515,9 +635,9 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
               <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-4 space-y-2">
                 <h2 className="text-sm font-bold text-slate-900 pb-2 border-b border-slate-100">
-                  9 Structured Practice Chapters
+                  {filteredChapters.length} Structured Practice Chapters
                 </h2>
-                {VEDIC_CHAPTER_PRACTICE.map((ch) => {
+                {filteredChapters.map((ch) => {
                   const isDone = progress.vedicCompletedChapters.includes(ch.id);
                   return (
                     <button
@@ -765,7 +885,31 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex rounded-xl bg-slate-100 p-1">
+                    <button
+                      type="button"
+                      onClick={() => switchAbacusMode('build')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                        abacusMode === 'build'
+                          ? 'bg-slate-900 text-white'
+                          : 'text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      Set Beads Mode
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => switchAbacusMode('recognize')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                        abacusMode === 'recognize'
+                          ? 'bg-slate-900 text-white'
+                          : 'text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      Read the Beads (Place Value)
+                    </button>
+                  </div>
                   <button
                     type="button"
                     onClick={handleNewRandomTarget}
@@ -775,7 +919,10 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setRods(EMPTY_RODS())}
+                    onClick={() => {
+                      setAbacusMode('build');
+                      setRods(EMPTY_RODS());
+                    }}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-800 cursor-pointer whitespace-nowrap"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
@@ -784,31 +931,69 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
                 </div>
               </div>
 
-              {/* Target vs Current Readout */}
-              <div className="grid grid-cols-2 gap-3 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
-                <div>
-                  <div className="text-xs text-slate-500">Target Challenge</div>
-                  <div className="text-2xl font-mono font-bold text-slate-900 tabular-nums">
-                    {abacusTarget.toLocaleString('en-IN')}
+              {abacusMode === 'build' ? (
+                <>
+                  {/* Target vs Current Readout */}
+                  <div className="grid grid-cols-2 gap-3 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+                    <div>
+                      <div className="text-xs text-slate-500">Target Challenge</div>
+                      <div className="text-2xl font-mono font-bold text-slate-900 tabular-nums">
+                        {abacusTarget.toLocaleString('en-IN')}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-xs text-slate-500">Live Soroban Value</div>
+                      <div
+                        className={`text-2xl font-mono font-bold tabular-nums ${
+                          abacusValue === abacusTarget ? 'text-emerald-700' : 'text-indigo-700'
+                        }`}
+                      >
+                        {abacusValue.toLocaleString('en-IN')}
+                      </div>
+                    </div>
                   </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-xs text-slate-500">Live Soroban Value</div>
-                  <div
-                    className={`text-2xl font-mono font-bold tabular-nums ${
-                      abacusValue === abacusTarget ? 'text-emerald-700' : 'text-indigo-700'
-                    }`}
-                  >
-                    {abacusValue.toLocaleString('en-IN')}
-                  </div>
-                </div>
-              </div>
 
-              {abacusValue === abacusTarget && (
-                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900 flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>Target matched cleanly ({abacusTarget.toLocaleString('en-IN')})!</span>
-                </div>
+                  {abacusValue === abacusTarget && (
+                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900 flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>Target matched cleanly ({abacusTarget.toLocaleString('en-IN')})!</span>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <form
+                  onSubmit={checkAbacusRecognition}
+                  className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-bold text-slate-900">
+                        Place Value Number Recognition — Read the Soroban Beads
+                      </div>
+                      <p className="text-[11px] text-slate-600">
+                        Count the active beads on each rod (1K · 100 · 10 · 1) and enter the exact number below.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        value={abacusRecognizeInput}
+                        onChange={(e) => setAbacusRecognizeInput(e.target.value)}
+                        placeholder="Type bead number..."
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-sm w-40 tabular-nums"
+                      />
+                      <button
+                        type="submit"
+                        className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
+                      >
+                        Verify
+                      </button>
+                    </div>
+                  </div>
+                  {abacusRecognizeMsg && (
+                    <p className="text-xs font-semibold text-indigo-900">{abacusRecognizeMsg}</p>
+                  )}
+                </form>
               )}
 
               {/* Visual Wooden/Slate Soroban Frame */}
@@ -869,7 +1054,7 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
                         </div>
 
                         <span className="text-sm font-mono font-bold text-white tabular-nums">
-                          {rodDigit}
+                          {abacusMode === 'recognize' ? '?' : rodDigit}
                         </span>
                       </div>
                     );
@@ -1114,10 +1299,10 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
             })()}
           </div>
 
-          {/* 10 Soroban Curriculum Lessons */}
+          {/* 12 Soroban Curriculum Lessons */}
           <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
             <h2 className="text-base font-bold text-slate-900">
-              10-Step Soroban Abacus Curriculum
+              12-Step Soroban Abacus Curriculum
             </h2>
 
             <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
@@ -1160,12 +1345,24 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    setAbacusMode('build');
                     setAbacusTarget(activeAbacusLesson.practiceTarget);
                     setRods(EMPTY_RODS());
                   }}
                   className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold cursor-pointer"
                 >
                   Practice Target ({activeAbacusLesson.practiceTarget}) on Frame
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAbacusMode('build');
+                    setAbacusTarget(activeAbacusLesson.practiceTarget);
+                    setRods(setRodsFromNumber(activeAbacusLesson.practiceTarget));
+                  }}
+                  className="px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 font-semibold cursor-pointer"
+                >
+                  Show Bead Demo on Frame
                 </button>
                 <button
                   type="button"
@@ -1192,24 +1389,28 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
       {/* ================= TAB 3: PHONICS STUDIO ================= */}
       {activeProgram === 'phonics' && (
         <div className="space-y-5">
-          {/* Level Selector */}
+          {/* 5-Mode Phonics Navigation */}
           <div className="flex flex-wrap gap-2 bg-white p-2 rounded-xl border border-slate-200">
-            {PHONICS_LEVEL_MODULES.map((lvl) => (
+            {(
+              [
+                { id: 'alphabet', label: 'A–Z & Vowels / Consonants' },
+                { id: 'levels', label: '4-Level Soundboard & Quiz' },
+                { id: 'positions', label: 'Beginning, Middle & Ending Sounds' },
+                { id: 'blending', label: 'Blending & Word Segmenting' },
+                { id: 'sightwords', label: 'Sight Words & Spelling' },
+              ] as const
+            ).map((tab) => (
               <button
-                key={lvl.id}
+                key={tab.id}
                 type="button"
-                onClick={() => {
-                  setSelectedPhonicsLevelId(lvl.id);
-                  setDictationTargetId('');
-                  setDictationMsg('');
-                }}
+                onClick={() => setPhonicsSubTab(tab.id)}
                 className={`px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap ${
-                  activePhonicsLevel.id === lvl.id
+                  phonicsSubTab === tab.id
                     ? 'bg-indigo-600 text-white'
                     : 'text-slate-700 hover:bg-slate-100'
                 }`}
               >
-                {lvl.title}
+                {tab.label}
               </button>
             ))}
           </div>
@@ -1220,247 +1421,638 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Interactive Soundboard */}
-            <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* PHONICS SUB-TAB 1: A-Z RECOGNITION & VOWELS/CONSONANTS */}
+          {phonicsSubTab === 'alphabet' && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-lg font-bold text-slate-900">{activePhonicsLevel.title}</h2>
-                  <p className="text-xs text-slate-500">{activePhonicsLevel.description}</p>
+                  <h2 className="text-lg font-bold text-slate-900">
+                    Alphabet Recognition, Vowels &amp; Consonants (A–Z)
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Click any letter tile to hear its phonics sound cue, example word, and practice sentence.
+                  </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={startDictationPrompt}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
-                >
-                  <Volume2 className="w-3.5 h-3.5" />
-                  <span>Listening Quiz (+10 pts)</span>
-                </button>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { id: 'all', label: 'All 26 Letters' },
+                      { id: 'vowel', label: '5 Vowels (A E I O U)' },
+                      { id: 'consonant', label: '21 Consonants' },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setAlphabetFilter(f.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                        alphabetFilter === f.id
+                          ? 'bg-slate-900 text-white'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              {dictationMsg && (
-                <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-xs font-semibold text-indigo-950">
-                  {dictationMsg}
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {activePhonicsLevel.phonemes.map((ph) => (
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                {PHONICS_ALPHABET_AZ.filter((item) =>
+                  alphabetFilter === 'all' ? true : item.type === alphabetFilter
+                ).map((item) => (
                   <button
-                    key={ph.id}
+                    key={item.letter}
                     type="button"
-                    onClick={() => {
-                      speakText(`${ph.spokenCue}. ${ph.sampleWord}. ${ph.sentence}`);
-                      if (dictationTargetId) {
-                        handleCheckDictation(ph.id);
-                      }
-                    }}
-                    className={`p-4 rounded-xl border text-left transition-colors cursor-pointer space-y-1.5 ${
-                      dictationTargetId
-                        ? 'bg-amber-50/40 border-amber-300 hover:bg-amber-50'
-                        : 'bg-slate-50 border-slate-200 hover:bg-indigo-50/50'
+                    onClick={() =>
+                      speakText(`${item.upper}. ${item.exampleWord}. ${item.sentence}`)
+                    }
+                    className={`p-3.5 rounded-xl border text-left transition-colors cursor-pointer space-y-1.5 ${
+                      item.type === 'vowel'
+                        ? 'bg-amber-50/70 border-amber-200 hover:bg-amber-100/70'
+                        : 'bg-slate-50 border-slate-200 hover:bg-indigo-50/60'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="text-xl font-bold text-indigo-900">{ph.grapheme}</span>
-                      <Volume2 className="w-4 h-4 text-indigo-600" />
+                      <span className="text-xl font-display font-bold text-slate-900">
+                        {item.upper} {item.letter}
+                      </span>
+                      <span className="text-[11px] font-semibold text-slate-600 inline-flex items-center gap-1">
+                        <span>{item.type === 'vowel' ? 'Vowel' : 'Consonant'}</span>
+                        <Volume2 className="w-3.5 h-3.5 text-indigo-600" />
+                      </span>
                     </div>
-                    <div className="text-xs font-semibold text-slate-800">{ph.spokenCue}</div>
-                    <p className="text-xs text-slate-500">{ph.sentence}</p>
+                    <div className="text-xs font-semibold text-indigo-900">{item.soundCue}</div>
+                    <div className="text-[11px] text-slate-600">{item.shortLongNote}</div>
+                    <div className="text-xs text-slate-800 pt-0.5">
+                      Word: <span className="font-bold">{item.exampleWord}</span>
+                    </div>
                   </button>
                 ))}
               </div>
             </div>
+          )}
 
-            {/* Interactive Onset-Rime Word Builder */}
-            <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">Onset + Rime Word Builder</h2>
-                <p className="text-xs text-slate-500">
-                  Combine starting consonant blends with vowel endings and hear the blended word.
-                </p>
+          {/* PHONICS SUB-TAB 2: 4-LEVEL SOUNDBOARD & ASSESSMENT */}
+          {phonicsSubTab === 'levels' && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap gap-2 bg-white p-2 rounded-xl border border-slate-200">
+                {PHONICS_LEVEL_MODULES.map((lvl) => (
+                  <button
+                    key={lvl.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedPhonicsLevelId(lvl.id);
+                      setDictationTargetId('');
+                      setDictationMsg('');
+                    }}
+                    className={`px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                      activePhonicsLevel.id === lvl.id
+                        ? 'bg-slate-900 text-white'
+                        : 'text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {lvl.title}
+                  </button>
+                ))}
               </div>
 
-              <div className="p-5 rounded-xl bg-slate-900 text-white text-center space-y-2">
-                <div className="text-xs text-amber-300">Blended Word</div>
-                <div className="text-3xl font-bold tracking-wide">
-                  <span className="text-amber-300">{selectedOnset}</span>
-                  <span>{selectedRime}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => speakText(`${selectedOnset}. ${selectedRime}. ${selectedOnset}${selectedRime}`)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-semibold cursor-pointer mt-1"
-                >
-                  <Volume2 className="w-3.5 h-3.5" />
-                  <span>Blend &amp; Pronounce</span>
-                </button>
-              </div>
-
-              <div className="space-y-3 text-xs">
-                <div>
-                  <div className="font-semibold text-slate-700 mb-1.5">1. Pick Onset (Start)</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {PHONICS_ONSETS.map((o) => (
-                      <button
-                        key={o}
-                        type="button"
-                        onClick={() => setSelectedOnset(o)}
-                        className={`px-3 py-1.5 rounded-lg border font-bold cursor-pointer ${
-                          selectedOnset === o
-                            ? 'bg-indigo-600 border-indigo-600 text-white'
-                            : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50'
-                        }`}
-                      >
-                        {o}
-                      </button>
-                    ))}
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900">{activePhonicsLevel.title}</h2>
+                    <p className="text-xs text-slate-500">{activePhonicsLevel.description}</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={startDictationPrompt}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                      <span>Listening Quiz (+10 pts)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPrintSkillDoc({
+                          title: `English Phonics Practice Sheet — ${activePhonicsLevel.title}`,
+                          subtitle: activePhonicsLevel.description,
+                          filename: 'phonics_practice_sheet',
+                          sections: [
+                            {
+                              heading: 'Graphemes, Sounds & Practice Sentences',
+                              qaItems: activePhonicsLevel.phonemes.map((ph, idx) => ({
+                                numberLabel: `${idx + 1}`,
+                                question: `${ph.grapheme} (${ph.spokenCue}) — Word: ${ph.sampleWord}`,
+                                answer: ph.sentence,
+                              })),
+                            },
+                          ],
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      <span>Print Phonics Sheet</span>
+                    </button>
                   </div>
                 </div>
 
-                <div>
-                  <div className="font-semibold text-slate-700 mb-1.5">2. Pick Rime (Ending)</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {PHONICS_RIMES.map((r) => (
-                      <button
-                        key={r}
-                        type="button"
-                        onClick={() => setSelectedRime(r)}
-                        className={`px-3 py-1.5 rounded-lg border font-bold cursor-pointer ${
-                          selectedRime === r
-                            ? 'bg-indigo-600 border-indigo-600 text-white'
-                            : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50'
-                        }`}
-                      >
-                        -{r}
-                      </button>
-                    ))}
+                {dictationMsg && (
+                  <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-xs font-semibold text-indigo-950">
+                    {dictationMsg}
                   </div>
-                </div>
-              </div>
-            </div>
-          </div>
+                )}
 
-          {/* Phonics Sentence Reading Fluency, Quiz Assessment & Printable Sheet */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-base font-bold text-slate-900">
-                  Sentence Reading Practice, Phonics Assessment &amp; A4 Printable Sheet
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Practise fluent reading aloud and test phoneme blending accuracy.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  setPrintSkillDoc({
-                    title: `English Phonics Practice Sheet — ${activePhonicsLevel.title}`,
-                    subtitle: activePhonicsLevel.description,
-                    filename: 'phonics_practice_sheet',
-                    sections: [
-                      {
-                        heading: 'Graphemes, Sounds & Practice Sentences',
-                        qaItems: activePhonicsLevel.phonemes.map((ph, idx) => ({
-                          numberLabel: `${idx + 1}`,
-                          question: `${ph.grapheme} (${ph.spokenCue}) — Word: ${ph.sampleWord}`,
-                          answer: ph.sentence,
-                        })),
-                      },
-                    ],
-                  })
-                }
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Print Phonics Sheet</span>
-              </button>
-            </div>
-
-            {/* Fluency Sentences */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {activePhonicsLevel.phonemes.slice(0, 4).map((ph) => (
-                <button
-                  key={ph.id}
-                  type="button"
-                  onClick={() => speakText(ph.sentence)}
-                  className="p-3 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200 text-left flex items-center justify-between gap-2 cursor-pointer"
-                >
-                  <div className="text-xs font-semibold text-slate-800">{ph.sentence}</div>
-                  <Volume2 className="w-4 h-4 text-indigo-600 shrink-0" />
-                </button>
-              ))}
-            </div>
-
-            {/* Quick Phonics Assessment */}
-            {(() => {
-              const phonicsQuiz = activePhonicsLevel.phonemes.slice(0, 4).map((ph, i) => ({
-                q: `Which word demonstrates the "${ph.grapheme}" sound (${ph.spokenCue})?`,
-                opts: [
-                  ph.sampleWord,
-                  activePhonicsLevel.phonemes[(i + 1) % activePhonicsLevel.phonemes.length].sampleWord,
-                  activePhonicsLevel.phonemes[(i + 2) % activePhonicsLevel.phonemes.length].sampleWord,
-                ],
-              }));
-              return (
-                <div className="pt-3 border-t border-slate-100 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-sm font-bold text-slate-900">Quick Phonics Sound Check</h4>
-                    {phonicsQuizSubmitted && (
-                      <span className="text-xs font-bold text-emerald-700 tabular-nums">
-                        Score: {phonicsQuiz.filter((_, i) => phonicsQuizAnswers[i] === 0).length} / {phonicsQuiz.length}
-                      </span>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                    {phonicsQuiz.map((pq, qi) => (
-                      <div key={qi} className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                        <div className="font-bold text-slate-900">{qi + 1}. {pq.q}</div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {pq.opts.map((opt, oi) => {
-                            const sel = phonicsQuizAnswers[qi] === oi;
-                            let cls = 'bg-white border-slate-300 text-slate-800';
-                            if (phonicsQuizSubmitted) {
-                              if (oi === 0) cls = 'bg-emerald-50 border-emerald-500 text-emerald-950 font-bold';
-                              else if (sel) cls = 'bg-rose-50 border-rose-500 text-rose-950 font-bold';
-                            } else if (sel) {
-                              cls = 'bg-indigo-600 border-indigo-600 text-white font-bold';
-                            }
-                            return (
-                              <button
-                                key={oi}
-                                type="button"
-                                disabled={phonicsQuizSubmitted}
-                                onClick={() => setPhonicsQuizAnswers((p) => ({ ...p, [qi]: oi }))}
-                                className={`px-3 py-1.5 rounded-lg border cursor-pointer ${cls}`}
-                              >
-                                {opt}
-                              </button>
-                            );
-                          })}
-                        </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {activePhonicsLevel.phonemes.map((ph) => (
+                    <button
+                      key={ph.id}
+                      type="button"
+                      onClick={() => {
+                        speakText(`${ph.spokenCue}. ${ph.sampleWord}. ${ph.sentence}`);
+                        if (dictationTargetId) {
+                          handleCheckDictation(ph.id);
+                        }
+                      }}
+                      className={`p-4 rounded-xl border text-left transition-colors cursor-pointer space-y-1.5 ${
+                        dictationTargetId
+                          ? 'bg-amber-50/40 border-amber-300 hover:bg-amber-50'
+                          : 'bg-slate-50 border-slate-200 hover:bg-indigo-50/50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xl font-bold text-indigo-900">{ph.grapheme}</span>
+                        <Volume2 className="w-4 h-4 text-indigo-600" />
                       </div>
-                    ))}
+                      <div className="text-xs font-semibold text-slate-800">{ph.spokenCue}</div>
+                      <p className="text-xs text-slate-500">{ph.sentence}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Sentence Fluency & Quick Phonics Sound Check */}
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">
+                    Sentence Reading Practice &amp; Quick Phonics Assessment
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Practise fluent reading aloud and test phoneme identification accuracy.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {activePhonicsLevel.phonemes.slice(0, 4).map((ph) => (
+                    <button
+                      key={ph.id}
+                      type="button"
+                      onClick={() => speakText(ph.sentence)}
+                      className="p-3 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200 text-left flex items-center justify-between gap-2 cursor-pointer"
+                    >
+                      <div className="text-xs font-semibold text-slate-800">{ph.sentence}</div>
+                      <Volume2 className="w-4 h-4 text-indigo-600 shrink-0" />
+                    </button>
+                  ))}
+                </div>
+
+                {(() => {
+                  const phonicsQuiz = activePhonicsLevel.phonemes.slice(0, 4).map((ph, i) => ({
+                    q: `Which word demonstrates the "${ph.grapheme}" sound (${ph.spokenCue})?`,
+                    opts: [
+                      ph.sampleWord,
+                      activePhonicsLevel.phonemes[(i + 1) % activePhonicsLevel.phonemes.length].sampleWord,
+                      activePhonicsLevel.phonemes[(i + 2) % activePhonicsLevel.phonemes.length].sampleWord,
+                    ],
+                  }));
+                  const earnedQuizScore = phonicsQuiz.filter((_, i) => phonicsQuizAnswers[i] === 0).length;
+                  return (
+                    <div className="pt-3 border-t border-slate-100 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-sm font-bold text-slate-900">Quick Phonics Sound Check</h4>
+                        {phonicsQuizSubmitted && (
+                          <span className="text-xs font-bold text-emerald-700 tabular-nums">
+                            Score: {earnedQuizScore} / {phonicsQuiz.length}
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                        {phonicsQuiz.map((pq, qi) => (
+                          <div key={qi} className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                            <div className="font-bold text-slate-900">{qi + 1}. {pq.q}</div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {pq.opts.map((opt, oi) => {
+                                const sel = phonicsQuizAnswers[qi] === oi;
+                                let cls = 'bg-white border-slate-300 text-slate-800';
+                                if (phonicsQuizSubmitted) {
+                                  if (oi === 0) cls = 'bg-emerald-50 border-emerald-500 text-emerald-950 font-bold';
+                                  else if (sel) cls = 'bg-rose-50 border-rose-500 text-rose-950 font-bold';
+                                } else if (sel) {
+                                  cls = 'bg-indigo-600 border-indigo-600 text-white font-bold';
+                                }
+                                return (
+                                  <button
+                                    key={oi}
+                                    type="button"
+                                    disabled={phonicsQuizSubmitted}
+                                    onClick={() => setPhonicsQuizAnswers((p) => ({ ...p, [qi]: oi }))}
+                                    className={`px-3 py-1.5 rounded-lg border cursor-pointer ${cls}`}
+                                  >
+                                    {opt}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (phonicsQuizSubmitted) {
+                            setPhonicsQuizAnswers({});
+                            setPhonicsQuizSubmitted(false);
+                          } else {
+                            setPhonicsQuizSubmitted(true);
+                            if (earnedQuizScore > 0) {
+                              updateProgress((prev) => ({
+                                ...prev,
+                                phonicsBestScore: Math.max(prev.phonicsBestScore, earnedQuizScore * 5),
+                                phonicsCompletedLevels: prev.phonicsCompletedLevels.includes(
+                                  activePhonicsLevel.id
+                                )
+                                  ? prev.phonicsCompletedLevels
+                                  : [...prev.phonicsCompletedLevels, activePhonicsLevel.id],
+                              }));
+                            }
+                          }
+                        }}
+                        className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold cursor-pointer"
+                      >
+                        {phonicsQuizSubmitted ? 'Reset Phonics Quiz' : 'Check Phonics Answers'}
+                      </button>
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
+          )}
+
+          {/* PHONICS SUB-TAB 3: BEGINNING, MIDDLE & ENDING SOUNDS */}
+          {phonicsSubTab === 'positions' && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900">
+                    Beginning, Middle &amp; Ending Sound Isolation
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Listen to the word, inspect its phoneme tiles, and identify the sound at the target position.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { id: 'all', label: 'All Positions' },
+                      { id: 'beginning', label: 'Beginning Sounds' },
+                      { id: 'middle', label: 'Middle Vowels' },
+                      { id: 'ending', label: 'Ending Sounds' },
+                    ] as const
+                  ).map((pos) => (
+                    <button
+                      key={pos.id}
+                      type="button"
+                      onClick={() => setPositionFilter(pos.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                        positionFilter === pos.id
+                          ? 'bg-slate-900 text-white'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {pos.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {PHONICS_SOUND_POSITION_DRILLS.filter((d) =>
+                  positionFilter === 'all' ? true : d.position === positionFilter
+                ).map((drill) => {
+                  const chosen = positionSelectedAns[drill.id];
+                  const isCorrect = chosen === drill.targetSound;
+                  return (
+                    <div
+                      key={drill.id}
+                      className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-semibold text-indigo-700 capitalize">
+                            Identify the {drill.position} sound
+                          </div>
+                          <div className="text-xl font-bold text-slate-900 mt-0.5">{drill.word}</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            speakText(`${drill.word}. ${drill.phonemes.join(' ... ')}`)
+                          }
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-800 hover:bg-indigo-50 cursor-pointer"
+                        >
+                          <Volume2 className="w-3.5 h-3.5 text-indigo-600" />
+                          <span>Hear Word</span>
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-2 text-xs font-mono">
+                        {drill.phonemes.map((seg, sIdx) => (
+                          <span
+                            key={sIdx}
+                            className="px-2.5 py-1 rounded-md bg-white border border-slate-300 font-bold text-slate-800"
+                          >
+                            /{seg}/
+                          </span>
+                        ))}
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        {drill.options.map((opt) => {
+                          const selected = chosen === opt;
+                          let btnCls = 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100';
+                          if (chosen) {
+                            if (opt === drill.targetSound) {
+                              btnCls = 'bg-emerald-50 border-emerald-500 text-emerald-950 font-bold';
+                            } else if (selected) {
+                              btnCls = 'bg-rose-50 border-rose-500 text-rose-950 font-bold';
+                            }
+                          }
+                          return (
+                            <button
+                              key={opt}
+                              type="button"
+                              onClick={() => {
+                                setPositionSelectedAns((p) => ({ ...p, [drill.id]: opt }));
+                                if (opt === drill.targetSound && !chosen) {
+                                  updateProgress((prev) => ({
+                                    ...prev,
+                                    phonicsBestScore: prev.phonicsBestScore + 5,
+                                  }));
+                                }
+                              }}
+                              className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${btnCls}`}
+                            >
+                              {opt}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {chosen && (
+                        <p
+                          className={`text-xs font-medium p-2.5 rounded-lg ${
+                            isCorrect
+                              ? 'bg-emerald-50 text-emerald-900 border border-emerald-200'
+                              : 'bg-amber-50 text-amber-950 border border-amber-200'
+                          }`}
+                        >
+                          {drill.explanation}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* PHONICS SUB-TAB 4: BLENDING & WORD SEGMENTING */}
+          {phonicsSubTab === 'blending' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">Onset + Rime Word Blender</h2>
+                  <p className="text-xs text-slate-500">
+                    Combine starting consonant blends with vowel endings and hear the blended word.
+                  </p>
+                </div>
+
+                <div className="p-5 rounded-xl bg-slate-900 text-white text-center space-y-2">
+                  <div className="text-xs text-amber-300">Blended Word</div>
+                  <div className="text-3xl font-bold tracking-wide">
+                    <span className="text-amber-300">{selectedOnset}</span>
+                    <span>{selectedRime}</span>
                   </div>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (phonicsQuizSubmitted) {
-                        setPhonicsQuizAnswers({});
-                        setPhonicsQuizSubmitted(false);
-                      } else {
-                        setPhonicsQuizSubmitted(true);
-                      }
-                    }}
-                    className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold cursor-pointer"
+                    onClick={() => speakText(`${selectedOnset}. ${selectedRime}. ${selectedOnset}${selectedRime}`)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-semibold cursor-pointer mt-1"
                   >
-                    {phonicsQuizSubmitted ? 'Reset Phonics Quiz' : 'Check Phonics Answers'}
+                    <Volume2 className="w-3.5 h-3.5" />
+                    <span>Blend &amp; Pronounce</span>
                   </button>
                 </div>
-              );
-            })()}
-          </div>
+
+                <div className="space-y-3 text-xs">
+                  <div>
+                    <div className="font-semibold text-slate-700 mb-1.5">1. Pick Onset (Start)</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {PHONICS_ONSETS.map((o) => (
+                        <button
+                          key={o}
+                          type="button"
+                          onClick={() => setSelectedOnset(o)}
+                          className={`px-3 py-1.5 rounded-lg border font-bold cursor-pointer ${
+                            selectedOnset === o
+                              ? 'bg-indigo-600 border-indigo-600 text-white'
+                              : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50'
+                          }`}
+                        >
+                          {o}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="font-semibold text-slate-700 mb-1.5">2. Pick Rime (Ending)</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {PHONICS_RIMES.map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => setSelectedRime(r)}
+                          className={`px-3 py-1.5 rounded-lg border font-bold cursor-pointer ${
+                            selectedRime === r
+                              ? 'bg-indigo-600 border-indigo-600 text-white'
+                              : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50'
+                          }`}
+                        >
+                          -{r}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">Word Segmenting Breakdown</h2>
+                  <p className="text-xs text-slate-500">
+                    Break complete words into individual spoken phonemes for accurate spelling and reading.
+                  </p>
+                </div>
+                <div className="space-y-2.5">
+                  {PHONICS_SOUND_POSITION_DRILLS.map((item) => (
+                    <div
+                      key={item.id}
+                      className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1">
+                        <div className="text-sm font-bold text-slate-900">{item.word}</div>
+                        <div className="flex items-center gap-1.5 text-xs font-mono">
+                          {item.phonemes.map((ph, idx) => (
+                            <React.Fragment key={idx}>
+                              <span className="px-2 py-0.5 rounded bg-white border border-slate-300 font-bold text-indigo-900">
+                                /{ph}/
+                              </span>
+                              {idx < item.phonemes.length - 1 && (
+                                <span className="text-slate-400">+</span>
+                              )}
+                            </React.Fragment>
+                          ))}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          speakText(`${item.word}. ${item.phonemes.join(' . ')}. ${item.word}`)
+                        }
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                        <span>Hear Segments</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* PHONICS SUB-TAB 5: SIGHT WORDS & SPELLING */}
+          {phonicsSubTab === 'sightwords' && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4 max-w-3xl">
+              {(() => {
+                const currentSight = PHONICS_SIGHT_WORDS[sightIdx % PHONICS_SIGHT_WORDS.length];
+                return (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-lg font-bold text-slate-900">
+                          Sight Words &amp; Dictation Spelling Practice
+                        </h2>
+                        <p className="text-xs text-slate-500">
+                          Listen to high-frequency English sight words and spell them from memory.
+                        </p>
+                      </div>
+                      <span className="text-xs font-mono font-bold text-indigo-700 tabular-nums">
+                        Word {(sightIdx % PHONICS_SIGHT_WORDS.length) + 1} / {PHONICS_SIGHT_WORDS.length}
+                      </span>
+                    </div>
+
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-slate-600">
+                          Level: {currentSight.tier}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              speakText(`${currentSight.word}. ${currentSight.sentence}`)
+                            }
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer"
+                          >
+                            <Volume2 className="w-3.5 h-3.5" />
+                            <span>Hear Sight Word</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSightHintVisible((v) => !v)}
+                            className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer"
+                          >
+                            <HelpCircle className="w-3.5 h-3.5" />
+                            <span>{sightHintVisible ? 'Hide Clue' : 'Show Clue'}</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {sightHintVisible && (
+                        <div className="text-xs text-slate-700 bg-white p-2.5 rounded-lg border border-slate-200 space-y-1">
+                          <div>Clue: {currentSight.hint}</div>
+                          <div>Context: "{currentSight.sentence.replace(new RegExp(currentSight.word, 'i'), '_____')}"</div>
+                        </div>
+                      )}
+
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const clean = sightInput.trim().toLowerCase();
+                          if (!clean) return;
+                          if (clean === currentSight.word.toLowerCase()) {
+                            setSightFeedback(`Correct spelling: "${currentSight.word}"! +5 pts earned.`);
+                            updateProgress((prev) => ({
+                              ...prev,
+                              phonicsBestScore: prev.phonicsBestScore + 5,
+                            }));
+                          } else {
+                            setSightFeedback(
+                              `Entered "${clean}". Correct spelling is "${currentSight.word}".`
+                            );
+                          }
+                        }}
+                        className="flex flex-wrap items-center gap-2 pt-1"
+                      >
+                        <input
+                          type="text"
+                          value={sightInput}
+                          onChange={(e) => setSightInput(e.target.value)}
+                          placeholder="Type heard sight word..."
+                          className="px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm font-medium w-56"
+                        />
+                        <button
+                          type="submit"
+                          className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                        >
+                          Check Spelling
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSightIdx((i) => i + 1);
+                            setSightInput('');
+                            setSightFeedback('');
+                            setSightHintVisible(false);
+                          }}
+                          className="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-slate-800 text-xs font-bold cursor-pointer"
+                        >
+                          Next Word
+                        </button>
+                      </form>
+
+                      {sightFeedback && (
+                        <p className="text-xs font-semibold text-indigo-900">{sightFeedback}</p>
+                      )}
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+          )}
         </div>
       )}
 

@@ -20,10 +20,14 @@ import {
   ThoughtCategory,
   THOUGHT_CATEGORIES,
   TrilingualThoughtEntry,
-  getAllTrilingualThoughts,
-  getThoughtForDate,
-  getPreviousDaysThoughts,
 } from '../../data/thoughtsOfTheDayData';
+import {
+  getMergedDailyThoughts,
+  resolvePreviousDaysThoughts,
+  resolveThoughtForCalendarDate,
+  syncFirebaseDailyThoughts,
+  type CustomDailyThoughtEntry,
+} from '../../services/thoughtsFirestoreService';
 import { speechService } from '../../services/speechService';
 
 interface ThoughtOfTheDayViewProps {
@@ -31,9 +35,24 @@ interface ThoughtOfTheDayViewProps {
 }
 
 export const ThoughtOfTheDayView: React.FC<ThoughtOfTheDayViewProps> = ({ onBack }) => {
-  const allThoughts = useMemo(() => getAllTrilingualThoughts(), []);
-  const todayInfo = useMemo(() => getThoughtForDate(new Date()), []);
-  const previous30Days = useMemo(() => getPreviousDaysThoughts(30, new Date()), []);
+  const [customCatalog, setCustomCatalog] = useState<{
+    thoughts: CustomDailyThoughtEntry[];
+    deletedThoughtIds: string[];
+  } | undefined>(undefined);
+
+  useEffect(() => {
+    let mounted = true;
+    void syncFirebaseDailyThoughts().then((res) => {
+      if (mounted) setCustomCatalog(res);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const allThoughts = useMemo(() => getMergedDailyThoughts(customCatalog), [customCatalog]);
+  const todayInfo = useMemo(() => resolveThoughtForCalendarDate(new Date(), customCatalog), [customCatalog]);
+  const previous30Days = useMemo(() => resolvePreviousDaysThoughts(30, new Date(), customCatalog), [customCatalog]);
 
   const [activeTab, setActiveTab] = useState<'today-and-library' | 'previous-days'>('today-and-library');
   const [selectedCategory, setSelectedCategory] = useState<'All' | ThoughtCategory>('All');

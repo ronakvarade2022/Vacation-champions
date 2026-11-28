@@ -189,6 +189,26 @@ const PrintableLearningCentreView = lazyWithRetry(() =>
     default: m.PrintableLearningCentreView,
   }))
 );
+const MathFormulaLibraryView = lazyWithRetry(() =>
+  import('./components/MathFormulaLibraryView').then((m) => ({
+    default: m.MathFormulaLibraryView,
+  }))
+);
+const GrammarCentreView = lazyWithRetry(() =>
+  import('./components/GrammarCentreView').then((m) => ({
+    default: m.GrammarCentreView,
+  }))
+);
+const EssayWritingCentreView = lazyWithRetry(() =>
+  import('./components/EssayWritingCentreView').then((m) => ({
+    default: m.EssayWritingCentreView,
+  }))
+);
+const DailyThoughtAndDictionaryWidget = lazyWithRetry(() =>
+  import('./components/DailyThoughtAndDictionaryWidget').then((m) => ({
+    default: m.DailyThoughtAndDictionaryWidget,
+  }))
+);
 
 const PortalLoadingCard: React.FC<{ onReturnHome?: () => void }> = ({ onReturnHome }) => (
   <SectionLoadingFallback label="Loading study workspace..." onReturnHome={onReturnHome} />
@@ -240,6 +260,10 @@ const FEATURE_TITLES: Record<string, string> = {
   'subject-improvement': 'Subject Improvement & Interactive Skill Labs (Classes 1–10)',
   'educational-games': 'Subject Educational Games & Activities Centre',
   'printable-centre': 'Printable A4 Study Sheets, Diagrams & Charts Centre',
+  'math-formula-library': 'Mathematics Formula Library (Maharashtra, CBSE & ICSE)',
+  'grammar-centre': 'Grammar Learning Centre (English, Marathi & Hindi)',
+  'essay-writing-centre': 'Essay & Writing Centre (8 Formats · Classes 1–10)',
+  'daily-learning-corner': 'Daily Learning Corner (Thought of the Day & Trilingual Dictionary)',
   certificates: 'Official Champion Certificates & Leaderboard',
   leaderboard: 'Official Champion Certificates & Leaderboard',
   referrals: 'Learn • Share • Grow • Earn Referral Hub',
@@ -271,8 +295,10 @@ const AppContent: React.FC = () => {
   }, [firebaseConnectionStatus]);
 
   const [currentTab, setCurrentTab] = useState<string>('public-home');
+  const [subviewOriginTab, setSubviewOriginTab] = useState<'dashboard' | 'public-home'>('dashboard');
   const [activeLandingPortal, setActiveLandingPortal] = useState<Exclude<PortalRole, 'admin'>>('student');
   const [initialCoreSkillProgram, setInitialCoreSkillProgram] = useState<'vedic-maths' | 'abacus' | 'phonics'>('vedic-maths');
+  const [dictionaryInitialQuery, setDictionaryInitialQuery] = useState<string | undefined>(undefined);
   const [quizInitialSubject, setQuizInitialSubject] = useState<SubjectName | undefined>(undefined);
   const [quizInitialLevel, setQuizInitialLevel] = useState<QuizLevel | undefined>(undefined);
   const [isAuthOpen, setIsAuthOpen] = useState<boolean>(false);
@@ -355,8 +381,17 @@ const AppContent: React.FC = () => {
     medium?: InstructionMedium;
     subjectId?: string;
   }) => {
+    if (currentTab === 'public-home' || currentTab === 'dashboard') {
+      setSubviewOriginTab(currentTab);
+    }
     setAdditionalCurriculumContext(ctx || null);
     setCurrentTab('additional-curriculum');
+    safeScrollToTop();
+  };
+
+  const returnToOriginTab = () => {
+    setHomeScrollTarget('home-overview');
+    setCurrentTab(currentStudent ? 'dashboard' : subviewOriginTab);
     safeScrollToTop();
   };
 
@@ -719,8 +754,11 @@ const AppContent: React.FC = () => {
     const alwaysOpenTabs = new Set([
       'demo', 'demo-mock-tests', 'dashboard', 'dashboard-student-preview', 'public-home', 'portal-landing',
       'explore-zone', 'all-courses', 'other-programs',
-      'coaching-zone', 'parent-zone', 'school-college-zone', 'ai-tools', 'snapsolve', 'document-studio', 'qr-barcode-centre', 'core-skills-lab',
-      'trilingual-dictionary', 'thought-of-the-day', 'subject-improvement', 'educational-games', 'printable-centre',
+      'coaching-zone', 'parent-zone', 'school-college-zone', 'ai-tools', 'snapsolve', 'document-studio', 'qr-barcode-centre',
+      'core-skills-lab', 'core-skills-lab-vedic', 'core-skills-lab-abacus', 'core-skills-lab-phonics',
+      'trilingual-dictionary', 'thought-of-the-day', 'daily-learning-corner',
+      'subject-improvement', 'educational-games', 'printable-centre',
+      'math-formula-library', 'grammar-centre', 'essay-writing-centre',
       'scholarship', 'tet-ctet', 'drawing', 'stories', 'shivaji', 'cricket', 'puzzles', 'sudoku',
       'future-skills', 'ai-academy', 'profile', 'account', 'subscription',
       'worksheets', 'study-materials', 'study-material', 'lesson-planner', 'teacher-dashboard', 'additional-curriculum',
@@ -761,6 +799,10 @@ const AppContent: React.FC = () => {
       }
     }
 
+    if (currentTab === 'public-home' || currentTab === 'dashboard') {
+      setSubviewOriginTab(currentTab);
+    }
+
     startTransition(() => {
       if (tab !== 'worksheets') {
         setWorksheetsInitialClass(undefined);
@@ -774,6 +816,9 @@ const AppContent: React.FC = () => {
       if (tab === 'ai-tools') {
         setAiToolsInitialTarget(null);
       }
+      if (tab !== 'trilingual-dictionary') {
+        setDictionaryInitialQuery(undefined);
+      }
 
       if (subjectParam) {
         setQuizInitialSubject(subjectParam);
@@ -781,7 +826,18 @@ const AppContent: React.FC = () => {
       if (levelParam) {
         setQuizInitialLevel(levelParam);
       }
-      setCurrentTab(tab === 'study-material' ? 'study-materials' : tab);
+      if (tab === 'core-skills-lab-vedic') {
+        setInitialCoreSkillProgram('vedic-maths');
+        setCurrentTab('core-skills-lab');
+      } else if (tab === 'core-skills-lab-abacus') {
+        setInitialCoreSkillProgram('abacus');
+        setCurrentTab('core-skills-lab');
+      } else if (tab === 'core-skills-lab-phonics') {
+        setInitialCoreSkillProgram('phonics');
+        setCurrentTab('core-skills-lab');
+      } else {
+        setCurrentTab(tab === 'study-material' ? 'study-materials' : tab);
+      }
     });
     safeScrollToTop();
   };
@@ -1089,6 +1145,22 @@ const AppContent: React.FC = () => {
         handleNavigateTab('thought-of-the-day');
         return;
       }
+      case 'sl-daily-learning-corner': {
+        handleNavigateTab('daily-learning-corner');
+        return;
+      }
+      case 'sl-math-formula-library': {
+        handleNavigateTab('math-formula-library');
+        return;
+      }
+      case 'sl-grammar-centre': {
+        handleNavigateTab('grammar-centre');
+        return;
+      }
+      case 'sl-essay-writing-centre': {
+        handleNavigateTab('essay-writing-centre');
+        return;
+      }
       case 'sl-subject-improvement': {
         handleNavigateTab('subject-improvement');
         return;
@@ -1298,6 +1370,11 @@ const AppContent: React.FC = () => {
       currentTab === 'core-skills-lab' ||
       currentTab === 'trilingual-dictionary' ||
       currentTab === 'thought-of-the-day' ||
+      currentTab === 'daily-learning-corner' ||
+      currentTab === 'math-formula-library' ||
+      currentTab === 'grammar-centre' ||
+      currentTab === 'essay-writing-centre' ||
+      currentTab === 'subject-improvement' ||
       currentTab === 'other-programs'
     ) {
       return 'special-learning';
@@ -1370,6 +1447,7 @@ const AppContent: React.FC = () => {
       if (activeRole !== 'student') {
         switchRole('student');
       }
+      setSubviewOriginTab('dashboard');
       setCurrentTab('dashboard');
       safeScrollToTop();
       return;
@@ -1624,22 +1702,14 @@ const AppContent: React.FC = () => {
         {/* Live Interactive Visitor Demo Dashboard (All Classes 1st–10th preview, zero DB writes) */}
         <AppErrorBoundary
           resetKey={currentTab}
-          onResetToHome={() => {
-            setHomeScrollTarget('home-overview');
-            setCurrentTab(currentStudent ? 'dashboard' : 'public-home');
-            safeScrollToTop();
-          }}
+          onResetToHome={returnToOriginTab}
         >
         <Suspense
           fallback={
             <PortalLoadingCard
               onReturnHome={
                 currentTab !== 'dashboard' && currentTab !== 'public-home'
-                  ? () => {
-                      setHomeScrollTarget('home-overview');
-                      setCurrentTab(currentStudent ? 'dashboard' : 'public-home');
-                      safeScrollToTop();
-                    }
+                  ? returnToOriginTab
                   : undefined
               }
             />
@@ -1802,20 +1872,12 @@ const AppContent: React.FC = () => {
               }
               onNavigateTab={handleNavigateTab}
               onOpenAdditionalCurriculum={openAdditionalCurriculum}
-              onBackHome={() => {
-                setHomeScrollTarget('home-overview');
-                setCurrentTab(isLearningPortal && currentStudent ? 'dashboard' : 'public-home');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
+              onBackHome={returnToOriginTab}
             />
           ) : currentTab === 'other-programs' ? (
             <OtherProgramsView
               onNavigateStudio={(targetTab) => handleNavigateTab(targetTab)}
-              onBackHome={() => {
-                setHomeScrollTarget('home-overview');
-                setCurrentTab(isLearningPortal && currentStudent ? 'dashboard' : 'public-home');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
+              onBackHome={returnToOriginTab}
             />
           ) : currentTab === 'portal-landing' ? (
             <PortalLandingViews
@@ -1874,11 +1936,7 @@ const AppContent: React.FC = () => {
                 handleNavigateTab('document-studio');
               }}
               onOpenSnapSolve={() => handleNavigateTab('snapsolve')}
-              onBackHome={() => {
-                setHomeScrollTarget('home-overview');
-                setCurrentTab(isLearningPortal && currentStudent ? 'dashboard' : 'public-home');
-                safeScrollToTop();
-              }}
+              onBackHome={returnToOriginTab}
             />
           ) : currentTab === 'snapsolve' ? (
             <SnapSolveView
@@ -1893,11 +1951,7 @@ const AppContent: React.FC = () => {
                   isTeacherPortal ? 'teacher' : 'student'
                 )
               }
-              onBack={() => {
-                setHomeScrollTarget('home-overview');
-                setCurrentTab(isLearningPortal && currentStudent ? 'dashboard' : 'public-home');
-                safeScrollToTop();
-              }}
+              onBack={returnToOriginTab}
             />
           ) : currentTab === 'document-studio' || currentTab === 'qr-barcode-centre' ? (
             <DocumentPrintSuiteView
@@ -1908,37 +1962,63 @@ const AppContent: React.FC = () => {
               defaultSchoolName={currentStudent?.schoolName || 'MyStudyZone'}
               defaultBoardClass={`${currentStudent ? activeBoard : publicBoard} · ${currentStudent?.classLevel || publicClass}`}
               onOpenAiStudio={() => handleNavigateTab('ai-tools')}
-              onBackHome={() => {
-                setHomeScrollTarget('home-overview');
-                setCurrentTab(isLearningPortal && currentStudent ? 'dashboard' : 'public-home');
-                safeScrollToTop();
-              }}
+              onBackHome={returnToOriginTab}
             />
           ) : currentTab === 'core-skills-lab' ? (
             <CoreSkillLabView
               initialProgram={initialCoreSkillProgram}
               userId={currentStudent?.id || currentUser?.uid}
-              onBackHome={() => {
-                setHomeScrollTarget('home-overview');
-                setCurrentTab(isLearningPortal && currentStudent ? 'dashboard' : 'public-home');
-                safeScrollToTop();
-              }}
+              onBackHome={returnToOriginTab}
             />
           ) : currentTab === 'trilingual-dictionary' ? (
             <TrilingualDictionaryView
-              onBack={() => {
-                setHomeScrollTarget('home-overview');
-                setCurrentTab(isLearningPortal && currentStudent ? 'dashboard' : 'public-home');
-                safeScrollToTop();
-              }}
+              initialSearchQuery={dictionaryInitialQuery}
+              onBack={returnToOriginTab}
             />
           ) : currentTab === 'thought-of-the-day' ? (
             <ThoughtOfTheDayView
-              onBack={() => {
-                setHomeScrollTarget('home-overview');
-                setCurrentTab(isLearningPortal && currentStudent ? 'dashboard' : 'public-home');
-                safeScrollToTop();
-              }}
+              onBack={returnToOriginTab}
+            />
+          ) : currentTab === 'daily-learning-corner' ? (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white border border-slate-200 px-4 py-3 shadow-xs">
+                <button
+                  type="button"
+                  onClick={returnToOriginTab}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0f2952] hover:bg-[#1e3a8a] text-white text-xs font-bold cursor-pointer"
+                >
+                  ← Back to Dashboard
+                </button>
+                <div className="text-xs sm:text-sm font-black text-[#0f2952]">
+                  Daily Learning Corner • Thought of the Day &amp; Trilingual Dictionary
+                </div>
+              </div>
+              <DailyThoughtAndDictionaryWidget
+                onOpenDictionary={(initialQuery) => {
+                  setDictionaryInitialQuery(initialQuery?.trim() || undefined);
+                  setCurrentTab('trilingual-dictionary');
+                  safeScrollToTop();
+                }}
+                onOpenThoughts={() => {
+                  setCurrentTab('thought-of-the-day');
+                  safeScrollToTop();
+                }}
+              />
+            </div>
+          ) : currentTab === 'math-formula-library' ? (
+            <MathFormulaLibraryView
+              initialBoard={currentStudent ? activeBoard : publicBoard}
+              initialClass={currentStudent?.classLevel || publicClass}
+              userId={currentStudent?.id || currentUser?.uid}
+              onBack={returnToOriginTab}
+            />
+          ) : currentTab === 'grammar-centre' ? (
+            <GrammarCentreView
+              onBack={returnToOriginTab}
+            />
+          ) : currentTab === 'essay-writing-centre' ? (
+            <EssayWritingCentreView
+              onBack={returnToOriginTab}
             />
           ) : currentTab === 'subject-improvement' ? (
             <SubjectImprovementView
@@ -1946,33 +2026,21 @@ const AppContent: React.FC = () => {
               initialClass={currentStudent?.classLevel || publicClass}
               initialSubject={quizInitialSubject}
               initialMedium={(currentStudent?.medium as InstructionMedium | undefined) || 'English'}
-              onBackHome={() => {
-                setHomeScrollTarget('home-overview');
-                setCurrentTab(isLearningPortal && currentStudent ? 'dashboard' : 'public-home');
-                safeScrollToTop();
-              }}
+              onBackHome={returnToOriginTab}
             />
           ) : currentTab === 'educational-games' ? (
             <EducationalGamesCentreView
               initialBoard={currentStudent ? activeBoard : publicBoard}
               initialClass={currentStudent?.classLevel || publicClass}
               initialSubject={quizInitialSubject}
-              onBackHome={() => {
-                setHomeScrollTarget('home-overview');
-                setCurrentTab(isLearningPortal && currentStudent ? 'dashboard' : 'public-home');
-                safeScrollToTop();
-              }}
+              onBackHome={returnToOriginTab}
             />
           ) : currentTab === 'printable-centre' ? (
             <PrintableLearningCentreView
               initialBoard={currentStudent ? activeBoard : publicBoard}
               initialClass={currentStudent?.classLevel || publicClass}
               initialSubject={quizInitialSubject}
-              onBackHome={() => {
-                setHomeScrollTarget('home-overview');
-                setCurrentTab(isLearningPortal && currentStudent ? 'dashboard' : 'public-home');
-                safeScrollToTop();
-              }}
+              onBackHome={returnToOriginTab}
             />
           ) : currentTab === 'coaching-zone' ? (
             <CoachingInstituteZoneView
@@ -2074,11 +2142,7 @@ const AppContent: React.FC = () => {
               userId={currentStudent?.id || 'guest-student'}
               userName={currentStudent?.name || (isTeacherPortal ? 'Teacher' : 'Student')}
               onNavigateTab={handleNavigateTab}
-              onBack={() => {
-                setHomeScrollTarget('home-overview');
-                setCurrentTab(currentStudent ? 'dashboard' : 'public-home');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
+              onBack={returnToOriginTab}
             />
           ) : (['scholarship', 'drawing', 'stories', 'shivaji', 'cricket', 'puzzles', 'sudoku', 'future-skills', 'ai-academy'] as const).includes(currentTab as 'scholarship') ? (
             (() => {
@@ -2105,7 +2169,7 @@ const AppContent: React.FC = () => {
                     </p>
                     <button
                       type="button"
-                      onClick={() => setCurrentTab(isLearningPortal && currentStudent ? 'dashboard' : 'public-home')}
+                      onClick={returnToOriginTab}
                       className="px-5 py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs cursor-pointer"
                     >
                       Return to Home
@@ -2198,8 +2262,15 @@ const AppContent: React.FC = () => {
                     'document-studio',
                     'qr-barcode-centre',
                     'core-skills-lab',
+                    'core-skills-lab-vedic',
+                    'core-skills-lab-abacus',
+                    'core-skills-lab-phonics',
                     'trilingual-dictionary',
                     'thought-of-the-day',
+                    'daily-learning-corner',
+                    'math-formula-library',
+                    'grammar-centre',
+                    'essay-writing-centre',
                     'subject-improvement',
                     'educational-games',
                     'printable-centre',

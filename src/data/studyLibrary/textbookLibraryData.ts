@@ -165,6 +165,22 @@ export function getOfficialTextbookForSubject(
     ? getSyllabusStatusPresentation(centralResolution).badgeLabel
     : 'PENDING VERIFICATION';
 
+  const normalizeOfficialUrl = (rawUrl: string | undefined, targetBoard: EducationBoard): string => {
+    const clean = String(rawUrl || '').trim();
+    if (!clean) {
+      if (targetBoard === 'CBSE') return 'https://ncert.nic.in/textbook.php';
+      if (targetBoard === 'ICSE') return 'https://diksha.gov.in/cisce/';
+      return 'https://books.ebalbharati.in/';
+    }
+    if (clean.includes('epathshala.nic.in')) {
+      return 'https://epathshala.ncert.gov.in/';
+    }
+    if (clean.includes('cisce.org/publications') || clean.includes('cisce.org/regulations-and-syllabuses')) {
+      return 'https://diksha.gov.in/cisce/';
+    }
+    return clean;
+  };
+
   if (board === 'CBSE') {
     const defaultTitle = getCbseBookTitle(classLevel, classNum, subject);
     return {
@@ -183,10 +199,10 @@ export function getOfficialTextbookForSubject(
         : centralResolution?.academicYearEdition ||
           '2025–2026 Academic Edition (NEP 2020 / NCF-SE Aligned)',
       mediums: subject === 'Marathi' ? ['Marathi'] : subject === 'Hindi' ? ['Hindi'] : ['English', 'Hindi'],
-      officialReadUrl: centralResolution?.officialSourceUrl || 'https://ncert.nic.in/textbook.php',
+      officialReadUrl: normalizeOfficialUrl(centralResolution?.officialSourceUrl, 'CBSE'),
       officialPortalName: 'NCERT Official e-Textbooks Portal',
-      secondaryPortalUrl: 'https://epathshala.nic.in/',
-      secondaryPortalName: 'ePathshala / DIKSHA Govt Portal',
+      secondaryPortalUrl: 'https://epathshala.ncert.gov.in/',
+      secondaryPortalName: 'ePathshala NCERT Digital Portal',
       syllabusCode: `CBSE-NCERT-C${classNum}-${subjMeta.shortCode}`,
       totalChapters: chapters.length,
       chapters,
@@ -210,8 +226,8 @@ export function getOfficialTextbookForSubject(
         ? blockedBadgeLabel
         : centralResolution?.academicYearEdition || '2025–2026 CISCE Academic Regulations & Syllabus',
       mediums: subject === 'Hindi' ? ['Hindi'] : subject === 'Marathi' ? ['Marathi'] : ['English'],
-      officialReadUrl: centralResolution?.officialSourceUrl || 'https://cisce.org/publications/',
-      officialPortalName: 'CISCE Official Publications & Syllabus Hub',
+      officialReadUrl: normalizeOfficialUrl(centralResolution?.officialSourceUrl, 'ICSE'),
+      officialPortalName: 'DIKSHA CISCE Official Portal (Ministry of Education)',
       secondaryPortalUrl: 'https://diksha.gov.in/',
       secondaryPortalName: 'DIKSHA National Digital Infrastructure',
       syllabusCode: `CISCE-ICSE-C${classNum}-${subjMeta.shortCode}`,

@@ -288,7 +288,7 @@ export function printChapterStudySheetA4(params: {
       )
       .join('');
 
-    const keyPointsHtml = chapter.keyPoints
+    const keyPointsHtml = (chapter.keyPoints || [])
       .map((pt) => `<li>${escapeHtml(pt)}</li>`)
       .join('');
 
@@ -321,7 +321,7 @@ export function printChapterStudySheetA4(params: {
           <div class="qa-meta">${escapeHtml(dg.category.toUpperCase())} GUIDE</div>
           <h3>${escapeHtml(dg.title)}</h3>
           <p>${escapeHtml(dg.description)}</p>
-          <p><strong>Key Labels:</strong> ${dg.labels.map(escapeHtml).join(' &bull; ')}</p>
+          <p><strong>Key Labels:</strong> ${(dg.labels || []).map(escapeHtml).join(' &bull; ')}</p>
           <div class="tip-note"><strong>Drawing / Map Tip:</strong> ${escapeHtml(
             dg.drawingOrMapTip
           )}</div>

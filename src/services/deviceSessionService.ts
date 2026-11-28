@@ -1107,10 +1107,12 @@ export async function fetchAllDeviceSessionsForAdmin(
 
       return Array.from(merged.values())
         .map((rec) => {
-          const liveStatus: DeviceSessionStatus =
-            rec.status === 'ACTIVE' && Number(rec.expiresAtMs || 0) <= nowMs
-              ? 'EXPIRED'
-              : rec.status;
+          const expiresMs =
+            Number(rec.expiresAtMs || 0) ||
+            (rec.expiresAt ? Date.parse(rec.expiresAt) || 0 : 0);
+          const isTimedOut =
+            rec.status === 'ACTIVE' && expiresMs > 0 && expiresMs <= nowMs;
+          const liveStatus: DeviceSessionStatus = isTimedOut ? 'EXPIRED' : rec.status;
           return { ...rec, status: liveStatus };
         })
         .sort(
@@ -1121,6 +1123,60 @@ export async function fetchAllDeviceSessionsForAdmin(
     },
     { ttlMs: ADMIN_CACHE_DEFAULT_TTL_MS, forceRefresh }
   );
+}
+
+/**
+ * Evaluates a device login session record strictly for Admin session monitoring.
+ * Keeps 12-hour device login-session inactivity/expiry completely separate from
+ * 365-day paid subscription validity or Lifetime Free membership.
+ */
+export function getAdminDeviceSessionDisplayInfo(
+  session: DeviceSessionRecord | null | undefined,
+  nowMs: number = Date.now()
+): {
+  isSessionActive: boolean;
+  isSessionExpired: boolean;
+  isSessionTerminated: boolean;
+  badgeLabel: 'SESSION ACTIVE' | 'SESSION EXPIRED' | 'SESSION TERMINATED' | 'OFFLINE';
+} {
+  if (!session) {
+    return {
+      isSessionActive: false,
+      isSessionExpired: false,
+      isSessionTerminated: false,
+      badgeLabel: 'OFFLINE',
+    };
+  }
+
+  const expiresMs =
+    Number(session.expiresAtMs || 0) ||
+    (session.expiresAt ? Date.parse(session.expiresAt) || 0 : 0);
+  const hasTimedOut = expiresMs > 0 && expiresMs <= nowMs;
+
+  if (session.status === 'TERMINATED') {
+    return {
+      isSessionActive: false,
+      isSessionExpired: false,
+      isSessionTerminated: true,
+      badgeLabel: 'SESSION TERMINATED',
+    };
+  }
+
+  if (session.status === 'EXPIRED' || hasTimedOut) {
+    return {
+      isSessionActive: false,
+      isSessionExpired: true,
+      isSessionTerminated: false,
+      badgeLabel: 'SESSION EXPIRED',
+    };
+  }
+
+  return {
+    isSessionActive: true,
+    isSessionExpired: false,
+    isSessionTerminated: false,
+    badgeLabel: 'SESSION ACTIVE',
+  };
 }
 
 export async function adminTerminateUserSession(

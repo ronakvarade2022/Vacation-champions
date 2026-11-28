@@ -29,8 +29,8 @@ function getBoardPortalInfo(board: EducationBoard): { url: string; name: string 
   }
   if (board === 'ICSE') {
     return {
-      url: 'https://cisce.org/regulations-and-syllabuses/',
-      name: 'CISCE Specimen Papers & Syllabus Portal',
+      url: 'https://diksha.gov.in/cisce/',
+      name: 'DIKSHA CISCE Official Portal (Ministry of Education)',
     };
   }
   return {

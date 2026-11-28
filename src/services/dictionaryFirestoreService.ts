@@ -13,14 +13,92 @@ import { auth } from './firebase';
 const RECENT_WORDS_STORAGE_KEY = 'msz_trilingual_dict_recent_v2';
 const FAVOURITE_WORDS_STORAGE_KEY = 'msz_trilingual_dict_favourites_v2';
 const CUSTOM_COMPREHENSIVE_STORAGE_KEY = 'msz_trilingual_dict_custom_comprehensive_v2';
+const ADMIN_MODERATION_STORAGE_KEY = 'msz_trilingual_dict_admin_moderation_v1';
+const CUSTOM_CATEGORIES_STORAGE_KEY = 'msz_trilingual_dict_custom_categories_v1';
+const DELETED_WORDS_STORAGE_KEY = 'msz_trilingual_dict_deleted_words_v1';
 
-/**
- * Loads the complete 100% Original MyStudyZone Trilingual Dictionary combining:
- * 1. Base & Extended Verified Curriculum Lexicon
- * 2. Local custom additions
- * 3. Server/Firebase-synced custom additions
- */
-export function loadLocalComprehensiveDictionary(): ComprehensiveDictionaryEntry[] {
+export interface AdminDictionaryModerationMeta {
+  verified: boolean;
+  approved: boolean;
+  updatedAt: string;
+  note?: string;
+}
+
+export function loadDeletedDictionaryWordKeys(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(DELETED_WORDS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.map((k) => String(k).trim().toLowerCase()).filter(Boolean)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveDeletedDictionaryWordKeys(keys: string[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const unique = Array.from(new Set(keys.map((k) => k.trim().toLowerCase()).filter(Boolean)));
+    localStorage.setItem(DELETED_WORDS_STORAGE_KEY, JSON.stringify(unique));
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadAdminDictionaryModerationMap(): Record<string, AdminDictionaryModerationMeta> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(ADMIN_MODERATION_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveModerationMapCache(next: Record<string, AdminDictionaryModerationMeta>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(ADMIN_MODERATION_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadCustomDictionaryCategories(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(CUSTOM_CATEGORIES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCustomCategoriesCache(categories: string[]): string[] {
+  const unique = Array.from(new Set(categories.map((c) => c.trim()).filter(Boolean)));
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem(CUSTOM_CATEGORIES_STORAGE_KEY, JSON.stringify(unique));
+    } catch {
+      // Ignore
+    }
+  }
+  return unique;
+}
+
+function mergeWithLexicon(
+  remoteCustomEntries: ComprehensiveDictionaryEntry[],
+  deletedKeys: string[],
+  moderationMap: Record<string, AdminDictionaryModerationMeta>,
+  includeUnapproved: boolean
+): ComprehensiveDictionaryEntry[] {
   const baseLexicon = getComprehensiveTrilingualLexicon();
   const map = new Map<string, ComprehensiveDictionaryEntry>();
 
@@ -28,7 +106,6 @@ export function loadLocalComprehensiveDictionary(): ComprehensiveDictionaryEntry
     map.set(entry.english.toLowerCase(), entry);
   }
 
-  // Merge any legacy custom entries saved via trilingualDictionaryData
   const legacyAll = loadTrilingualDictionaryEntries();
   for (const item of legacyAll) {
     if (!map.has(item.english.toLowerCase())) {
@@ -36,72 +113,127 @@ export function loadLocalComprehensiveDictionary(): ComprehensiveDictionaryEntry
     }
   }
 
-  // Merge comprehensive custom entries from localStorage
+  for (const custom of remoteCustomEntries) {
+    if (custom && custom.english) {
+      map.set(custom.english.toLowerCase(), custom);
+    }
+  }
+
+  const deletedSet = new Set(deletedKeys.map((k) => k.trim().toLowerCase()));
+  return Array.from(map.values())
+    .filter((entry) => {
+      const key = entry.english.toLowerCase();
+      if (deletedSet.has(key)) return false;
+      if (!includeUnapproved) {
+        const mod = moderationMap[key];
+        if (mod && (!mod.verified || !mod.approved)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => a.english.localeCompare(b.english));
+}
+
+/**
+ * Loads the cached Trilingual Dictionary (defaults to approved/verified non-deleted words for learners).
+ */
+export function loadLocalComprehensiveDictionary(options?: {
+  includeUnapproved?: boolean;
+}): ComprehensiveDictionaryEntry[] {
+  const includeUnapproved = Boolean(options?.includeUnapproved);
+  let cachedCustom: ComprehensiveDictionaryEntry[] = [];
   if (typeof window !== 'undefined') {
     try {
       const raw = localStorage.getItem(CUSTOM_COMPREHENSIVE_STORAGE_KEY);
       if (raw) {
         const list = JSON.parse(raw) as ComprehensiveDictionaryEntry[];
-        if (Array.isArray(list)) {
-          for (const custom of list) {
-            if (custom && custom.english) {
-              map.set(custom.english.toLowerCase(), custom);
-            }
-          }
-        }
+        if (Array.isArray(list)) cachedCustom = list;
       }
     } catch {
       // Ignore parse errors
     }
   }
+  return mergeWithLexicon(
+    cachedCustom,
+    loadDeletedDictionaryWordKeys(),
+    loadAdminDictionaryModerationMap(),
+    includeUnapproved
+  );
+}
 
-  return Array.from(map.values()).sort((a, b) => a.english.localeCompare(b.english));
+async function getAuthHeaders(withJson = false): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {};
+  if (withJson) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (auth.currentUser) {
+    const token = await auth.currentUser.getIdToken();
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
 }
 
 /**
- * Fetches Firebase-backed custom dictionary entries from `/api/dictionary/entries`
- * and merges them into the comprehensive lexicon.
+ * Fetches Firebase/Firestore-backed dictionary entries, moderation map, deleted keys, and custom categories.
  */
-export async function syncFirebaseDictionaryEntries(): Promise<ComprehensiveDictionaryEntry[]> {
-  const current = loadLocalComprehensiveDictionary();
-  const map = new Map<string, ComprehensiveDictionaryEntry>();
-  for (const item of current) {
-    map.set(item.english.toLowerCase(), item);
-  }
-
+export async function syncFirebaseDictionaryEntries(options?: {
+  includeUnapproved?: boolean;
+}): Promise<ComprehensiveDictionaryEntry[]> {
+  const includeUnapproved = Boolean(options?.includeUnapproved);
   try {
-    const headers: Record<string, string> = {};
-    if (auth.currentUser) {
-      const token = await auth.currentUser.getIdToken();
-      headers.Authorization = `Bearer ${token}`;
-    }
+    const headers = await getAuthHeaders(false);
     const res = await fetch('/api/dictionary/entries', { headers });
     if (res.ok) {
       const data = await res.json();
-      if (data && Array.isArray(data.entries)) {
-        for (const remote of data.entries as TrilingualWordEntry[]) {
-          if (remote && remote.english) {
-            const upgraded = upgradeToComprehensiveEntry(
-              remote,
-              (remote as any).simpleMeaning,
-              (remote as any).detailedMeaning,
-              (remote as any).wordForms?.derivedForms,
-              '100% Original MyStudyZone Firebase Dictionary'
-            );
-            map.set(upgraded.english.toLowerCase(), upgraded);
-          }
+      const remoteEntriesRaw = Array.isArray(data?.entries)
+        ? (data.entries as TrilingualWordEntry[])
+        : [];
+      const upgradedRemote: ComprehensiveDictionaryEntry[] = remoteEntriesRaw
+        .filter((remote) => Boolean(remote && remote.english))
+        .map((remote) =>
+          upgradeToComprehensiveEntry(
+            remote,
+            (remote as any).simpleMeaning,
+            (remote as any).detailedMeaning,
+            (remote as any).wordForms?.derivedForms,
+            '100% Original MyStudyZone Firebase Dictionary'
+          )
+        );
+
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem(CUSTOM_COMPREHENSIVE_STORAGE_KEY, JSON.stringify(upgradedRemote));
+        } catch {
+          // Ignore quota errors
         }
       }
+
+      const deletedKeys = Array.isArray(data?.deletedWordKeys)
+        ? (data.deletedWordKeys as string[])
+        : loadDeletedDictionaryWordKeys();
+      saveDeletedDictionaryWordKeys(deletedKeys);
+
+      const moderationMap =
+        data?.moderationMap && typeof data.moderationMap === 'object'
+          ? (data.moderationMap as Record<string, AdminDictionaryModerationMeta>)
+          : loadAdminDictionaryModerationMap();
+      saveModerationMapCache(moderationMap);
+
+      if (Array.isArray(data?.customCategories)) {
+        saveCustomCategoriesCache(data.customCategories as string[]);
+      }
+
+      return mergeWithLexicon(upgradedRemote, deletedKeys, moderationMap, includeUnapproved);
     }
   } catch {
-    // Offline fallback uses local comprehensive dictionary
+    // Offline fallback uses local cache
   }
 
-  return Array.from(map.values()).sort((a, b) => a.english.localeCompare(b.english));
+  return loadLocalComprehensiveDictionary({ includeUnapproved });
 }
 
 /**
- * Saves a newly created original trilingual entry to both local storage and the Firebase-backed server endpoint.
+ * Admin-verified server & Firestore creation of a dictionary word.
+ * Fails cleanly if unauthenticated or unauthorized.
  */
 export async function saveNewOriginalDictionaryEntry(
   newBaseEntry: TrilingualWordEntry,
@@ -109,9 +241,6 @@ export async function saveNewOriginalDictionaryEntry(
   detailedMeaning: { english: string; marathi: string; hindi: string },
   derivedForms: string[]
 ): Promise<ComprehensiveDictionaryEntry[]> {
-  // 1. Save to base local store so existing data structures stay in sync
-  saveCustomDictionaryEntry(newBaseEntry);
-
   const comprehensive = upgradeToComprehensiveEntry(
     newBaseEntry,
     simpleMeaning,
@@ -120,39 +249,116 @@ export async function saveNewOriginalDictionaryEntry(
     '100% Original MyStudyZone Firebase Dictionary'
   );
 
-  if (typeof window !== 'undefined') {
-    try {
-      const raw = localStorage.getItem(CUSTOM_COMPREHENSIVE_STORAGE_KEY);
-      const list: ComprehensiveDictionaryEntry[] = raw ? JSON.parse(raw) : [];
-      const filtered = list.filter(
-        (item) => item.english.toLowerCase() !== comprehensive.english.toLowerCase()
-      );
-      filtered.push(comprehensive);
-      localStorage.setItem(CUSTOM_COMPREHENSIVE_STORAGE_KEY, JSON.stringify(filtered));
-    } catch {
-      // Ignore quota errors
-    }
+  const headers = await getAuthHeaders(true);
+  const res = await fetch('/api/dictionary/entries', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(comprehensive),
+  });
+
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || !payload?.success) {
+    throw new Error(
+      payload?.message ||
+        `Server rejected dictionary save (HTTP ${res.status}). Verified Admin login required.`
+    );
   }
 
-  // 2. Sync to Firebase-backed server endpoint
-  try {
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-    };
-    if (auth.currentUser) {
-      const token = await auth.currentUser.getIdToken();
-      headers.Authorization = `Bearer ${token}`;
-    }
-    await fetch('/api/dictionary/entries', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(comprehensive),
-    });
-  } catch {
-    // Local cache already updated
+  saveCustomDictionaryEntry(newBaseEntry);
+  return syncFirebaseDictionaryEntries({ includeUnapproved: true });
+}
+
+export async function saveAdminEditedDictionaryEntry(
+  entry: ComprehensiveDictionaryEntry
+): Promise<ComprehensiveDictionaryEntry[]> {
+  const headers = await getAuthHeaders(true);
+  const res = await fetch('/api/dictionary/entries', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      ...entry,
+      english: entry.english.trim(),
+    }),
+  });
+
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || !payload?.success) {
+    throw new Error(
+      payload?.message ||
+        `Server rejected dictionary update (HTTP ${res.status}). Verified Admin login required.`
+    );
   }
 
-  return loadLocalComprehensiveDictionary();
+  return syncFirebaseDictionaryEntries({ includeUnapproved: true });
+}
+
+export async function setAdminDictionaryModeration(
+  englishWord: string,
+  patch: Partial<AdminDictionaryModerationMeta>
+): Promise<Record<string, AdminDictionaryModerationMeta>> {
+  const key = englishWord.trim().toLowerCase();
+  const headers = await getAuthHeaders(true);
+  const res = await fetch(`/api/dictionary/entries/${encodeURIComponent(key)}/moderation`, {
+    method: 'PATCH',
+    headers,
+    body: JSON.stringify(patch),
+  });
+
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || !payload?.success) {
+    throw new Error(
+      payload?.message ||
+        `Server rejected moderation update (HTTP ${res.status}). Verified Admin login required.`
+    );
+  }
+
+  const nextMap = (payload.moderationMap || {}) as Record<string, AdminDictionaryModerationMeta>;
+  saveModerationMapCache(nextMap);
+  return nextMap;
+}
+
+export async function deleteCustomAdminDictionaryEntry(
+  englishWord: string
+): Promise<ComprehensiveDictionaryEntry[]> {
+  const key = englishWord.trim().toLowerCase();
+  const headers = await getAuthHeaders(false);
+  const res = await fetch(`/api/dictionary/entries/${encodeURIComponent(key)}`, {
+    method: 'DELETE',
+    headers,
+  });
+
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || !payload?.success) {
+    throw new Error(
+      payload?.message ||
+        `Server rejected dictionary deletion (HTTP ${res.status}). Verified Admin login required.`
+    );
+  }
+
+  return syncFirebaseDictionaryEntries({ includeUnapproved: true });
+}
+
+export async function saveCustomDictionaryCategories(categories: string[]): Promise<string[]> {
+  const unique = Array.from(new Set(categories.map((c) => c.trim()).filter(Boolean)));
+  const headers = await getAuthHeaders(true);
+  const res = await fetch('/api/dictionary/categories', {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify({ categories: unique }),
+  });
+
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || !payload?.success) {
+    throw new Error(
+      payload?.message ||
+        `Server rejected categories save (HTTP ${res.status}). Verified Admin login required.`
+    );
+  }
+
+  const saved = Array.isArray(payload.customCategories)
+    ? (payload.customCategories as string[])
+    : unique;
+  return saveCustomCategoriesCache(saved);
 }
 
 export function loadRecentSearchedWords(): string[] {
@@ -221,108 +427,6 @@ export function toggleFavouriteWord(englishWord: string): string[] {
   return updated;
 }
 
-const ADMIN_MODERATION_STORAGE_KEY = 'msz_trilingual_dict_admin_moderation_v1';
-const CUSTOM_CATEGORIES_STORAGE_KEY = 'msz_trilingual_dict_custom_categories_v1';
-
-export interface AdminDictionaryModerationMeta {
-  verified: boolean;
-  approved: boolean;
-  updatedAt: string;
-  note?: string;
-}
-
-export function loadAdminDictionaryModerationMap(): Record<string, AdminDictionaryModerationMeta> {
-  if (typeof window === 'undefined') return {};
-  try {
-    const raw = localStorage.getItem(ADMIN_MODERATION_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-export function setAdminDictionaryModeration(
-  englishWord: string,
-  patch: Partial<AdminDictionaryModerationMeta>
-): Record<string, AdminDictionaryModerationMeta> {
-  const key = englishWord.trim().toLowerCase();
-  const current = loadAdminDictionaryModerationMap();
-  const prev = current[key] || { verified: true, approved: true, updatedAt: new Date().toISOString() };
-  const next: Record<string, AdminDictionaryModerationMeta> = {
-    ...current,
-    [key]: {
-      ...prev,
-      ...patch,
-      updatedAt: new Date().toISOString(),
-    },
-  };
-  if (typeof window !== 'undefined') {
-    try {
-      localStorage.setItem(ADMIN_MODERATION_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // Ignore quota errors
-    }
-  }
-  return next;
-}
-
-export async function saveAdminEditedDictionaryEntry(
-  entry: ComprehensiveDictionaryEntry
-): Promise<ComprehensiveDictionaryEntry[]> {
-  if (typeof window !== 'undefined') {
-    try {
-      const raw = localStorage.getItem(CUSTOM_COMPREHENSIVE_STORAGE_KEY);
-      const list: ComprehensiveDictionaryEntry[] = raw ? JSON.parse(raw) : [];
-      const filtered = list.filter(
-        (item) => item.english.toLowerCase() !== entry.english.trim().toLowerCase()
-      );
-      filtered.push({
-        ...entry,
-        english: entry.english.trim(),
-      });
-      localStorage.setItem(CUSTOM_COMPREHENSIVE_STORAGE_KEY, JSON.stringify(filtered));
-    } catch {
-      // Ignore quota errors
-    }
-  }
-
-  setAdminDictionaryModeration(entry.english, { verified: true, approved: true });
-
-  try {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (auth.currentUser) {
-      const token = await auth.currentUser.getIdToken();
-      headers.Authorization = `Bearer ${token}`;
-    }
-    await fetch('/api/dictionary/entries', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(entry),
-    });
-  } catch {
-    // Local cache already updated
-  }
-
-  return loadLocalComprehensiveDictionary();
-}
-
-export function deleteCustomAdminDictionaryEntry(englishWord: string): ComprehensiveDictionaryEntry[] {
-  const key = englishWord.trim().toLowerCase();
-  if (typeof window !== 'undefined') {
-    try {
-      const raw = localStorage.getItem(CUSTOM_COMPREHENSIVE_STORAGE_KEY);
-      const list: ComprehensiveDictionaryEntry[] = raw ? JSON.parse(raw) : [];
-      const filtered = list.filter((item) => item.english.toLowerCase() !== key);
-      localStorage.setItem(CUSTOM_COMPREHENSIVE_STORAGE_KEY, JSON.stringify(filtered));
-    } catch {
-      // Ignore
-    }
-  }
-  return loadLocalComprehensiveDictionary();
-}
-
 export interface DictionaryQualityIssue {
   english: string;
   issueType: 'duplicate' | 'missing_script' | 'spelling_format';
@@ -371,28 +475,3 @@ export function runDictionaryQualityAudit(
 
   return issues;
 }
-
-export function loadCustomDictionaryCategories(): string[] {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = localStorage.getItem(CUSTOM_CATEGORIES_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-export function saveCustomDictionaryCategories(categories: string[]): string[] {
-  const unique = Array.from(new Set(categories.map((c) => c.trim()).filter(Boolean)));
-  if (typeof window !== 'undefined') {
-    try {
-      localStorage.setItem(CUSTOM_CATEGORIES_STORAGE_KEY, JSON.stringify(unique));
-    } catch {
-      // Ignore
-    }
-  }
-  return unique;
-}
-

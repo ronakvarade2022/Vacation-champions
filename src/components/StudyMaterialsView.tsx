@@ -74,7 +74,10 @@ import {
 import { getOfficialTextbooksForBoardClass } from '../data/studyLibrary/textbookLibraryData';
 import { getChapterPracticeTest } from '../data/studyLibrary/chapterTestsData';
 import { getExamPapersForSubject } from '../data/studyLibrary/examPapersData';
-import { getVideoLessonsForSubject } from '../data/studyLibrary/videoLessonsData';
+import {
+  getVideoLessonsForSubject,
+  parseEmbeddableVideoUrl,
+} from '../data/studyLibrary/videoLessonsData';
 import {
   getEffectiveSyllabusForConsumer,
   getSyllabusStatusPresentation,
@@ -371,9 +374,21 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
     [selectedBoard, selectedClass, selectedSubject, effectiveMedium]
   );
 
+  const validExternalBundle = useMemo(() => {
+    if (!externalChapterBundle) return null;
+    if (
+      externalChapterBundle.board !== selectedBoard ||
+      externalChapterBundle.classLevel !== selectedClass ||
+      externalChapterBundle.subject !== selectedSubject
+    ) {
+      return null;
+    }
+    return externalChapterBundle;
+  }, [externalChapterBundle, selectedBoard, selectedClass, selectedSubject]);
+
   const chapters: ChapterIndexSummary[] = useMemo(() => {
-    if (baseChapterIndex.length === 0 && externalChapterBundle?.chapters?.length) {
-      return [...externalChapterBundle.chapters]
+    if (baseChapterIndex.length === 0 && validExternalBundle?.chapters?.length) {
+      return [...validExternalBundle.chapters]
         .sort((a, b) => a.chapterNumber - b.chapterNumber)
         .map((ch) => ({
           id: ch.id,
@@ -388,8 +403,8 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
           isSyllabusVerified: true,
         }));
     }
-    return applyExternalChapterSummaries(baseChapterIndex, externalChapterBundle);
-  }, [baseChapterIndex, externalChapterBundle]);
+    return applyExternalChapterSummaries(baseChapterIndex, validExternalBundle);
+  }, [baseChapterIndex, validExternalBundle]);
 
   const inlineAdditional = useMemo(
     () =>
@@ -454,7 +469,9 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
   useEffect(() => {
     if (chapters.length > 0) {
       if (pendingChapterNumber && pendingChapterNumber > 0) {
-        setSelectedChapterIdx(Math.max(0, pendingChapterNumber - 1));
+        setSelectedChapterIdx(
+          Math.max(0, Math.min(chapters.length - 1, pendingChapterNumber - 1))
+        );
         setPendingChapterNumber(null);
       } else {
         setSelectedChapterIdx(0);
@@ -505,6 +522,40 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
     setDrillStage('content');
   };
 
+  const handleOpenSavedChapterItem = (item: {
+    board: EducationBoard;
+    classLevel: ClassLevel;
+    subject: string;
+    chapterNumber?: number;
+  }) => {
+    const targetSubject = item.subject as SubjectName;
+    const isSameScope =
+      item.board === selectedBoard &&
+      item.classLevel === selectedClass &&
+      targetSubject === selectedSubject;
+
+    if (isSameScope) {
+      if (item.chapterNumber && item.chapterNumber > 0) {
+        setSelectedChapterIdx(
+          Math.max(0, Math.min(Math.max(0, chapters.length - 1), item.chapterNumber - 1))
+        );
+      }
+      setPendingChapterNumber(null);
+    } else {
+      if (item.chapterNumber && item.chapterNumber > 0) {
+        setPendingChapterNumber(item.chapterNumber);
+        setSelectedChapterIdx(Math.max(0, item.chapterNumber - 1));
+      } else {
+        setPendingChapterNumber(null);
+      }
+      setSelectedBoard(item.board);
+      setSelectedClass(item.classLevel);
+      setSelectedSubject(targetSubject);
+    }
+    setDrillStage('content');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   useEffect(() => {
     setTestAnswers({});
     setTestSubmitted(false);
@@ -537,7 +588,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
       mergeSingleExternalVerifiedChapter(
         baseChapter,
         activeChapterSummary.chapterNumber,
-        externalChapterBundle
+        validExternalBundle
       ) || undefined
     );
   }, [
@@ -546,7 +597,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
     selectedClass,
     selectedSubject,
     effectiveMedium,
-    externalChapterBundle,
+    validExternalBundle,
   ]);
   const boardMeta = getEducationBoardMeta(selectedBoard);
   const subjectMeta = getSubjectMeta(selectedSubject, selectedBoard);
@@ -664,7 +715,14 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
 
   // Record recently viewed chapter locally (0 Firestore writes)
   useEffect(() => {
-    if (!activeChapter) return;
+    if (drillStage !== 'content' || !activeChapter || pendingChapterNumber) return;
+    if (
+      activeChapter.board !== selectedBoard ||
+      activeChapter.classLevel !== selectedClass ||
+      activeChapter.subject !== selectedSubject
+    ) {
+      return;
+    }
     const updated = recordStudyLibraryRecentView({
       id: activeChapter.id,
       title: `Ch ${activeChapter.chapterNumber}: ${activeChapter.chapterTitle}`,
@@ -676,7 +734,14 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
     });
     setRecentItems(updated);
   }, [
+    drillStage,
+    pendingChapterNumber,
     activeChapter?.id,
+    activeChapter?.board,
+    activeChapter?.classLevel,
+    activeChapter?.subject,
+    activeChapter?.chapterNumber,
+    activeChapter?.chapterTitle,
     selectedBoard,
     selectedClass,
     selectedSubject,
@@ -2319,7 +2384,8 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                       )}
 
                     {/* E & F. Important Concepts & Important Facts */}
-                    {activeChapter.keyPoints.some(matchesSearch) && (
+                    {Array.isArray(activeChapter.keyPoints) &&
+                      activeChapter.keyPoints.some(matchesSearch) && (
                       <section className="space-y-2.5 pt-4 border-t border-slate-100">
                         <h3 className="text-sm font-black text-slate-900">
                           E &amp; F. Important Concepts &amp; Syllabus Facts
@@ -2338,7 +2404,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                     )}
 
                     {/* G. Definitions */}
-                    {activeChapter.keyDefinitions &&
+                    {Array.isArray(activeChapter.keyDefinitions) &&
                       activeChapter.keyDefinitions.some(
                         (d) => matchesSearch(d.term) || matchesSearch(d.meaning)
                       ) && (
@@ -2365,7 +2431,8 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                       )}
 
                     {/* H. Examples */}
-                    {activeChapter.solvedExamples.some(
+                    {Array.isArray(activeChapter.solvedExamples) &&
+                      activeChapter.solvedExamples.some(
                       (ex) => matchesSearch(ex.prompt) || matchesSearch(ex.solution)
                     ) && (
                       <section className="space-y-3 pt-4 border-t border-slate-100">
@@ -2461,7 +2528,8 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                       )}
 
                     {/* J. Formulas, Grammar Rules & Scientific Laws */}
-                    {activeChapter.formulasAndRules.some(matchesSearch) && (
+                    {Array.isArray(activeChapter.formulasAndRules) &&
+                      activeChapter.formulasAndRules.some(matchesSearch) && (
                       <section className="space-y-2.5 pt-4 border-t border-slate-100">
                         <h3 className="text-sm font-black text-slate-900">
                           J. Key Formulas, Grammar Rules &amp; Scientific Laws
@@ -2480,12 +2548,12 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                     )}
 
                     {/* K. Diagrams, Maps & Illustrations Guide */}
-                    {activeChapter.diagramsAndVisuals &&
+                    {Array.isArray(activeChapter.diagramsAndVisuals) &&
                       activeChapter.diagramsAndVisuals.some(
                         (d) =>
                           matchesSearch(d.title) ||
                           matchesSearch(d.description) ||
-                          d.labels.some(matchesSearch)
+                          (Array.isArray(d.labels) && d.labels.some(matchesSearch))
                       ) && (
                         <section className="space-y-3 pt-4 border-t border-slate-100">
                           <h3 className="text-sm font-black text-slate-900">
@@ -2501,7 +2569,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                                 (d) =>
                                   matchesSearch(d.title) ||
                                   matchesSearch(d.description) ||
-                                  d.labels.some(matchesSearch)
+                                  (Array.isArray(d.labels) && d.labels.some(matchesSearch))
                               )
                               .map((diag, i) => (
                                 <div
@@ -2523,7 +2591,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                                     <span className="text-[11px] font-bold text-slate-600">
                                       Required Labels:
                                     </span>
-                                    {diag.labels.map((lbl, li) => (
+                                    {(diag.labels || []).map((lbl, li) => (
                                       <span
                                         key={li}
                                         className="px-2 py-0.5 rounded-md bg-white border border-sky-200 text-[11px] font-semibold text-sky-900"
@@ -2542,7 +2610,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                       )}
 
                     {/* L. Important Points for Revision */}
-                    {activeChapter.shortRevisionNotes &&
+                    {Array.isArray(activeChapter.shortRevisionNotes?.quickRevisionPoints) &&
                       activeChapter.shortRevisionNotes.quickRevisionPoints.some(matchesSearch) && (
                         <section className="space-y-2.5 pt-4 border-t border-slate-100">
                           <h3 className="text-sm font-black text-slate-900">
@@ -3296,7 +3364,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                           Quick Exam Revision Points
                         </h3>
                         <ul className="space-y-2">
-                          {activeChapter.shortRevisionNotes.quickRevisionPoints.map((pt, idx) => (
+                          {(activeChapter.shortRevisionNotes.quickRevisionPoints || []).map((pt, idx) => (
                             <li
                               key={idx}
                               className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-800 flex items-start gap-2.5"
@@ -3315,7 +3383,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                           Key Memory Tricks &amp; Mnemonics
                         </h3>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          {activeChapter.shortRevisionNotes.memoryTricks.map((trick, idx) => (
+                          {(activeChapter.shortRevisionNotes.memoryTricks || []).map((trick, idx) => (
                             <div
                               key={idx}
                               className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs sm:text-sm text-emerald-950 font-medium"
@@ -3331,7 +3399,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                           Must-Remember Formulas, Rules &amp; Definitions
                         </h3>
                         <div className="space-y-2">
-                          {activeChapter.shortRevisionNotes.importantFacts.map((fact, idx) => (
+                          {(activeChapter.shortRevisionNotes.importantFacts || []).map((fact, idx) => (
                             <div
                               key={idx}
                               className="p-3 rounded-xl bg-slate-900 text-slate-100 text-xs sm:text-sm font-mono"
@@ -3351,7 +3419,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                       <span>Chapter Self-Revision Checklist (Saved on Device)</span>
                     </h3>
                     <div className="space-y-2">
-                      {activeChapter.revisionChecklist.map((item, i) => {
+                      {(activeChapter.revisionChecklist || []).map((item, i) => {
                         const chkKey = `${activeChapter.id}-chk-${i}`;
                         const checked = Boolean(checkedItems[chkKey]);
                         return (
@@ -3768,90 +3836,171 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
               })()}
 
               {/* TAB H: EDUCATIONAL VIDEO LESSONS */}
-              {activeSectionTab === 'video_lessons' && activeVideoLesson && (
-                <div className="space-y-6">
-                  <div className="rounded-2xl bg-slate-900 text-white p-6 space-y-4 border border-slate-800">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="font-bold uppercase tracking-wider text-rose-300">
-                        {activeVideoLesson.providerName}
-                      </span>
-                      <span className="font-semibold text-emerald-300 tabular-nums">
-                        Duration: {activeVideoLesson.durationLabel} · Mediums: {activeVideoLesson.mediums.join(', ')}
-                      </span>
-                    </div>
-                    <h3 className="text-lg sm:text-xl font-display font-black text-white">
-                      {activeVideoLesson.lessonTitle}
-                    </h3>
-                    <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                      {activeVideoLesson.keyTakeaway}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-3 pt-1">
-                      <a
-                        href={activeVideoLesson.dikshaSearchUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-black text-xs flex items-center gap-1.5 transition-colors"
-                      >
-                        <PlayCircle className="w-4 h-4" />
-                        <span>Watch Chapter Video on DIKSHA</span>
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-                      {activeVideoLesson.ncertVideoUrl && (
+              {activeSectionTab === 'video_lessons' && activeVideoLesson && (() => {
+                const matchingCmsVideo = dynamicAdminItems.find((docItem) => {
+                  const p = docItem.payload;
+                  const cat = docItem.materialCategory || p?.materialCategory;
+                  const sub = docItem.subject || p?.subject;
+                  const chNum = p?.chapterNumber;
+                  return (
+                    cat === 'video' &&
+                    (!sub || sub === selectedSubject) &&
+                    (!chNum || Number(chNum) === activeVideoLesson.chapterNumber) &&
+                    Boolean(p?.videoUrl || p?.externalUrl)
+                  );
+                });
+                const cmsParsed = matchingCmsVideo
+                  ? parseEmbeddableVideoUrl(
+                      matchingCmsVideo.payload?.videoUrl || matchingCmsVideo.payload?.externalUrl
+                    )
+                  : {};
+                const resolvedEmbedUrl = cmsParsed.embedUrl || activeVideoLesson.embedUrl;
+                const resolvedDirectVideoUrl =
+                  cmsParsed.directVideoUrl || activeVideoLesson.directVideoUrl;
+                const playerTitle =
+                  matchingCmsVideo?.title ||
+                  activeVideoLesson.verifiedVideoTitle ||
+                  activeVideoLesson.lessonTitle;
+                const playerChannel = matchingCmsVideo
+                  ? 'Admin-Published Verified Video'
+                  : activeVideoLesson.verifiedVideoChannel || activeVideoLesson.providerName;
+
+                return (
+                  <div className="space-y-6">
+                    <div className="rounded-2xl bg-slate-900 text-white p-5 sm:p-6 space-y-4 border border-slate-800">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-bold uppercase tracking-wider text-rose-300">
+                          {playerChannel}
+                        </span>
+                        <span className="font-semibold text-emerald-300 tabular-nums">
+                          Duration: {activeVideoLesson.durationLabel} · Mediums:{' '}
+                          {activeVideoLesson.mediums.join(', ')}
+                        </span>
+                      </div>
+                      <h3 className="text-lg sm:text-xl font-display font-black text-white">
+                        {activeVideoLesson.lessonTitle}
+                      </h3>
+
+                      {resolvedEmbedUrl ? (
+                        <div className="space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-300 font-bold">
+                            <span className="inline-flex items-center gap-1.5">
+                              <PlayCircle className="w-4 h-4" />
+                              <span>Playing Inside MyStudyZone · {playerTitle}</span>
+                            </span>
+                          </div>
+                          <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-black border border-slate-700 shadow-lg">
+                            <iframe
+                              src={resolvedEmbedUrl}
+                              title={playerTitle}
+                              className="w-full h-full border-0"
+                              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                              referrerPolicy="strict-origin-when-cross-origin"
+                              allowFullScreen
+                            />
+                          </div>
+                        </div>
+                      ) : resolvedDirectVideoUrl ? (
+                        <div className="space-y-2.5">
+                          <div className="text-xs text-emerald-300 font-bold inline-flex items-center gap-1.5">
+                            <PlayCircle className="w-4 h-4" />
+                            <span>Playing Inside MyStudyZone · {playerTitle}</span>
+                          </div>
+                          <video
+                            controls
+                            preload="metadata"
+                            src={resolvedDirectVideoUrl}
+                            className="w-full aspect-video rounded-xl bg-black border border-slate-700"
+                          />
+                        </div>
+                      ) : (
+                        <div className="rounded-xl bg-slate-800/90 border border-amber-400/30 p-4 space-y-2">
+                          <div className="text-xs font-black uppercase tracking-wider text-amber-300">
+                            In-App Audio-Visual Alternative Active (Direct Video Stream Unavailable)
+                          </div>
+                          <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+                            {activeVideoLesson.embeddingUnavailableReason}
+                          </p>
+                        </div>
+                      )}
+
+                      <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                        {activeVideoLesson.keyTakeaway}
+                      </p>
+
+                      <div className="flex flex-wrap items-center gap-3 pt-1">
                         <a
-                          href={activeVideoLesson.ncertVideoUrl}
+                          href={activeVideoLesson.officialVideoPortalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-black text-xs flex items-center gap-1.5 transition-colors"
+                        >
+                          <Globe className="w-4 h-4" />
+                          <span>Open Official Board Portal</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                        <a
+                          href={activeVideoLesson.dikshaSearchUrl}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 font-bold text-xs flex items-center gap-1.5 transition-colors"
                         >
-                          <span>Search NCERT / PM eVIDYA Lecture</span>
+                          <span>Find Chapter on DIKSHA Portal</span>
                           <ExternalLink className="w-3.5 h-3.5" />
                         </a>
-                      )}
-                      <a
-                        href={activeVideoLesson.officialVideoPortalUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 font-bold text-xs flex items-center gap-1.5 transition-colors"
-                      >
-                        <span>Open Official Board Portal</span>
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
-                      <h4 className="text-xs font-black uppercase tracking-wider text-slate-700">
-                        Learning Objectives Covered
-                      </h4>
-                      <ul className="space-y-2 text-xs sm:text-sm text-slate-700">
-                        {activeVideoLesson.learningObjectives.map((obj, idx) => (
-                          <li key={idx} className="flex items-start gap-2">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                            <span>{obj}</span>
-                          </li>
-                        ))}
-                      </ul>
+                      </div>
                     </div>
 
-                    <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
-                      <h4 className="text-xs font-black uppercase tracking-wider text-slate-700">
-                        Structured Lecture Timeline
-                      </h4>
-                      <ul className="space-y-2 text-xs font-mono text-slate-800">
-                        {activeVideoLesson.lessonOutline.map((step, idx) => (
-                          <li
-                            key={idx}
-                            className="p-2.5 rounded-xl bg-white border border-slate-200"
-                          >
-                            {step}
-                          </li>
-                        ))}
-                      </ul>
+                    {!resolvedEmbedUrl && !resolvedDirectVideoUrl && (
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-[#0f2952]">
+                          <Presentation className="w-4 h-4 text-sky-700" />
+                          <span>Interactive In-App Chapter Lesson Deck (With Audio Narration)</span>
+                        </div>
+                        <ChapterPresentationPlayer
+                          chapter={activeChapter}
+                          board={selectedBoard}
+                          classLevel={selectedClass}
+                          subject={selectedSubject}
+                          medium={effectiveMedium}
+                        />
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-700">
+                          Learning Objectives Covered
+                        </h4>
+                        <ul className="space-y-2 text-xs sm:text-sm text-slate-700">
+                          {activeVideoLesson.learningObjectives.map((obj, idx) => (
+                            <li key={idx} className="flex items-start gap-2">
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                              <span>{obj}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-700">
+                          Structured Lecture Timeline
+                        </h4>
+                        <ul className="space-y-2 text-xs font-mono text-slate-800">
+                          {activeVideoLesson.lessonOutline.map((step, idx) => (
+                            <li
+                              key={idx}
+                              className="p-2.5 rounded-xl bg-white border border-slate-200"
+                            >
+                              {step}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
                     </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               {/* TAB 10: PROGRESS, RESULTS & SPECIAL ACADEMIC HUBS */}
               {(activeSectionTab === 'math_hub' ||
@@ -4086,12 +4235,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                   <button
                     key={bm.id}
                     type="button"
-                    onClick={() => {
-                      setSelectedBoard(bm.board);
-                      setSelectedClass(bm.classLevel);
-                      setSelectedSubject(bm.subject as SubjectName);
-                      if (bm.chapterNumber) setSelectedChapterIdx(bm.chapterNumber - 1);
-                    }}
+                    onClick={() => handleOpenSavedChapterItem(bm)}
                     className="px-2.5 py-1.5 rounded-lg bg-amber-50/80 hover:bg-amber-100 border border-amber-200 text-[11px] font-semibold text-slate-800 cursor-pointer"
                   >
                     {bm.board} · {bm.classLevel} · {bm.subject} — {bm.title}
@@ -4112,12 +4256,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                   <button
                     key={rc.id}
                     type="button"
-                    onClick={() => {
-                      setSelectedBoard(rc.board);
-                      setSelectedClass(rc.classLevel);
-                      setSelectedSubject(rc.subject as SubjectName);
-                      if (rc.chapterNumber) setSelectedChapterIdx(rc.chapterNumber - 1);
-                    }}
+                    onClick={() => handleOpenSavedChapterItem(rc)}
                     className="px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-[11px] text-slate-700 cursor-pointer"
                   >
                     {rc.board} · {rc.classLevel} · {rc.subject} — {rc.title}
