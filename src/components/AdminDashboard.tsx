@@ -167,6 +167,11 @@ const AdminAiBillingControlSection = lazyWithRetry(() =>
     default: m.AdminAiBillingControlSection,
   }))
 );
+const AdminDictionaryManagerSection = lazyWithRetry(() =>
+  import('./admin/AdminDictionaryManagerSection').then((m) => ({
+    default: m.AdminDictionaryManagerSection,
+  }))
+);
 
 type AdminViewLevel = 'home' | 'category' | 'subsection';
 
@@ -1021,6 +1026,8 @@ export const AdminDashboard: React.FC = () => {
             {activeSubsection === 'announcements' && <AdminAnnouncementsSection />}
 
             {activeSubsection === 'five-zones-cms' && <AdminFiveZonesCmsSection />}
+
+            {activeSubsection === 'dictionary-manager' && <AdminDictionaryManagerSection />}
 
             {activeSubsection === 'ai-usage-billing' && <AdminAiBillingControlSection />}
 

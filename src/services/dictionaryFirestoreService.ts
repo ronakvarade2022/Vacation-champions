@@ -220,3 +220,179 @@ export function toggleFavouriteWord(englishWord: string): string[] {
   }
   return updated;
 }
+
+const ADMIN_MODERATION_STORAGE_KEY = 'msz_trilingual_dict_admin_moderation_v1';
+const CUSTOM_CATEGORIES_STORAGE_KEY = 'msz_trilingual_dict_custom_categories_v1';
+
+export interface AdminDictionaryModerationMeta {
+  verified: boolean;
+  approved: boolean;
+  updatedAt: string;
+  note?: string;
+}
+
+export function loadAdminDictionaryModerationMap(): Record<string, AdminDictionaryModerationMeta> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(ADMIN_MODERATION_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function setAdminDictionaryModeration(
+  englishWord: string,
+  patch: Partial<AdminDictionaryModerationMeta>
+): Record<string, AdminDictionaryModerationMeta> {
+  const key = englishWord.trim().toLowerCase();
+  const current = loadAdminDictionaryModerationMap();
+  const prev = current[key] || { verified: true, approved: true, updatedAt: new Date().toISOString() };
+  const next: Record<string, AdminDictionaryModerationMeta> = {
+    ...current,
+    [key]: {
+      ...prev,
+      ...patch,
+      updatedAt: new Date().toISOString(),
+    },
+  };
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem(ADMIN_MODERATION_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore quota errors
+    }
+  }
+  return next;
+}
+
+export async function saveAdminEditedDictionaryEntry(
+  entry: ComprehensiveDictionaryEntry
+): Promise<ComprehensiveDictionaryEntry[]> {
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(CUSTOM_COMPREHENSIVE_STORAGE_KEY);
+      const list: ComprehensiveDictionaryEntry[] = raw ? JSON.parse(raw) : [];
+      const filtered = list.filter(
+        (item) => item.english.toLowerCase() !== entry.english.trim().toLowerCase()
+      );
+      filtered.push({
+        ...entry,
+        english: entry.english.trim(),
+      });
+      localStorage.setItem(CUSTOM_COMPREHENSIVE_STORAGE_KEY, JSON.stringify(filtered));
+    } catch {
+      // Ignore quota errors
+    }
+  }
+
+  setAdminDictionaryModeration(entry.english, { verified: true, approved: true });
+
+  try {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (auth.currentUser) {
+      const token = await auth.currentUser.getIdToken();
+      headers.Authorization = `Bearer ${token}`;
+    }
+    await fetch('/api/dictionary/entries', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(entry),
+    });
+  } catch {
+    // Local cache already updated
+  }
+
+  return loadLocalComprehensiveDictionary();
+}
+
+export function deleteCustomAdminDictionaryEntry(englishWord: string): ComprehensiveDictionaryEntry[] {
+  const key = englishWord.trim().toLowerCase();
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(CUSTOM_COMPREHENSIVE_STORAGE_KEY);
+      const list: ComprehensiveDictionaryEntry[] = raw ? JSON.parse(raw) : [];
+      const filtered = list.filter((item) => item.english.toLowerCase() !== key);
+      localStorage.setItem(CUSTOM_COMPREHENSIVE_STORAGE_KEY, JSON.stringify(filtered));
+    } catch {
+      // Ignore
+    }
+  }
+  return loadLocalComprehensiveDictionary();
+}
+
+export interface DictionaryQualityIssue {
+  english: string;
+  issueType: 'duplicate' | 'missing_script' | 'spelling_format';
+  detail: string;
+}
+
+export function runDictionaryQualityAudit(
+  entries: ComprehensiveDictionaryEntry[]
+): DictionaryQualityIssue[] {
+  const issues: DictionaryQualityIssue[] = [];
+  const seenEnglish = new Map<string, number>();
+  const devanagariRegex = /[\u0900-\u097F]/;
+
+  for (const item of entries) {
+    const key = item.english.trim().toLowerCase();
+    seenEnglish.set(key, (seenEnglish.get(key) || 0) + 1);
+    if ((seenEnglish.get(key) || 0) > 1) {
+      issues.push({
+        english: item.english,
+        issueType: 'duplicate',
+        detail: 'Duplicate English headword detected.',
+      });
+    }
+    if (!item.marathiWord.trim() || !devanagariRegex.test(item.marathiWord)) {
+      issues.push({
+        english: item.english,
+        issueType: 'missing_script',
+        detail: 'Marathi word missing Devanagari script.',
+      });
+    }
+    if (!item.hindiWord.trim() || !devanagariRegex.test(item.hindiWord)) {
+      issues.push({
+        english: item.english,
+        issueType: 'missing_script',
+        detail: 'Hindi word missing Devanagari script.',
+      });
+    }
+    if (/\s{2,}/.test(item.english) || /[^a-zA-Z\s\-']/.test(item.english)) {
+      issues.push({
+        english: item.english,
+        issueType: 'spelling_format',
+        detail: 'English headword has unusual spacing or non-alphabetic characters.',
+      });
+    }
+  }
+
+  return issues;
+}
+
+export function loadCustomDictionaryCategories(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(CUSTOM_CATEGORIES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomDictionaryCategories(categories: string[]): string[] {
+  const unique = Array.from(new Set(categories.map((c) => c.trim()).filter(Boolean)));
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem(CUSTOM_CATEGORIES_STORAGE_KEY, JSON.stringify(unique));
+    } catch {
+      // Ignore
+    }
+  }
+  return unique;
+}
+

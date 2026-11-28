@@ -174,6 +174,21 @@ const SnapSolveView = lazyWithRetry(() =>
     default: m.SnapSolveView,
   }))
 );
+const SubjectImprovementView = lazyWithRetry(() =>
+  import('./components/SubjectImprovementView').then((m) => ({
+    default: m.SubjectImprovementView,
+  }))
+);
+const EducationalGamesCentreView = lazyWithRetry(() =>
+  import('./components/EducationalGamesCentreView').then((m) => ({
+    default: m.EducationalGamesCentreView,
+  }))
+);
+const PrintableLearningCentreView = lazyWithRetry(() =>
+  import('./components/PrintableLearningCentreView').then((m) => ({
+    default: m.PrintableLearningCentreView,
+  }))
+);
 
 const PortalLoadingCard: React.FC<{ onReturnHome?: () => void }> = ({ onReturnHome }) => (
   <SectionLoadingFallback label="Loading study workspace..." onReturnHome={onReturnHome} />
@@ -222,6 +237,9 @@ const FEATURE_TITLES: Record<string, string> = {
   'core-skills-lab': 'Vedic Maths, Abacus & Phonics Interactive Lab',
   'trilingual-dictionary': 'English–Marathi–Hindi Trilingual Dictionary (Classes 1–10)',
   'thought-of-the-day': 'Thought of the Day (1,085+ English, Marathi & Hindi Thoughts)',
+  'subject-improvement': 'Subject Improvement & Interactive Skill Labs (Classes 1–10)',
+  'educational-games': 'Subject Educational Games & Activities Centre',
+  'printable-centre': 'Printable A4 Study Sheets, Diagrams & Charts Centre',
   certificates: 'Official Champion Certificates & Leaderboard',
   leaderboard: 'Official Champion Certificates & Leaderboard',
   referrals: 'Learn • Share • Grow • Earn Referral Hub',
@@ -702,7 +720,7 @@ const AppContent: React.FC = () => {
       'demo', 'demo-mock-tests', 'dashboard', 'dashboard-student-preview', 'public-home', 'portal-landing',
       'explore-zone', 'all-courses', 'other-programs',
       'coaching-zone', 'parent-zone', 'school-college-zone', 'ai-tools', 'snapsolve', 'document-studio', 'qr-barcode-centre', 'core-skills-lab',
-      'trilingual-dictionary', 'thought-of-the-day',
+      'trilingual-dictionary', 'thought-of-the-day', 'subject-improvement', 'educational-games', 'printable-centre',
       'scholarship', 'tet-ctet', 'drawing', 'stories', 'shivaji', 'cricket', 'puzzles', 'sudoku',
       'future-skills', 'ai-academy', 'profile', 'account', 'subscription',
       'worksheets', 'study-materials', 'study-material', 'lesson-planner', 'teacher-dashboard', 'additional-curriculum',
@@ -1071,6 +1089,10 @@ const AppContent: React.FC = () => {
         handleNavigateTab('thought-of-the-day');
         return;
       }
+      case 'sl-subject-improvement': {
+        handleNavigateTab('subject-improvement');
+        return;
+      }
       case 'sl-additional-curriculum': {
         openAdditionalCurriculum({
           board: currentStudent ? activeBoard : publicBoard,
@@ -1096,7 +1118,12 @@ const AppContent: React.FC = () => {
       case 'sm-pdfs':
       case 'sm-guides':
       case 'sm-special-hubs':
-      case 'sm-important-questions': {
+      case 'sm-important-questions':
+      case 'sm-printable-centre': {
+        if (actionId === 'sm-printable-centre') {
+          handleNavigateTab('printable-centre');
+          return;
+        }
         if (actionId === 'sm-worksheets') {
           handleNavigateTab('worksheets');
           return;
@@ -1120,6 +1147,10 @@ const AppContent: React.FC = () => {
       }
 
       // SECTION 5: PRACTICE ZONE (Maths, English, Science, Reasoning, Brain Puzzles, Sudoku, Vocabulary, Memory Games)
+      case 'pz-games': {
+        handleNavigateTab('educational-games');
+        return;
+      }
       case 'pz-puzzles':
       case 'pz-memory': {
         handleNavigateTab('puzzles');
@@ -1909,6 +1940,40 @@ const AppContent: React.FC = () => {
                 safeScrollToTop();
               }}
             />
+          ) : currentTab === 'subject-improvement' ? (
+            <SubjectImprovementView
+              initialBoard={currentStudent ? activeBoard : publicBoard}
+              initialClass={currentStudent?.classLevel || publicClass}
+              initialSubject={quizInitialSubject}
+              initialMedium={(currentStudent?.medium as InstructionMedium | undefined) || 'English'}
+              onBackHome={() => {
+                setHomeScrollTarget('home-overview');
+                setCurrentTab(isLearningPortal && currentStudent ? 'dashboard' : 'public-home');
+                safeScrollToTop();
+              }}
+            />
+          ) : currentTab === 'educational-games' ? (
+            <EducationalGamesCentreView
+              initialBoard={currentStudent ? activeBoard : publicBoard}
+              initialClass={currentStudent?.classLevel || publicClass}
+              initialSubject={quizInitialSubject}
+              onBackHome={() => {
+                setHomeScrollTarget('home-overview');
+                setCurrentTab(isLearningPortal && currentStudent ? 'dashboard' : 'public-home');
+                safeScrollToTop();
+              }}
+            />
+          ) : currentTab === 'printable-centre' ? (
+            <PrintableLearningCentreView
+              initialBoard={currentStudent ? activeBoard : publicBoard}
+              initialClass={currentStudent?.classLevel || publicClass}
+              initialSubject={quizInitialSubject}
+              onBackHome={() => {
+                setHomeScrollTarget('home-overview');
+                setCurrentTab(isLearningPortal && currentStudent ? 'dashboard' : 'public-home');
+                safeScrollToTop();
+              }}
+            />
           ) : currentTab === 'coaching-zone' ? (
             <CoachingInstituteZoneView
               userId={currentStudent?.id || currentUser?.uid || 'guest_learner'}
@@ -2135,6 +2200,9 @@ const AppContent: React.FC = () => {
                     'core-skills-lab',
                     'trilingual-dictionary',
                     'thought-of-the-day',
+                    'subject-improvement',
+                    'educational-games',
+                    'printable-centre',
                     'referrals',
                     'faqs',
                   ]);
@@ -2323,6 +2391,16 @@ const AppContent: React.FC = () => {
                       >
                         <BookOpen className="w-3.5 h-3.5 text-sky-300" />
                         <span>Study Library</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleNavigateTab('subject-improvement')}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-all ${
+                          currentTab === 'subject-improvement' ? 'bg-white text-slate-950' : 'bg-slate-800/90 hover:bg-slate-700 text-white border border-slate-600'
+                        }`}
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
+                        <span>Subject Improvement</span>
                       </button>
                       <button
                         type="button"

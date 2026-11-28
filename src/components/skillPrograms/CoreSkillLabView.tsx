@@ -14,7 +14,10 @@ import {
   Timer,
   Volume2,
   Zap,
+  Printer,
 } from 'lucide-react';
+import { UniversalPrintPreviewModal } from '../productivity/UniversalPrintPreviewModal';
+import type { UniversalPdfDocument } from '../../utils/universalPdfPrintEngine';
 import {
   ABACUS_CURRICULUM_LESSONS,
   ALL_16_VEDIC_SUTRAS,
@@ -164,6 +167,13 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
   const [flashUserSum, setFlashUserSum] = useState<string>('');
   const [flashResultMsg, setFlashResultMsg] = useState<string>('');
   const flashTimerRef = useRef<number | null>(null);
+  const [printSkillDoc, setPrintSkillDoc] = useState<UniversalPdfDocument | null>(null);
+  const [abacusOp, setAbacusOp] = useState<'add' | 'sub' | 'mul' | 'div'>('add');
+  const [abacusDrillIdx, setAbacusDrillIdx] = useState<number>(0);
+  const [abacusDrillInput, setAbacusDrillInput] = useState<string>('');
+  const [abacusDrillFeedback, setAbacusDrillFeedback] = useState<string>('');
+  const [phonicsQuizAnswers, setPhonicsQuizAnswers] = useState<Record<number, number>>({});
+  const [phonicsQuizSubmitted, setPhonicsQuizSubmitted] = useState<boolean>(false);
 
   const abacusValue = useMemo(() => {
     return rods.reduce((sum, rod, idx) => {
@@ -632,6 +642,35 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
                     );
                   })}
                 </div>
+                <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs text-slate-600">Need offline practice? Generate an A4 Vedic Maths sheet with Sutra rules &amp; answer key.</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPrintSkillDoc({
+                        title: `Vedic Maths Practice Sheet — ${activeChapter.title}`,
+                        subtitle: `${activeChapter.level} · ${activeChapter.sutraUsed}`,
+                        filename: 'vedic_maths_practice_sheet',
+                        sections: [
+                          { heading: 'Sutra Rule & Method', body: activeChapter.rule },
+                          {
+                            heading: 'Practice Problems',
+                            qaItems: activeChapter.questions.map((q, idx) => ({
+                              numberLabel: `Q${idx + 1}`,
+                              question: `${q.prompt} = ________`,
+                              answer: String(q.answer),
+                              steps: q.steps,
+                            })),
+                          },
+                        ],
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>Print A4 Practice Sheet</span>
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -928,6 +967,151 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
                 </button>
               )}
             </div>
+
+            {/* Abacus 4-Operation Guided Drills (Add, Subtract, Multiply, Divide) */}
+            {(() => {
+              const ABACUS_OPS_BANK = {
+                add: [
+                  { prompt: '24 + 35', ans: 59, hint: 'Set 24 on tens/ones rods, then add 3 tens (+5 lower -2 if needed) and 5 heaven bead.' },
+                  { prompt: '48 + 19', ans: 67, hint: 'Set 48, add 10 (5 heaven - 4 earth), then +9 = +10 - 1.' },
+                  { prompt: '126 + 43', ans: 169, hint: 'Hundreds=1, Tens=2+4 (5-1), Ones=6+3=9.' },
+                ],
+                sub: [
+                  { prompt: '78 − 23', ans: 55, hint: 'Set 78, clear 2 earth beads on tens rod and 3 on ones rod.' },
+                  { prompt: '64 − 19', ans: 45, hint: 'Set 64, subtract 10 (= -50 + 40), then -9 = -10 + 1.' },
+                  { prompt: '92 − 37', ans: 55, hint: 'Subtract 30, then subtract 7 (= -10 + 3).' },
+                ],
+                mul: [
+                  { prompt: '23 × 4', ans: 92, hint: 'Multiply tens (2×4=8 -> 80) then ones (3×4=12 -> 80+12=92).' },
+                  { prompt: '36 × 5', ans: 180, hint: '3×5=150 on hundreds/tens rods, add 6×5=30 -> 180.' },
+                  { prompt: '42 × 6', ans: 252, hint: '4×6=240, add 2×6=12 -> 252.' },
+                ],
+                div: [
+                  { prompt: '84 ÷ 4', ans: 21, hint: 'Divide tens digit (8÷4=2 on tens rod) and ones digit (4÷4=1 on ones rod).' },
+                  { prompt: '144 ÷ 6', ans: 24, hint: '14÷6 = 2 remainder 2 -> carry 2 to ones (24÷6=4) -> 24.' },
+                  { prompt: '225 ÷ 5', ans: 45, hint: '22÷5 = 4 remainder 2 -> 25÷5 = 5 -> 45.' },
+                ],
+              };
+              const list = ABACUS_OPS_BANK[abacusOp];
+              const q = list[abacusDrillIdx % list.length];
+              return (
+                <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-base font-bold text-slate-900">
+                        4-Operation Soroban Guided Practice
+                      </h3>
+                      <p className="text-xs text-slate-500">
+                        Practise Addition, Subtraction, Multiplication &amp; Division with bead hints.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPrintSkillDoc({
+                          title: 'Japanese Soroban Abacus — A4 Practice Sheet',
+                          subtitle: 'Addition, Subtraction, Multiplication & Division Drills',
+                          filename: 'abacus_soroban_practice_sheet',
+                          sections: (['add', 'sub', 'mul', 'div'] as const).map((opKey) => ({
+                            heading:
+                              opKey === 'add'
+                                ? 'Addition Drills'
+                                : opKey === 'sub'
+                                ? 'Subtraction Drills'
+                                : opKey === 'mul'
+                                ? 'Multiplication Drills'
+                                : 'Division Drills',
+                            qaItems: ABACUS_OPS_BANK[opKey].map((item, i) => ({
+                              numberLabel: `Q${i + 1}`,
+                              question: `${item.prompt} = ________`,
+                              answer: String(item.ans),
+                              explanation: item.hint,
+                            })),
+                          })),
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold cursor-pointer"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      <span>Print Abacus Sheet</span>
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        { id: 'add', label: 'Addition (+)' },
+                        { id: 'sub', label: 'Subtraction (−)' },
+                        { id: 'mul', label: 'Multiplication (×)' },
+                        { id: 'div', label: 'Division (÷)' },
+                      ] as const
+                    ).map((o) => (
+                      <button
+                        key={o.id}
+                        type="button"
+                        onClick={() => {
+                          setAbacusOp(o.id);
+                          setAbacusDrillIdx(0);
+                          setAbacusDrillInput('');
+                          setAbacusDrillFeedback('');
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                          abacusOp === o.id
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        }`}
+                      >
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
+                    <div className="text-lg font-mono font-black text-slate-900 tabular-nums">
+                      Solve on Soroban: {q.prompt} = ?
+                    </div>
+                    <div className="text-slate-600">Bead Tip: {q.hint}</div>
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <input
+                        type="number"
+                        value={abacusDrillInput}
+                        onChange={(e) => setAbacusDrillInput(e.target.value)}
+                        placeholder="Enter answer..."
+                        className="px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono w-40"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const ok = Number(abacusDrillInput.trim()) === q.ans;
+                          setAbacusDrillFeedback(
+                            ok
+                              ? `Correct! ${q.prompt} = ${q.ans}`
+                              : `Not quite — ${q.prompt} = ${q.ans}. Review bead tip above.`
+                          );
+                        }}
+                        className="px-4 py-2 rounded-lg bg-indigo-600 text-white font-bold cursor-pointer"
+                      >
+                        Check
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAbacusDrillIdx((p) => p + 1);
+                          setAbacusDrillInput('');
+                          setAbacusDrillFeedback('');
+                        }}
+                        className="px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-800 font-bold cursor-pointer"
+                      >
+                        Next Problem
+                      </button>
+                    </div>
+                    {abacusDrillFeedback && (
+                      <div className="font-bold text-indigo-900 pt-1">{abacusDrillFeedback}</div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {/* 10 Soroban Curriculum Lessons */}
@@ -1156,7 +1340,135 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Phonics Sentence Reading Fluency, Quiz Assessment & Printable Sheet */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">
+                  Sentence Reading Practice, Phonics Assessment &amp; A4 Printable Sheet
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Practise fluent reading aloud and test phoneme blending accuracy.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setPrintSkillDoc({
+                    title: `English Phonics Practice Sheet — ${activePhonicsLevel.title}`,
+                    subtitle: activePhonicsLevel.description,
+                    filename: 'phonics_practice_sheet',
+                    sections: [
+                      {
+                        heading: 'Graphemes, Sounds & Practice Sentences',
+                        qaItems: activePhonicsLevel.phonemes.map((ph, idx) => ({
+                          numberLabel: `${idx + 1}`,
+                          question: `${ph.grapheme} (${ph.spokenCue}) — Word: ${ph.sampleWord}`,
+                          answer: ph.sentence,
+                        })),
+                      },
+                    ],
+                  })
+                }
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Print Phonics Sheet</span>
+              </button>
+            </div>
+
+            {/* Fluency Sentences */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {activePhonicsLevel.phonemes.slice(0, 4).map((ph) => (
+                <button
+                  key={ph.id}
+                  type="button"
+                  onClick={() => speakText(ph.sentence)}
+                  className="p-3 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200 text-left flex items-center justify-between gap-2 cursor-pointer"
+                >
+                  <div className="text-xs font-semibold text-slate-800">{ph.sentence}</div>
+                  <Volume2 className="w-4 h-4 text-indigo-600 shrink-0" />
+                </button>
+              ))}
+            </div>
+
+            {/* Quick Phonics Assessment */}
+            {(() => {
+              const phonicsQuiz = activePhonicsLevel.phonemes.slice(0, 4).map((ph, i) => ({
+                q: `Which word demonstrates the "${ph.grapheme}" sound (${ph.spokenCue})?`,
+                opts: [
+                  ph.sampleWord,
+                  activePhonicsLevel.phonemes[(i + 1) % activePhonicsLevel.phonemes.length].sampleWord,
+                  activePhonicsLevel.phonemes[(i + 2) % activePhonicsLevel.phonemes.length].sampleWord,
+                ],
+              }));
+              return (
+                <div className="pt-3 border-t border-slate-100 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-sm font-bold text-slate-900">Quick Phonics Sound Check</h4>
+                    {phonicsQuizSubmitted && (
+                      <span className="text-xs font-bold text-emerald-700 tabular-nums">
+                        Score: {phonicsQuiz.filter((_, i) => phonicsQuizAnswers[i] === 0).length} / {phonicsQuiz.length}
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    {phonicsQuiz.map((pq, qi) => (
+                      <div key={qi} className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                        <div className="font-bold text-slate-900">{qi + 1}. {pq.q}</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {pq.opts.map((opt, oi) => {
+                            const sel = phonicsQuizAnswers[qi] === oi;
+                            let cls = 'bg-white border-slate-300 text-slate-800';
+                            if (phonicsQuizSubmitted) {
+                              if (oi === 0) cls = 'bg-emerald-50 border-emerald-500 text-emerald-950 font-bold';
+                              else if (sel) cls = 'bg-rose-50 border-rose-500 text-rose-950 font-bold';
+                            } else if (sel) {
+                              cls = 'bg-indigo-600 border-indigo-600 text-white font-bold';
+                            }
+                            return (
+                              <button
+                                key={oi}
+                                type="button"
+                                disabled={phonicsQuizSubmitted}
+                                onClick={() => setPhonicsQuizAnswers((p) => ({ ...p, [qi]: oi }))}
+                                className={`px-3 py-1.5 rounded-lg border cursor-pointer ${cls}`}
+                              >
+                                {opt}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (phonicsQuizSubmitted) {
+                        setPhonicsQuizAnswers({});
+                        setPhonicsQuizSubmitted(false);
+                      } else {
+                        setPhonicsQuizSubmitted(true);
+                      }
+                    }}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold cursor-pointer"
+                  >
+                    {phonicsQuizSubmitted ? 'Reset Phonics Quiz' : 'Check Phonics Answers'}
+                  </button>
+                </div>
+              );
+            })()}
+          </div>
         </div>
+      )}
+
+      {printSkillDoc && (
+        <UniversalPrintPreviewModal
+          document={printSkillDoc}
+          onClose={() => setPrintSkillDoc(null)}
+        />
       )}
     </div>
   );

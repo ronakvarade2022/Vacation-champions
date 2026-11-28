@@ -31,8 +31,10 @@ import {
   Play,
   Pause,
   Square,
+  Presentation,
 } from 'lucide-react';
 import { speechService, type SpeechParagraphState, type StoryLanguage } from '../services/speechService';
+import { ChapterPresentationPlayer, SubjectVisualDiagramCard } from './ChapterPresentationAndVisuals';
 import { StudyLibrarySpecialHubs } from './StudyLibrarySpecialHubs';
 import {
   QuickStudyZoneIconBar,
@@ -211,6 +213,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
   const [qaFormatFilter, setQaFormatFilter] = useState<'all' | ChapterQAFormat>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState<boolean>(false);
+  const [showChapterPresentation, setShowChapterPresentation] = useState<boolean>(false);
   const [pendingChapterNumber, setPendingChapterNumber] = useState<number | null>(null);
   const [dynamicAdminItems, setDynamicAdminItems] = useState<
     SpecialContentDocument<StudyLibraryDynamicItemPayload>[]
@@ -2204,6 +2207,31 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                       </div>
                     </div>
 
+                    {/* Visual Slide Presentation Mode Toggle */}
+                    <div className="rounded-xl bg-slate-50 border border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
+                        <Presentation className="w-4 h-4 text-indigo-600 shrink-0" />
+                        <span>Visual Chapter Presentation &amp; Narrated Slide Deck (7 Slides)</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowChapterPresentation((prev) => !prev)}
+                        className="px-3.5 py-1.5 rounded-lg bg-[#0f2952] hover:bg-[#1e3a8a] text-white text-xs font-extrabold cursor-pointer"
+                      >
+                        {showChapterPresentation ? 'Hide Slide Deck' : 'Open Visual Slide Deck'}
+                      </button>
+                    </div>
+
+                    {showChapterPresentation && (
+                      <ChapterPresentationPlayer
+                        chapter={activeChapter}
+                        board={selectedBoard}
+                        classLevel={selectedClass}
+                        subject={selectedSubject}
+                        medium={selectedMedium}
+                      />
+                    )}
+
                     {/* A. Chapter Introduction */}
                     {matchesSearch(activeChapter.overview) && (
                       <section className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
@@ -2459,10 +2487,14 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                           matchesSearch(d.description) ||
                           d.labels.some(matchesSearch)
                       ) && (
-                        <section className="space-y-2.5 pt-4 border-t border-slate-100">
+                        <section className="space-y-3 pt-4 border-t border-slate-100">
                           <h3 className="text-sm font-black text-slate-900">
                             K. Diagrams, Maps &amp; Illustrations Guide
                           </h3>
+                          <SubjectVisualDiagramCard
+                            subject={selectedSubject}
+                            chapterTitle={activeChapter.chapterTitle}
+                          />
                           <div className="grid grid-cols-1 gap-3">
                             {activeChapter.diagramsAndVisuals
                               .filter(

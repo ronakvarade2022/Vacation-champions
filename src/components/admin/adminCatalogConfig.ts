@@ -38,6 +38,7 @@ export type AdminSubsectionId =
   | 'scholarship'
   | 'demo-exams'
   | 'five-zones-cms'
+  | 'dictionary-manager'
   // 4. Teacher Management
   | 'teacher-tools-directory'
   | 'lesson-planner'
@@ -384,6 +385,14 @@ export const ADMIN_SUBSECTIONS: AdminSubsectionMeta[] = [
     title: '5-Zone, 18 Skill Programs & Zone Hubs',
     description: 'Manage Coaching & 18 Skill Programs, Parent Guides, School Manuals & 130 Teacher Tools visibility.',
     iconName: 'Compass',
+    defaultStatus: 'GREEN',
+  },
+  {
+    id: 'dictionary-manager',
+    categoryId: 'student_learning',
+    title: 'Trilingual Dictionary Moderation & CMS',
+    description: 'Add, edit, verify, approve, spell/script check & deduplicate EN–MR–HI dictionary entries.',
+    iconName: 'BookOpen',
     defaultStatus: 'GREEN',
   },
 

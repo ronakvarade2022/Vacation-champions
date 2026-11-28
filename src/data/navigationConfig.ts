@@ -40,6 +40,7 @@ export type NavSubActionId =
   | 'sl-core-skills-lab'
   | 'sl-trilingual-dictionary'
   | 'sl-thought-of-the-day'
+  | 'sl-subject-improvement'
   // SECTION 4: STUDY MATERIAL
   | 'sm-textbook-learning'
   | 'sm-notes'
@@ -52,6 +53,7 @@ export type NavSubActionId =
   | 'sm-guides'
   | 'sm-special-hubs'
   | 'sm-important-questions'
+  | 'sm-printable-centre'
   // SECTION 5: PRACTICE ZONE
   | 'pz-maths'
   | 'pz-english'
@@ -65,6 +67,7 @@ export type NavSubActionId =
   | 'pz-chapter'
   | 'pz-worksheets'
   | 'pz-daily'
+  | 'pz-games'
   // SECTION 6: EXAM ZONE
   | 'ez-chapter-tests'
   | 'ez-subject-tests'
@@ -297,6 +300,12 @@ export const MAIN_NAV_MENUS: NavMenuGroupConfig[] = [
         badgeText: 'Interactive Lab',
       },
       {
+        id: 'sl-subject-improvement',
+        label: 'Subject Improvement Centre (1–10)',
+        description: 'Board → Class → Subject → Chapter interactive skill labs, slide decks, SVG visuals & assessments',
+        badgeText: 'All Subjects',
+      },
+      {
         id: 'sl-creative',
         label: 'More Programs & Creative Activities',
         description: 'More learning programs, creative writing prompts, art projects & enrichment workshops',
@@ -373,6 +382,12 @@ export const MAIN_NAV_MENUS: NavMenuGroupConfig[] = [
         description: 'Math Formulas, 12 SVG Science Diagrams, English Grammar & Scholarship/Olympiad Hub',
         badgeText: '4 Hubs',
       },
+      {
+        id: 'sm-printable-centre',
+        label: '11. Printable A4 Learning Centre',
+        description: 'Download & print Formula Sheets, SVG Science Diagrams, Maps, Grammar Charts & Skill Sheets',
+        badgeText: 'A4 Print / PDF',
+      },
     ],
   },
   {
@@ -448,6 +463,12 @@ export const MAIN_NAV_MENUS: NavMenuGroupConfig[] = [
         label: 'Chapter-Wise Practice',
         description: 'Targeted chapter-by-chapter interactive practice drills',
         badgeText: 'By Chapter',
+      },
+      {
+        id: 'pz-games',
+        label: 'Subject Educational Games',
+        description: '8 curriculum-aligned interactive chapter games: Matching, Scramble, Sorting, Memory & Blitz',
+        badgeText: '8 Chapter Games',
       },
     ],
   },

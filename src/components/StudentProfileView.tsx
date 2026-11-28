@@ -80,7 +80,9 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
   const [ledgerBoard, setLedgerBoard] = useState<EducationBoard>(activeBoard);
   const [submittingAssignment, setSubmittingAssignment] = useState<any | null>(null);
   const [submissionNote, setSubmissionNote] = useState<string>('');
+  const [submissionFileName, setSubmissionFileName] = useState<string>('');
   const [submissionSuccessMsg, setSubmissionSuccessMsg] = useState<string | null>(null);
+  const [assignmentFilter, setAssignmentFilter] = useState<'all' | 'today' | 'pending' | 'submitted' | 'overdue'>('all');
 
   if (!currentStudent) return null;
 
@@ -1212,65 +1214,123 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
           </div>
         )}
 
-        <div className="space-y-2.5">
-          {(currentStudent.assignments && currentStudent.assignments.length > 0) ? (
-            currentStudent.assignments.map(assign => (
-              <div key={assign.id} className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                  <div>
-                    <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-100 text-amber-900 mr-2">
-                      {assign.subject}
-                    </span>
-                    <strong className="text-sm text-slate-900">{assign.title}</strong>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className={`px-2.5 py-0.5 rounded-full font-extrabold text-[10px] uppercase ${
-                      assign.status === 'graded' ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' :
-                      assign.status === 'submitted' ? 'bg-blue-100 text-blue-800 border border-blue-300' :
-                      'bg-amber-100 text-amber-800 border border-amber-300'
-                    }`}>
-                      {assign.status}
-                    </span>
-                    {assign.score !== undefined && (
-                      <span className="font-extrabold text-xs text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                        Score: {assign.score} / {assign.maxScore}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <p className="text-slate-600 text-[11px] leading-relaxed">{assign.description}</p>
-                {assign.teacherFeedback && (
-                  <p className="text-emerald-700 text-[11px] font-semibold bg-emerald-50/60 p-2 rounded-xl border border-emerald-200">
-                    👨‍🏫 Teacher Feedback: "{assign.teacherFeedback}"
-                  </p>
-                )}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200/60">
-                  <p className="text-[10px] text-slate-400">Due Date: {assign.dueDate}</p>
-                  {assign.status !== 'graded' && assign.status !== 'submitted' ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSubmittingAssignment(assign);
-                        setSubmissionNote('');
-                      }}
-                      className="px-3 py-1 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-black text-[10px] cursor-pointer shadow-xs transition-colors"
-                    >
-                      Submit Homework
-                    </button>
-                  ) : assign.status === 'submitted' ? (
-                    <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
-                      ✓ Submitted — Awaiting Teacher Review
-                    </span>
-                  ) : null}
-                </div>
+        {(() => {
+          const allAssignments = currentStudent.assignments || [];
+          const todayIso = new Date().toISOString().slice(0, 10);
+          const filtered = allAssignments.filter((a) => {
+            const st = String(a.status || 'PENDING').toLowerCase();
+            if (assignmentFilter === 'today') return a.dueDate === todayIso;
+            if (assignmentFilter === 'pending') return st === 'pending';
+            if (assignmentFilter === 'submitted') return st === 'submitted' || st === 'graded' || st === 'evaluated';
+            if (assignmentFilter === 'overdue') return st === 'pending' && a.dueDate < todayIso;
+            return true;
+          });
+
+          return (
+            <>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: 'all', label: `All (${allAssignments.length})` },
+                    { id: 'today', label: "Today's Homework" },
+                    { id: 'pending', label: 'Pending' },
+                    { id: 'submitted', label: 'Submitted / Graded' },
+                    { id: 'overdue', label: 'Overdue' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setAssignmentFilter(tab.id)}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-black border cursor-pointer transition-colors ${
+                      assignmentFilter === tab.id
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
               </div>
-            ))
-          ) : (
-            <div className="p-4 rounded-xl bg-slate-50 text-slate-500 text-xs text-center">
-              No assignments assigned currently.
-            </div>
-          )}
-        </div>
+
+              <div className="space-y-2.5">
+                {filtered.length > 0 ? (
+                  filtered.map((assign) => {
+                    const st = String(assign.status || 'PENDING').toLowerCase();
+                    const isOverdue = st === 'pending' && assign.dueDate < todayIso;
+                    return (
+                      <div key={assign.id} className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                          <div>
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-100 text-amber-900 mr-2">
+                              {assign.subject}
+                            </span>
+                            <strong className="text-sm text-slate-900">{assign.title}</strong>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className={`px-2.5 py-0.5 rounded-full font-extrabold text-[10px] uppercase ${
+                              st === 'graded' || st === 'evaluated' ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' :
+                              st === 'submitted' ? 'bg-blue-100 text-blue-800 border border-blue-300' :
+                              isOverdue ? 'bg-rose-100 text-rose-800 border border-rose-300' :
+                              'bg-amber-100 text-amber-800 border border-amber-300'
+                            }`}>
+                              {isOverdue ? 'Overdue' : assign.status}
+                            </span>
+                            {assign.score !== undefined && (
+                              <span className="font-extrabold text-xs text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                                Score: {assign.score} / {assign.maxScore}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        {assign.chapterTitle && (
+                          <div className="text-[11px] font-bold text-indigo-700">
+                            Chapter: {assign.chapterTitle}
+                          </div>
+                        )}
+                        <p className="text-slate-600 text-[11px] leading-relaxed">{assign.description}</p>
+                        {assign.attachmentName && (
+                          <div className="text-[11px] font-bold text-sky-800 bg-sky-50 px-2.5 py-1 rounded-lg border border-sky-200 inline-block">
+                            Teacher Attachment: {assign.attachmentName}
+                          </div>
+                        )}
+                        {assign.teacherFeedback && (
+                          <p className="text-emerald-700 text-[11px] font-semibold bg-emerald-50/60 p-2 rounded-xl border border-emerald-200">
+                            Teacher Feedback: &ldquo;{assign.teacherFeedback}&rdquo;
+                          </p>
+                        )}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200/60">
+                          <p className="text-[10px] text-slate-500 font-semibold">Due Date: {assign.dueDate}</p>
+                          {st !== 'graded' && st !== 'evaluated' && st !== 'submitted' ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSubmittingAssignment(assign);
+                                setSubmissionNote('');
+                                setSubmissionFileName('');
+                              }}
+                              className="px-3 py-1 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-black text-[10px] cursor-pointer shadow-xs transition-colors"
+                            >
+                              Submit Homework
+                            </button>
+                          ) : st === 'submitted' ? (
+                            <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
+                              ✓ Submitted {assign.studentSubmissionFileName ? `(${assign.studentSubmissionFileName})` : '— Awaiting Teacher Review'}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div className="p-4 rounded-xl bg-slate-50 text-slate-500 text-xs text-center">
+                    No assignments found for this filter.
+                  </div>
+                )}
+              </div>
+            </>
+          );
+        })()}
 
         {/* Student Assignment Submission Modal */}
         {submittingAssignment && (
@@ -1311,6 +1371,19 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
                 />
               </div>
 
+              <div className="space-y-1.5 text-xs">
+                <label className="block font-bold text-slate-700">
+                  Attachment / Notebook Photo Reference (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={submissionFileName}
+                  onChange={(e) => setSubmissionFileName(e.target.value)}
+                  placeholder="e.g. Maths_Ch2_Notebook_Page.jpg"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl font-medium focus:outline-hidden focus:ring-2 focus:ring-teal-500"
+                />
+              </div>
+
               <div className="flex items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -1326,6 +1399,8 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
                     updateStudentAssignment(currentStudent.id, submittingAssignment.id, {
                       status: 'submitted',
                       submittedAt: new Date().toISOString(),
+                      studentSubmissionNote: submissionNote.trim(),
+                      studentSubmissionFileName: submissionFileName.trim() || undefined,
                       teacherRemarks: `Student Submission: ${submissionNote.trim()}`
                     });
                     setSubmissionSuccessMsg(`Submitted "${submittingAssignment.title}" to teacher.`);

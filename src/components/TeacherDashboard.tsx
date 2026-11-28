@@ -49,9 +49,13 @@ import { BOARD_META_LIST } from '../data/boards/boardMeta';
 import { getBoardShortLabel } from '../utils/subscriptionAccess';
 import { getSubjectsForClass } from '../data/classCurriculumConfig';
 import { ALL_130_TEACHER_TOOLS, TEACHER_LEARNING_MATERIALS } from '../data/teacherTools/teacherToolsCatalog';
+import { getEffectiveSyllabusForConsumer } from '../services/centralSyllabusService';
 
 const TeacherToolsWorkbench = lazyWithRetry(() =>
   import('./teacher/TeacherToolsWorkbench').then((m) => ({ default: m.TeacherToolsWorkbench }))
+);
+const TeacherTeachingStudioPanel = lazyWithRetry(() =>
+  import('./teacher/TeacherTeachingStudioPanel').then((m) => ({ default: m.TeacherTeachingStudioPanel }))
 );
 
 interface TeacherDashboardProps {
@@ -66,7 +70,7 @@ interface TeacherDashboardProps {
   onSwitchToStudentView?: () => void;
 }
 
-type TeacherTab = 'overview' | 'tools' | 'roster' | 'assignments' | 'analytics';
+type TeacherTab = 'overview' | 'teaching-studio' | 'tools' | 'roster' | 'assignments' | 'analytics';
 
 const DIVISIONS = ['All Divisions', 'Div A', 'Div B', 'Div C', 'Div D'];
 
@@ -101,6 +105,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   );
   const [asnMaxScore, setAsnMaxScore] = useState<number>(20);
   const [asnDescription, setAsnDescription] = useState<string>('');
+  const [asnChapterTitle, setAsnChapterTitle] = useState<string>('');
+  const [asnAttachmentName, setAsnAttachmentName] = useState<string>('');
+  const [asnAttachmentUrl, setAsnAttachmentUrl] = useState<string>('');
   const [asnNotice, setAsnNotice] = useState<string | null>(null);
 
   // Student detail modal state
@@ -119,6 +126,18 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     () => getSubjectsForClass(selectedClass, selectedBoard),
     [selectedClass, selectedBoard]
   );
+
+  const asnVerifiedChapters = useMemo(() => {
+    const resolved = getEffectiveSyllabusForConsumer({
+      board: selectedBoard,
+      classLevel: selectedClass,
+      subject: asnSubject,
+      useVerifiedPipelineOverride: true,
+    });
+    return resolved.mode === 'central_verified'
+      ? resolved.structuredChapters.map((c) => c.chapterTitle)
+      : [];
+  }, [selectedBoard, selectedClass, asnSubject]);
 
   // Filter students for this teacher's selected board, class and division
   const filteredStudents = useMemo(() => {
@@ -201,6 +220,12 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         studentId: student.id,
         title: asnTitle.trim(),
         subject: asnSubject,
+        board: selectedBoard,
+        classLevel: selectedClass,
+        division: selectedDivision !== 'All Divisions' ? selectedDivision : undefined,
+        chapterTitle: asnChapterTitle.trim() || undefined,
+        attachmentName: asnAttachmentName.trim() || undefined,
+        attachmentUrl: asnAttachmentUrl.trim() || undefined,
         dueDate: asnDueDate,
         status: 'PENDING',
         maxScore: Number(asnMaxScore) || 20,
@@ -214,6 +239,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     );
     setAsnTitle('');
     setAsnDescription('');
+    setAsnChapterTitle('');
+    setAsnAttachmentName('');
+    setAsnAttachmentUrl('');
     setShowNewAssignmentModal(false);
   };
 
@@ -321,6 +349,30 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       iconBg: 'bg-teal-500 text-slate-950',
       badge: 'Live Roster',
       onClick: () => setActiveTeacherTab('roster'),
+    },
+    {
+      id: 'teaching-studio',
+      category: 'classroom' as const,
+      categoryLabel: 'My Classroom',
+      title: 'Daily Teaching Studio & Digital Blackboard',
+      description:
+        'Live chalk/whiteboard drawing canvas, daily teaching timetable, teacher diary & class announcements.',
+      icon: Sparkles,
+      iconBg: 'bg-emerald-400 text-slate-950',
+      badge: 'Blackboard · Diary',
+      onClick: () => setActiveTeacherTab('teaching-studio'),
+    },
+    {
+      id: 'subject-improvement',
+      category: 'teaching-resources' as const,
+      categoryLabel: 'Teaching Resources',
+      title: 'Subject Improvement & Interactive Labs',
+      description:
+        'Chapter slides with narration, interactive SVG diagrams, Grammar/Maths/Science labs & chapter assessments.',
+      icon: BookOpen,
+      iconBg: 'bg-indigo-400 text-slate-950',
+      badge: 'Classes 1–10 Labs',
+      onClick: () => onNavigateTab('subject-improvement'),
     },
     {
       id: 'lesson-planner',
@@ -942,7 +994,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             <span>Teacher Portal</span>
             <ChevronRight className="w-4 h-4 text-slate-400" />
             <span className="text-emerald-700">
-              {activeTeacherTab === 'tools'
+              {activeTeacherTab === 'teaching-studio'
+                ? 'Daily Teaching Studio & Blackboard'
+                : activeTeacherTab === 'tools'
                 ? '130 Teacher Tools & Pedagogy Guides'
                 : activeTeacherTab === 'roster'
                 ? 'My Classroom Roster & Attendance'
@@ -1055,6 +1109,21 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* TAB: DAILY TEACHING STUDIO (BLACKBOARD, TIMETABLE, DIARY, ANNOUNCEMENTS) */}
+      {activeTeacherTab === 'teaching-studio' && (
+        <React.Suspense fallback={<SectionLoadingFallback label="Loading Daily Teaching Studio & Blackboard..." />}>
+          <TeacherTeachingStudioPanel
+            teacherId={currentStudent?.id || 'teacher_default'}
+            teacherName={currentStudent?.name || 'Teacher'}
+            board={selectedBoard}
+            classLevel={selectedClass}
+            division={selectedDivision}
+            availableSubjects={availableSubjects}
+            onNavigateTab={onNavigateTab}
+          />
+        </React.Suspense>
       )}
 
       {/* TAB: 130 TEACHER TOOLS & TEACHING GUIDES (Lazy Loaded) */}
@@ -1365,7 +1434,25 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                       </div>
 
                       <h3 className="text-sm font-black text-slate-900">{assignment.title}</h3>
+                      {assignment.chapterTitle && (
+                        <div className="text-[11px] font-bold text-indigo-700">
+                          Chapter: {assignment.chapterTitle}
+                        </div>
+                      )}
                       <p className="text-xs text-slate-600 leading-relaxed">{assignment.description}</p>
+                      {assignment.attachmentName && (
+                        <div className="text-[11px] font-bold text-sky-800 bg-sky-50 border border-sky-200 px-2.5 py-1 rounded-lg">
+                          Attachment: {assignment.attachmentName}
+                        </div>
+                      )}
+                      {(assignment.studentSubmissionNote || assignment.studentSubmissionFileName || assignment.teacherRemarks) && (
+                        <div className="p-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950">
+                          {assignment.studentSubmissionFileName && (
+                            <div className="font-bold">Student File: {assignment.studentSubmissionFileName}</div>
+                          )}
+                          <div>{assignment.studentSubmissionNote || assignment.teacherRemarks}</div>
+                        </div>
+                      )}
 
                       <div className="flex items-center gap-3 text-[11px] text-slate-500 pt-1">
                         <span className="flex items-center gap-1">
@@ -1521,16 +1608,60 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 </div>
               </div>
 
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Max Score (Marks)</label>
-                <input
-                  type="number"
-                  min="5"
-                  max="100"
-                  value={asnMaxScore}
-                  onChange={(e) => setAsnMaxScore(Number(e.target.value))}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl font-medium"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Verified Chapter (Optional)</label>
+                  <select
+                    value={asnChapterTitle}
+                    onChange={(e) => setAsnChapterTitle(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl font-medium cursor-pointer"
+                  >
+                    <option value="">
+                      {asnVerifiedChapters.length > 0
+                        ? 'Select Verified Chapter...'
+                        : '[PENDING VERIFICATION] General Subject Task'}
+                    </option>
+                    {asnVerifiedChapters.map((ch) => (
+                      <option key={ch} value={ch}>
+                        {ch}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Max Score (Marks)</label>
+                  <input
+                    type="number"
+                    min="5"
+                    max="100"
+                    value={asnMaxScore}
+                    onChange={(e) => setAsnMaxScore(Number(e.target.value))}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl font-medium"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Attachment Title (Optional)</label>
+                  <input
+                    type="text"
+                    value={asnAttachmentName}
+                    onChange={(e) => setAsnAttachmentName(e.target.value)}
+                    placeholder="e.g. Chapter_Practice_Sheet.pdf"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Reference Link (Optional)</label>
+                  <input
+                    type="url"
+                    value={asnAttachmentUrl}
+                    onChange={(e) => setAsnAttachmentUrl(e.target.value)}
+                    placeholder="https://..."
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl font-medium"
+                  />
+                </div>
               </div>
 
               <div>

@@ -321,6 +321,30 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
           onClick: () => navigateToSection('core-skills-lab'),
         },
         {
+          id: 'subject-improvement-lab',
+          icon: '🧭',
+          title: 'Subject Improvement Centre',
+          description: 'Guided Board → Chapter → Topic labs for Maths, Languages, Science & Social Science',
+          color: 'border-teal-200 bg-teal-50/70 hover:border-teal-500',
+          onClick: () => navigateToSection('subject-improvement'),
+        },
+        {
+          id: 'educational-games-centre',
+          icon: '🎮',
+          title: 'Subject Educational Games',
+          description: '8 chapter-aligned interactive games across verified topics',
+          color: 'border-rose-200 bg-rose-50/70 hover:border-rose-500',
+          onClick: () => navigateToSection('educational-games'),
+        },
+        {
+          id: 'printable-centre-card',
+          icon: '🖨️',
+          title: 'Printable A4 Learning Centre',
+          description: 'A4 Formula Sheets, SVG Science Diagrams, Maps, Grammar Charts & Skill Practice',
+          color: 'border-amber-200 bg-amber-50/70 hover:border-amber-500',
+          onClick: () => navigateToSection('printable-centre'),
+        },
+        {
           id: 'pdf-tools',
           icon: '📄',
           title: 'Document & PDF Studio',
@@ -767,6 +791,60 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               </div>
             </button>
           ))}
+        </div>
+
+        {/* Focused Academic Improvement & Interactive Labs Strip */}
+        <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-3.5">
+          <button
+            type="button"
+            onClick={() => navigateToSection('subject-improvement')}
+            className="rounded-3xl bg-gradient-to-r from-[#0f296b] to-[#1d4ed8] hover:from-[#1e3a8a] hover:to-[#0284c7] text-white p-5 text-left shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center justify-between gap-3"
+          >
+            <div className="space-y-1">
+              <span className="inline-block px-2.5 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[10px] font-black uppercase tracking-wider">
+                Classes 1–10 · Interactive
+              </span>
+              <h3 className="text-base font-black">Subject Improvement Centre</h3>
+              <p className="text-xs text-sky-100 font-medium">
+                Chapter Slides, SVG Diagrams, Grammar/Maths Labs &amp; Assessments
+              </p>
+            </div>
+            <ArrowRight className="w-5 h-5 shrink-0 text-amber-300" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateToSection('educational-games')}
+            className="rounded-3xl bg-gradient-to-r from-emerald-700 to-teal-600 hover:from-emerald-800 hover:to-teal-700 text-white p-5 text-left shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center justify-between gap-3"
+          >
+            <div className="space-y-1">
+              <span className="inline-block px-2.5 py-0.5 rounded-full bg-white/20 text-white text-[10px] font-black uppercase tracking-wider">
+                8 Chapter Games
+              </span>
+              <h3 className="text-base font-black">Subject Educational Games</h3>
+              <p className="text-xs text-emerald-100 font-medium">
+                Concept Matching, Word Scramble, Number Puzzles &amp; 30s Blitz
+              </p>
+            </div>
+            <ArrowRight className="w-5 h-5 shrink-0 text-amber-200" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateToSection('printable-centre')}
+            className="rounded-3xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white p-5 text-left shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center justify-between gap-3"
+          >
+            <div className="space-y-1">
+              <span className="inline-block px-2.5 py-0.5 rounded-full bg-slate-950/30 text-white text-[10px] font-black uppercase tracking-wider">
+                A4 Print / PDF Ready
+              </span>
+              <h3 className="text-base font-black">Printable Learning Centre</h3>
+              <p className="text-xs text-amber-50 font-medium">
+                Formula Sheets, SVG Diagrams, Maps, Grammar Charts &amp; Skill Sheets
+              </p>
+            </div>
+            <ArrowRight className="w-5 h-5 shrink-0 text-white" />
+          </button>
         </div>
       </div>
     </div>

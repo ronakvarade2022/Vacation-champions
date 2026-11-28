@@ -517,6 +517,14 @@ export interface AssignmentItem {
   teacherFeedback?: string;
   description?: string;
   submittedAt?: string;
+  board?: EducationBoard;
+  classLevel?: ClassLevel;
+  division?: string;
+  chapterTitle?: string;
+  attachmentName?: string;
+  attachmentUrl?: string;
+  studentSubmissionFileName?: string;
+  studentSubmissionNote?: string;
 }
 
 export interface FeeRecord {

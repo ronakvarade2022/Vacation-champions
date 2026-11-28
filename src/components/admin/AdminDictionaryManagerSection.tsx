@@ -1,0 +1,828 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  BookOpen,
+  CheckCircle2,
+  Edit3,
+  Languages,
+  Plus,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Tag,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  type ComprehensiveDictionaryEntry,
+  upgradeToComprehensiveEntry,
+} from '../../data/comprehensiveTrilingualLexicon';
+import type {
+  DictionaryClassGroup,
+  DictionaryPartOfSpeech,
+  DictionaryTopicCategory,
+  TrilingualWordEntry,
+} from '../../data/trilingualDictionaryData';
+import {
+  deleteCustomAdminDictionaryEntry,
+  loadAdminDictionaryModerationMap,
+  loadCustomDictionaryCategories,
+  loadLocalComprehensiveDictionary,
+  runDictionaryQualityAudit,
+  saveAdminEditedDictionaryEntry,
+  saveCustomDictionaryCategories,
+  saveNewOriginalDictionaryEntry,
+  setAdminDictionaryModeration,
+  syncFirebaseDictionaryEntries,
+  type AdminDictionaryModerationMeta,
+  type DictionaryQualityIssue,
+} from '../../services/dictionaryFirestoreService';
+
+const BUILTIN_CATEGORIES: DictionaryTopicCategory[] = [
+  'Academic & School',
+  'Science & Nature',
+  'Mathematics & Logic',
+  'History, Civics & Geography',
+  'Values, Character & Emotions',
+  'Daily Life & Communication',
+  'Action Verbs & Grammar',
+];
+
+const CLASS_GROUPS: DictionaryClassGroup[] = ['Classes 1–3', 'Classes 4–6', 'Classes 7–10'];
+const PARTS_OF_SPEECH: DictionaryPartOfSpeech[] = [
+  'Noun',
+  'Verb',
+  'Adjective',
+  'Adverb',
+  'Preposition',
+  'Conjunction',
+];
+
+export const AdminDictionaryManagerSection: React.FC = () => {
+  const [entries, setEntries] = useState<ComprehensiveDictionaryEntry[]>(() =>
+    loadLocalComprehensiveDictionary()
+  );
+  const [moderationMap, setModerationMap] = useState<Record<string, AdminDictionaryModerationMeta>>(
+    () => loadAdminDictionaryModerationMap()
+  );
+  const [customCategories, setCustomCategories] = useState<string[]>(() =>
+    loadCustomDictionaryCategories()
+  );
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
+  const [classGroupFilter, setClassGroupFilter] = useState<string>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'verified' | 'pending'>('all');
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // Quality audit state
+  const [auditIssues, setAuditIssues] = useState<DictionaryQualityIssue[] | null>(null);
+
+  // Category manager state
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [showCategoryPanel, setShowCategoryPanel] = useState(false);
+
+  // Add / Edit modal state
+  const [editingEntry, setEditingEntry] = useState<ComprehensiveDictionaryEntry | null>(null);
+  const [isAddMode, setIsAddMode] = useState(false);
+
+  const [formEnglish, setFormEnglish] = useState('');
+  const [formPronunciation, setFormPronunciation] = useState('');
+  const [formPos, setFormPos] = useState<DictionaryPartOfSpeech>('Noun');
+  const [formClassGroup, setFormClassGroup] = useState<DictionaryClassGroup>('Classes 4–6');
+  const [formCategory, setFormCategory] = useState<DictionaryTopicCategory>('Academic & School');
+  const [formEnMeaning, setFormEnMeaning] = useState('');
+  const [formMrWord, setFormMrWord] = useState('');
+  const [formMrMeaning, setFormMrMeaning] = useState('');
+  const [formHiWord, setFormHiWord] = useState('');
+  const [formHiMeaning, setFormHiMeaning] = useState('');
+  const [formEnExample, setFormEnExample] = useState('');
+  const [formMrExample, setFormMrExample] = useState('');
+  const [formHiExample, setFormHiExample] = useState('');
+  const [formSynonymsEn, setFormSynonymsEn] = useState('');
+  const [formAntonymsEn, setFormAntonymsEn] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    void syncFirebaseDictionaryEntries().then((synced) => setEntries(synced));
+  }, []);
+
+  const allCategories = useMemo(
+    () => [...BUILTIN_CATEGORIES, ...customCategories],
+    [customCategories]
+  );
+
+  const duplicateWarning = useMemo(() => {
+    const clean = formEnglish.trim().toLowerCase();
+    if (!clean || !isAddMode) return null;
+    const match = entries.find((e) => e.english.toLowerCase() === clean);
+    return match ? `Word "${match.english}" already exists (${match.marathiWord} / ${match.hindiWord}). Saving will update it.` : null;
+  }, [entries, formEnglish, isAddMode]);
+
+  const filteredEntries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return entries.filter((entry) => {
+      if (categoryFilter !== 'ALL' && entry.category !== categoryFilter) return false;
+      if (classGroupFilter !== 'ALL' && entry.classGroup !== classGroupFilter) return false;
+      const meta = moderationMap[entry.english.toLowerCase()];
+      const isVerified = meta ? meta.verified && meta.approved : true;
+      if (statusFilter === 'verified' && !isVerified) return false;
+      if (statusFilter === 'pending' && isVerified) return false;
+      if (q) {
+        const hay = `${entry.english} ${entry.marathiWord} ${entry.hindiWord} ${entry.englishMeaning}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [entries, searchQuery, categoryFilter, classGroupFilter, statusFilter, moderationMap]);
+
+  const openAddModal = () => {
+    setIsAddMode(true);
+    setEditingEntry(null);
+    setFormEnglish('');
+    setFormPronunciation('');
+    setFormPos('Noun');
+    setFormClassGroup('Classes 4–6');
+    setFormCategory('Academic & School');
+    setFormEnMeaning('');
+    setFormMrWord('');
+    setFormMrMeaning('');
+    setFormHiWord('');
+    setFormHiMeaning('');
+    setFormEnExample('');
+    setFormMrExample('');
+    setFormHiExample('');
+    setFormSynonymsEn('');
+    setFormAntonymsEn('');
+  };
+
+  const openEditModal = (entry: ComprehensiveDictionaryEntry) => {
+    setIsAddMode(false);
+    setEditingEntry(entry);
+    setFormEnglish(entry.english);
+    setFormPronunciation(entry.pronunciation || '');
+    setFormPos(entry.partOfSpeech);
+    setFormClassGroup(entry.classGroup);
+    setFormCategory(entry.category);
+    setFormEnMeaning(entry.englishMeaning);
+    setFormMrWord(entry.marathiWord);
+    setFormMrMeaning(entry.marathiMeaning);
+    setFormHiWord(entry.hindiWord);
+    setFormHiMeaning(entry.hindiMeaning);
+    setFormEnExample(entry.examples?.english || '');
+    setFormMrExample(entry.examples?.marathi || '');
+    setFormHiExample(entry.examples?.hindi || '');
+    setFormSynonymsEn((entry.synonyms?.english || []).join(', '));
+    setFormAntonymsEn((entry.antonyms?.english || []).join(', '));
+  };
+
+  const closeModal = () => {
+    setIsAddMode(false);
+    setEditingEntry(null);
+  };
+
+  const handleSaveWord = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanEn = formEnglish.trim();
+    if (!cleanEn || !formEnMeaning.trim() || !formMrWord.trim() || !formHiWord.trim()) {
+      setNotice('Please fill English word, English meaning, Marathi word, and Hindi word.');
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const base: TrilingualWordEntry = {
+        id: editingEntry?.id || `dict_admin_${cleanEn.toLowerCase().replace(/\s+/g, '_')}`,
+        english: cleanEn,
+        pronunciation: formPronunciation.trim() || cleanEn.toLowerCase(),
+        partOfSpeech: formPos,
+        classGroup: formClassGroup,
+        category: formCategory,
+        englishMeaning: formEnMeaning.trim(),
+        marathiWord: formMrWord.trim(),
+        marathiMeaning: formMrMeaning.trim() || formMrWord.trim(),
+        hindiWord: formHiWord.trim(),
+        hindiMeaning: formHiMeaning.trim() || formHiWord.trim(),
+        synonyms: {
+          english: formSynonymsEn.split(',').map((s) => s.trim()).filter(Boolean),
+          marathi: editingEntry?.synonyms?.marathi || [],
+          hindi: editingEntry?.synonyms?.hindi || [],
+        },
+        antonyms: {
+          english: formAntonymsEn.split(',').map((s) => s.trim()).filter(Boolean),
+          marathi: editingEntry?.antonyms?.marathi || [],
+          hindi: editingEntry?.antonyms?.hindi || [],
+        },
+        examples: {
+          english: formEnExample.trim() || `Students practice the word "${cleanEn}" in class.`,
+          marathi: formMrExample.trim() || `"${formMrWord.trim()}" हा शब्द वर्गात सरावासाठी उपयुक्त आहे.`,
+          hindi: formHiExample.trim() || `"${formHiWord.trim()}" शब्द कक्षा में अभ्यास के लिए उपयोगी है।`,
+        },
+        letter: cleanEn[0].toUpperCase(),
+      };
+
+      let updated: ComprehensiveDictionaryEntry[];
+      if (isAddMode) {
+        updated = await saveNewOriginalDictionaryEntry(
+          base,
+          {
+            english: formEnMeaning.trim(),
+            marathi: formMrMeaning.trim() || formMrWord.trim(),
+            hindi: formHiMeaning.trim() || formHiWord.trim(),
+          },
+          {
+            english: formEnMeaning.trim(),
+            marathi: formMrMeaning.trim() || formMrWord.trim(),
+            hindi: formHiMeaning.trim() || formHiWord.trim(),
+          },
+          []
+        );
+      } else {
+        const upgraded = upgradeToComprehensiveEntry(
+          base,
+          {
+            english: formEnMeaning.trim(),
+            marathi: formMrMeaning.trim() || formMrWord.trim(),
+            hindi: formHiMeaning.trim() || formHiWord.trim(),
+          },
+          {
+            english: formEnMeaning.trim(),
+            marathi: formMrMeaning.trim() || formMrWord.trim(),
+            hindi: formHiMeaning.trim() || formHiWord.trim(),
+          },
+          editingEntry?.wordForms?.derivedForms || [],
+          'Verified MyStudyZone Admin Dictionary'
+        );
+        updated = await saveAdminEditedDictionaryEntry(upgraded);
+      }
+
+      setEntries(updated);
+      setModerationMap(loadAdminDictionaryModerationMap());
+      setNotice(`Saved "${cleanEn}" (${formMrWord.trim()} · ${formHiWord.trim()}) and marked Verified & Approved.`);
+      closeModal();
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleToggleVerify = (word: string) => {
+    const cur = moderationMap[word.toLowerCase()];
+    const currentlyVerified = cur ? cur.verified && cur.approved : true;
+    const next = setAdminDictionaryModeration(word, {
+      verified: !currentlyVerified,
+      approved: !currentlyVerified,
+    });
+    setModerationMap(next);
+    setNotice(
+      !currentlyVerified
+        ? `"${word}" verified & approved for students.`
+        : `"${word}" flagged for moderation review.`
+    );
+  };
+
+  const handleRunQualityAudit = () => {
+    const issues = runDictionaryQualityAudit(entries);
+    setAuditIssues(issues);
+    setNotice(
+      issues.length === 0
+        ? `Spell, Script & Duplicate Check passed cleanly across all ${entries.length} words!`
+        : `Quality audit detected ${issues.length} item(s) to inspect below.`
+    );
+  };
+
+  const handleAddCategory = () => {
+    const clean = newCategoryName.trim();
+    if (!clean) return;
+    if (allCategories.some((c) => c.toLowerCase() === clean.toLowerCase())) {
+      setNotice(`Category "${clean}" already exists.`);
+      return;
+    }
+    const next = saveCustomDictionaryCategories([...customCategories, clean]);
+    setCustomCategories(next);
+    setNewCategoryName('');
+    setNotice(`Added custom dictionary category "${clean}".`);
+  };
+
+  const verifiedCount = useMemo(() => {
+    return entries.filter((e) => {
+      const m = moderationMap[e.english.toLowerCase()];
+      return m ? m.verified && m.approved : true;
+    }).length;
+  }, [entries, moderationMap]);
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-2.5 py-0.5 rounded-full bg-cyan-100 text-cyan-900 border border-cyan-200 text-[10px] font-black uppercase tracking-wider">
+              Admin Dictionary CMS
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-200 text-[10px] font-black tabular-nums">
+              {verifiedCount} / {entries.length} Verified
+            </span>
+          </div>
+          <h2 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
+            <Languages className="w-5 h-5 text-cyan-700" />
+            <span>Trilingual Dictionary Moderation &amp; CMS</span>
+          </h2>
+          <p className="text-xs text-slate-600 font-medium">
+            Add, edit, verify, approve, spell/script check, detect duplicates, and organize English–Marathi–Hindi entries.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleRunQualityAudit}
+            className="px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-black text-xs flex items-center gap-1.5 cursor-pointer"
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>Duplicate &amp; Spell Check</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowCategoryPanel((prev) => !prev)}
+            className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 font-black text-xs flex items-center gap-1.5 cursor-pointer"
+          >
+            <Tag className="w-4 h-4" />
+            <span>Categories ({allCategories.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={openAddModal}
+            className="px-4 py-2 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white font-black text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Word</span>
+          </button>
+        </div>
+      </div>
+
+      {notice && (
+        <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-950 text-xs font-bold flex items-center justify-between gap-2">
+          <span className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-emerald-700 shrink-0" />
+            <span>{notice}</span>
+          </span>
+          <button type="button" onClick={() => setNotice(null)} className="cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Category Manager Panel */}
+      {showCategoryPanel && (
+        <div className="bg-white rounded-3xl p-5 border border-slate-200 shadow-xs space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-black text-slate-900">Manage Dictionary Categories</h3>
+            <button
+              type="button"
+              onClick={() => setShowCategoryPanel(false)}
+              className="text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {BUILTIN_CATEGORIES.map((cat) => (
+              <span
+                key={cat}
+                className="px-3 py-1 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-800"
+              >
+                {cat} (Core)
+              </span>
+            ))}
+            {customCategories.map((cat) => (
+              <span
+                key={cat}
+                className="px-3 py-1 rounded-xl bg-cyan-50 border border-cyan-200 text-xs font-bold text-cyan-900 inline-flex items-center gap-1.5"
+              >
+                <span>{cat}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = saveCustomDictionaryCategories(
+                      customCategories.filter((c) => c !== cat)
+                    );
+                    setCustomCategories(next);
+                  }}
+                  className="text-rose-600 hover:text-rose-800 cursor-pointer"
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2 pt-1">
+            <input
+              type="text"
+              value={newCategoryName}
+              onChange={(e) => setNewCategoryName(e.target.value)}
+              placeholder="New topic category name..."
+              className="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold"
+            />
+            <button
+              type="button"
+              onClick={handleAddCategory}
+              className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-black cursor-pointer"
+            >
+              Add Category
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Quality / Duplicate / Spell Check Results */}
+      {auditIssues && (
+        <div className="bg-white rounded-3xl p-5 border border-amber-200 shadow-xs space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600" />
+              <span>Dictionary Quality &amp; Script Check ({auditIssues.length} flagged)</span>
+            </h3>
+            <button
+              type="button"
+              onClick={() => setAuditIssues(null)}
+              className="text-xs font-bold text-slate-500 cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+          {auditIssues.length === 0 ? (
+            <p className="text-xs text-emerald-800 font-bold">
+              All {entries.length} dictionary entries passed duplicate, spelling format, and Marathi/Hindi Devanagari script checks.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto">
+              {auditIssues.slice(0, 40).map((issue, idx) => (
+                <div
+                  key={`${issue.english}_${idx}`}
+                  className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs flex items-center justify-between gap-2"
+                >
+                  <div>
+                    <div className="font-black text-slate-900">{issue.english}</div>
+                    <div className="text-[11px] text-amber-900">{issue.detail}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const found = entries.find((e) => e.english === issue.english);
+                      if (found) openEditModal(found);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-950 font-black text-[11px] cursor-pointer shrink-0"
+                  >
+                    Fix
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Search & Filter Toolbar */}
+      <div className="bg-white rounded-3xl p-4 border border-slate-200 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="relative">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search English, मराठी, हिन्दी..."
+            className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold"
+          />
+        </div>
+
+        <select
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+          className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold cursor-pointer"
+        >
+          <option value="ALL">All Categories</option>
+          {allCategories.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={classGroupFilter}
+          onChange={(e) => setClassGroupFilter(e.target.value)}
+          className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold cursor-pointer"
+        >
+          <option value="ALL">All Class Groups</option>
+          {CLASS_GROUPS.map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as 'all' | 'verified' | 'pending')}
+          className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold cursor-pointer"
+        >
+          <option value="all">All Statuses ({entries.length})</option>
+          <option value="verified">Verified &amp; Approved</option>
+          <option value="pending">Needs Review</option>
+        </select>
+      </div>
+
+      {/* Dictionary Entries Table */}
+      <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
+        <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs font-black text-slate-700">
+          <span>
+            Showing {Math.min(80, filteredEntries.length)} of {filteredEntries.length} matching word(s)
+          </span>
+          <span className="text-[11px] font-bold text-slate-500">
+            Click Edit to update meanings or Verify/Approve for public view
+          </span>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[10px] font-black tracking-wider">
+              <tr>
+                <th className="py-3 px-4">English Word</th>
+                <th className="py-3 px-4">Marathi (मराठी)</th>
+                <th className="py-3 px-4">Hindi (हिन्दी)</th>
+                <th className="py-3 px-4">Category &amp; Class</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filteredEntries.slice(0, 80).map((entry) => {
+                const meta = moderationMap[entry.english.toLowerCase()];
+                const isVerified = meta ? meta.verified && meta.approved : true;
+                const isCustom = entry.id.startsWith('dict_admin_') || entry.id.startsWith('custom_');
+
+                return (
+                  <tr key={entry.id} className="hover:bg-slate-50/70">
+                    <td className="py-3 px-4">
+                      <div className="font-black text-slate-900">{entry.english}</div>
+                      <div className="text-[11px] text-slate-500">
+                        {entry.partOfSpeech} · /{entry.pronunciation}/
+                      </div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="font-bold text-slate-800">{entry.marathiWord}</div>
+                      <div className="text-[11px] text-slate-500 truncate max-w-[180px]">
+                        {entry.marathiMeaning}
+                      </div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="font-bold text-slate-800">{entry.hindiWord}</div>
+                      <div className="text-[11px] text-slate-500 truncate max-w-[180px]">
+                        {entry.hindiMeaning}
+                      </div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="font-bold text-slate-700">{entry.category}</div>
+                      <div className="text-[11px] text-slate-500">{entry.classGroup}</div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleVerify(entry.english)}
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-black border cursor-pointer ${
+                          isVerified
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            : 'bg-amber-50 text-amber-900 border-amber-300'
+                        }`}
+                      >
+                        {isVerified ? '✓ Verified' : 'Needs Review'}
+                      </button>
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(entry)}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </button>
+                        {isCustom && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = deleteCustomAdminDictionaryEntry(entry.english);
+                              setEntries(next);
+                              setNotice(`Deleted custom entry "${entry.english}".`);
+                            }}
+                            className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 cursor-pointer"
+                            title="Delete custom entry"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Add / Edit Word Modal */}
+      {(isAddMode || editingEntry) && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white rounded-3xl p-6 max-w-2xl w-full shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
+                <BookOpen className="w-5 h-5 text-cyan-700" />
+                <span>{isAddMode ? 'Add New Trilingual Word' : `Edit Word: ${editingEntry?.english}`}</span>
+              </h3>
+              <button type="button" onClick={closeModal} className="p-1 rounded-xl text-slate-400 hover:text-slate-700 cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {duplicateWarning && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs font-bold">
+                {duplicateWarning}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveWord} className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">English Word *</label>
+                  <input
+                    type="text"
+                    required
+                    disabled={!isAddMode}
+                    value={formEnglish}
+                    onChange={(e) => setFormEnglish(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 font-bold disabled:bg-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Pronunciation</label>
+                  <input
+                    type="text"
+                    value={formPronunciation}
+                    onChange={(e) => setFormPronunciation(e.target.value)}
+                    placeholder="e.g. ak-a-dem-ik"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Part of Speech</label>
+                  <select
+                    value={formPos}
+                    onChange={(e) => setFormPos(e.target.value as DictionaryPartOfSpeech)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 font-bold"
+                  >
+                    {PARTS_OF_SPEECH.map((p) => (
+                      <option key={p} value={p}>{p}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Class Group</label>
+                  <select
+                    value={formClassGroup}
+                    onChange={(e) => setFormClassGroup(e.target.value as DictionaryClassGroup)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 font-bold"
+                  >
+                    {CLASS_GROUPS.map((g) => (
+                      <option key={g} value={g}>{g}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Topic Category</label>
+                  <select
+                    value={formCategory}
+                    onChange={(e) => setFormCategory(e.target.value as DictionaryTopicCategory)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 font-bold"
+                  >
+                    {BUILTIN_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">English Meaning *</label>
+                <input
+                  type="text"
+                  required
+                  value={formEnMeaning}
+                  onChange={(e) => setFormEnMeaning(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 font-medium"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Marathi Word (मराठी) *</label>
+                  <input
+                    type="text"
+                    required
+                    value={formMrWord}
+                    onChange={(e) => setFormMrWord(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Hindi Word (हिन्दी) *</label>
+                  <input
+                    type="text"
+                    required
+                    value={formHiWord}
+                    onChange={(e) => setFormHiWord(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 font-bold"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Marathi Meaning</label>
+                  <input
+                    type="text"
+                    value={formMrMeaning}
+                    onChange={(e) => setFormMrMeaning(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Hindi Meaning</label>
+                  <input
+                    type="text"
+                    value={formHiMeaning}
+                    onChange={(e) => setFormHiMeaning(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 font-medium"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Synonyms (comma-separated)</label>
+                  <input
+                    type="text"
+                    value={formSynonymsEn}
+                    onChange={(e) => setFormSynonymsEn(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Antonyms (comma-separated)</label>
+                  <input
+                    type="text"
+                    value={formAntonymsEn}
+                    onChange={(e) => setFormAntonymsEn(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 font-medium"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">English Example Sentence</label>
+                <input
+                  type="text"
+                  value={formEnExample}
+                  onChange={(e) => setFormEnExample(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 font-medium"
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={closeModal}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className="px-5 py-2 rounded-xl bg-cyan-700 hover:bg-cyan-800 disabled:opacity-60 text-white font-black flex items-center gap-1.5 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>{isSaving ? 'Saving...' : 'Save & Approve Word'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

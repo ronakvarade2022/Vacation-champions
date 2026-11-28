@@ -4214,7 +4214,8 @@ app.post('/api/study-library/verify-link', async (req: Request, res: Response) =
 
 // Setup Vite or static serving
 async function startServer() {
-  const isProduction = process.env.NODE_ENV === 'production';
+  const isProduction =
+    process.env.NODE_ENV === 'production' || process.env.PORT === 'passenger';
   const httpServer = http.createServer(app);
 
   if (!isProduction) {
