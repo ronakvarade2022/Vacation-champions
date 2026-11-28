@@ -2009,15 +2009,25 @@ const AppContent: React.FC = () => {
             <MathFormulaLibraryView
               initialBoard={currentStudent ? activeBoard : publicBoard}
               initialClass={currentStudent?.classLevel || publicClass}
+              initialMedium={(currentStudent?.medium as InstructionMedium | undefined) || 'English'}
               userId={currentStudent?.id || currentUser?.uid}
+              isTeacherMode={currentStudent?.accountRole === 'teacher'}
               onBack={returnToOriginTab}
             />
           ) : currentTab === 'grammar-centre' ? (
             <GrammarCentreView
+              initialBoard={currentStudent ? activeBoard : publicBoard}
+              initialClass={currentStudent?.classLevel || publicClass}
+              initialMedium={(currentStudent?.medium as InstructionMedium | undefined) || 'English'}
+              isTeacherMode={currentStudent?.accountRole === 'teacher'}
               onBack={returnToOriginTab}
             />
           ) : currentTab === 'essay-writing-centre' ? (
             <EssayWritingCentreView
+              initialBoard={currentStudent ? activeBoard : publicBoard}
+              initialClass={currentStudent?.classLevel || publicClass}
+              initialMedium={(currentStudent?.medium as InstructionMedium | undefined) || 'English'}
+              isTeacherMode={currentStudent?.accountRole === 'teacher'}
               onBack={returnToOriginTab}
             />
           ) : currentTab === 'subject-improvement' ? (

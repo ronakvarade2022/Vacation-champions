@@ -3,39 +3,108 @@ import {
   ArrowLeft,
   BookOpen,
   CheckCircle2,
+  GraduationCap,
+  Layers,
   Languages,
   Printer,
   RotateCcw,
+  Sparkles,
 } from 'lucide-react';
 import {
   GRAMMAR_LANGUAGES,
+  GRAMMAR_TOPIC_CLASS_METADATA,
   GRAMMAR_TOPICS,
+  parseClassNumberFromLabel,
+  type GrammarDifficultyLevel,
   type GrammarLanguageId,
   type GrammarTopicId,
 } from '../data/grammarCentreData';
 import { UniversalPrintPreviewModal } from './productivity/UniversalPrintPreviewModal';
 import type { UniversalPdfDocument } from '../utils/universalPdfPrintEngine';
+import { LessonAudioNarratorBar } from './LessonAudioNarratorBar';
 
 export interface GrammarCentreViewProps {
   initialLanguage?: GrammarLanguageId;
+  initialBoard?: 'Maharashtra' | 'CBSE' | 'ICSE';
+  initialClass?: string;
+  initialMedium?: string;
+  isTeacherMode?: boolean;
   onBack: () => void;
 }
 
+const BOARD_OPTIONS: ('Maharashtra' | 'CBSE' | 'ICSE')[] = ['Maharashtra', 'CBSE', 'ICSE'];
+const CLASS_OPTIONS = Array.from({ length: 10 }, (_, idx) => `Class ${idx + 1}`);
+
 export const GrammarCentreView: React.FC<GrammarCentreViewProps> = ({
-  initialLanguage = 'english',
+  initialLanguage,
+  initialBoard = 'Maharashtra',
+  initialClass = 'Class 8',
+  initialMedium = 'English',
+  isTeacherMode = false,
   onBack,
 }) => {
-  const [language, setLanguage] = useState<GrammarLanguageId>(initialLanguage);
+  const defaultLang: GrammarLanguageId = useMemo(() => {
+    if (initialLanguage) return initialLanguage;
+    const med = (initialMedium || '').toLowerCase();
+    if (med.includes('marathi')) return 'marathi';
+    if (med.includes('hindi')) return 'hindi';
+    return 'english';
+  }, [initialLanguage, initialMedium]);
+
+  const [language, setLanguage] = useState<GrammarLanguageId>(defaultLang);
+  const [selectedBoard, setSelectedBoard] = useState<'Maharashtra' | 'CBSE' | 'ICSE'>(initialBoard);
+  const [selectedClass, setSelectedClass] = useState<string>(initialClass || 'Class 8');
+  const [difficultyFilter, setDifficultyFilter] = useState<'all' | GrammarDifficultyLevel>('all');
+  const [showAdvancedHigherClass, setShowAdvancedHigherClass] = useState<boolean>(isTeacherMode);
+  const [teacherPedagogyMode, setTeacherPedagogyMode] = useState<boolean>(isTeacherMode);
   const [selectedTopicId, setSelectedTopicId] = useState<GrammarTopicId>('parts_of_speech');
   const [selectedOptions, setSelectedOptions] = useState<Record<string, number>>({});
   const [printDoc, setPrintDoc] = useState<UniversalPdfDocument | null>(null);
 
+  const classNum = useMemo(() => parseClassNumberFromLabel(selectedClass), [selectedClass]);
+
+  const visibleTopics = useMemo(() => {
+    return GRAMMAR_TOPICS.filter((topic) => {
+      const meta = GRAMMAR_TOPIC_CLASS_METADATA[topic.id];
+      if (!meta) return true;
+      if (difficultyFilter !== 'all' && meta.difficulty !== difficultyFilter) {
+        return false;
+      }
+      if (!showAdvancedHigherClass && classNum < meta.minClass) {
+        return false;
+      }
+      return true;
+    });
+  }, [classNum, difficultyFilter, showAdvancedHigherClass]);
+
+  const hiddenHigherClassCount = useMemo(() => {
+    return GRAMMAR_TOPICS.filter((topic) => {
+      const meta = GRAMMAR_TOPIC_CLASS_METADATA[topic.id];
+      return meta && classNum < meta.minClass;
+    }).length;
+  }, [classNum]);
+
   const activeTopic = useMemo(
-    () => GRAMMAR_TOPICS.find((t) => t.id === selectedTopicId) || GRAMMAR_TOPICS[0],
-    [selectedTopicId]
+    () =>
+      visibleTopics.find((t) => t.id === selectedTopicId) ||
+      visibleTopics[0] ||
+      GRAMMAR_TOPICS[0],
+    [selectedTopicId, visibleTopics]
   );
 
+  const activeMeta = GRAMMAR_TOPIC_CLASS_METADATA[activeTopic.id];
+  const isAdvancedForSelectedClass = activeMeta && classNum < activeMeta.minClass;
   const activeContent = activeTopic.content[language];
+
+  const narratorParagraphs = useMemo(() => {
+    const ruleLines = activeContent.rules.map(
+      (r, idx) => `${idx + 1}. ${r.label}: ${r.rule} Example: ${r.example}`
+    );
+    return [activeContent.topicHeading, activeContent.summary, ...ruleLines];
+  }, [activeContent]);
+
+  const narratorMedium =
+    language === 'marathi' ? 'Marathi' : language === 'hindi' ? 'Hindi' : 'English';
 
   const stats = useMemo(() => {
     let answered = 0;
@@ -56,13 +125,13 @@ export const GrammarCentreView: React.FC<GrammarCentreViewProps> = ({
   const handlePrintTopicSheet = () => {
     const langMeta = GRAMMAR_LANGUAGES.find((l) => l.id === language);
     setPrintDoc({
-      title: `${langMeta?.label || 'Grammar'} — ${activeContent.topicHeading}`,
+      title: `${langMeta?.label || 'Grammar'} (${selectedBoard} · ${selectedClass}) — ${activeContent.topicHeading}`,
       subtitle: `${activeTopic.title} (${activeTopic.marathiTitle} · ${activeTopic.hindiTitle})`,
-      filename: `grammar_${language}_${activeTopic.id}`,
+      filename: `grammar_${language}_${selectedClass.replace(/\s+/g, '_')}_${activeTopic.id}`,
       sections: [
         {
-          heading: 'Topic Overview',
-          body: activeContent.summary,
+          heading: 'Topic Overview & Class Alignment',
+          body: `${activeContent.summary}\nBoard: ${selectedBoard} | Class Level: Classes ${activeMeta?.minClass ?? 1}–${activeMeta?.maxClass ?? 10} | Difficulty: ${activeMeta?.difficulty ?? 'Foundation'}`,
         },
         {
           heading: 'Core Rules & Examples',
@@ -105,6 +174,18 @@ export const GrammarCentreView: React.FC<GrammarCentreViewProps> = ({
             </span>
             <button
               type="button"
+              onClick={() => setTeacherPedagogyMode((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer border transition-colors ${
+                teacherPedagogyMode
+                  ? 'bg-emerald-400 text-slate-950 border-emerald-300'
+                  : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
+              }`}
+            >
+              <GraduationCap className="w-3.5 h-3.5" />
+              <span>{teacherPedagogyMode ? 'Teacher Guidance: ON' : 'Teacher Classroom Notes'}</span>
+            </button>
+            <button
+              type="button"
               onClick={handlePrintTopicSheet}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white text-slate-950 hover:bg-slate-100 text-xs font-bold cursor-pointer"
             >
@@ -116,18 +197,81 @@ export const GrammarCentreView: React.FC<GrammarCentreViewProps> = ({
 
         <div className="space-y-1.5">
           <p className="text-xs font-medium text-amber-300">
-            Academic Learning Centre · 13 Complete Topics · English · मराठी व्याकरण · हिन्दी व्याकरण
+            Class-Wise Grammar Learning Series · {selectedBoard} Board · {selectedClass} · 17 Complete Topics · English · मराठी व्याकरण · हिन्दी व्याकरण
           </p>
           <h1 className="text-2xl sm:text-3xl font-display font-bold tracking-tight">
-            Multilingual Grammar Learning Centre
+            Multilingual Grammar Learning Centre (Classes 1–10)
           </h1>
           <p className="text-sm text-slate-300 max-w-3xl">
-            Study Parts of Speech, Tenses, Articles, Prepositions, Conjunctions, Subject–Verb Agreement, Voice, Direct/Indirect Speech, Sentence Formation, Punctuation, Vocabulary, Synonyms &amp; Antonyms, and Homophones across all three languages.
+            Complete academic-year grammar curriculum covering Parts of Speech, Nouns/Pronouns/Verbs/Adjectives, Tenses, Articles, Prepositions, Conjunctions, Adverbs, Subject &amp; Predicate, Subject–Verb Agreement, Active &amp; Passive Voice, Direct &amp; Indirect Speech, Sentence Formation, Punctuation, Vocabulary, Synonyms &amp; Antonyms, Idioms &amp; Phrases, and Homophones.
           </p>
         </div>
 
+        {/* Board, Class, Language & Difficulty Bar */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+          <div>
+            <label className="block text-[11px] font-bold text-slate-300 mb-1">Board</label>
+            <select
+              value={selectedBoard}
+              onChange={(e) => setSelectedBoard(e.target.value as 'Maharashtra' | 'CBSE' | 'ICSE')}
+              className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-semibold text-white"
+            >
+              {BOARD_OPTIONS.map((b) => (
+                <option key={b} value={b}>
+                  {b === 'Maharashtra' ? 'Maharashtra State Board' : `${b} Board`}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold text-slate-300 mb-1">Student Class</label>
+            <select
+              value={selectedClass}
+              onChange={(e) => setSelectedClass(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-semibold text-white"
+            >
+              {CLASS_OPTIONS.map((cls) => (
+                <option key={cls} value={cls}>
+                  {cls}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold text-slate-300 mb-1">Difficulty Level</label>
+            <select
+              value={difficultyFilter}
+              onChange={(e) => setDifficultyFilter(e.target.value as 'all' | GrammarDifficultyLevel)}
+              className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-semibold text-white"
+            >
+              <option value="all">All Class-Appropriate Levels</option>
+              <option value="Foundation">Foundation (Primary &amp; Core)</option>
+              <option value="Standard">Standard (Middle School)</option>
+              <option value="Advanced">Advanced (High School &amp; Board)</option>
+            </select>
+          </div>
+
+          <div className="flex flex-col justify-end">
+            <button
+              type="button"
+              onClick={() => setShowAdvancedHigherClass((prev) => !prev)}
+              className={`w-full px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                showAdvancedHigherClass
+                  ? 'bg-amber-400/20 border-amber-400 text-amber-200'
+                  : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+              }`}
+            >
+              {showAdvancedHigherClass
+                ? 'Showing Advanced Higher-Class Topics'
+                : `Unlock Advanced Topics (${hiddenHigherClassCount} Higher-Class)`}
+            </button>
+          </div>
+        </div>
+
         {/* Language Switcher */}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 pt-1">
           {GRAMMAR_LANGUAGES.map((lang) => (
             <button
               key={lang.id}
@@ -148,20 +292,24 @@ export const GrammarCentreView: React.FC<GrammarCentreViewProps> = ({
         </div>
       </div>
 
-      {/* Main Grid: 13 Topics Sidebar + Lesson & Exercises Panel */}
+      {/* Main Grid: Topics Sidebar + Lesson & Exercises Panel */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Topic Index */}
         <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-4 space-y-2">
           <div className="flex items-center justify-between px-1 pb-2 border-b border-slate-100">
-            <h2 className="text-sm font-bold text-slate-900">13 Grammar Topics</h2>
+            <h2 className="text-sm font-bold text-slate-900">
+              {visibleTopics.length} Grammar Topics ({selectedClass})
+            </h2>
             <span className="text-[11px] font-semibold text-slate-500">
               {GRAMMAR_LANGUAGES.find((l) => l.id === language)?.nativeLabel}
             </span>
           </div>
 
-          <div className="space-y-1.5 max-h-[640px] overflow-y-auto pr-1">
-            {GRAMMAR_TOPICS.map((topic) => {
+          <div className="space-y-1.5 max-h-[680px] overflow-y-auto pr-1">
+            {visibleTopics.map((topic, idx) => {
               const isSelected = topic.id === activeTopic.id;
+              const topicMeta = GRAMMAR_TOPIC_CLASS_METADATA[topic.id];
+              const isHigherTopic = topicMeta && classNum < topicMeta.minClass;
               const topicEx = topic.content[language].exercises;
               const solvedCount = topicEx.filter((ex) => selectedOptions[ex.id] !== undefined).length;
               const subtitle =
@@ -175,7 +323,7 @@ export const GrammarCentreView: React.FC<GrammarCentreViewProps> = ({
                   key={topic.id}
                   type="button"
                   onClick={() => setSelectedTopicId(topic.id)}
-                  className={`w-full text-left p-3 rounded-xl border transition-colors cursor-pointer space-y-0.5 ${
+                  className={`w-full text-left p-3 rounded-xl border transition-colors cursor-pointer space-y-1 ${
                     isSelected
                       ? 'bg-indigo-600 border-indigo-600 text-white'
                       : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-800'
@@ -183,11 +331,24 @@ export const GrammarCentreView: React.FC<GrammarCentreViewProps> = ({
                 >
                   <div className="flex items-center justify-between gap-2 text-xs font-bold">
                     <span>
-                      {topic.order}. {topic.title}
+                      {idx + 1}. {topic.title}
                     </span>
-                    {solvedCount === topicEx.length && (
-                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                    )}
+                    <div className="flex items-center gap-1">
+                      {isHigherTopic && (
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase ${
+                            isSelected
+                              ? 'bg-amber-300 text-slate-950'
+                              : 'bg-amber-100 text-amber-900'
+                          }`}
+                        >
+                          Adv · Cl {topicMeta.minClass}+
+                        </span>
+                      )}
+                      {solvedCount === topicEx.length && (
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                    </div>
                   </div>
                   <div
                     className={`text-[11px] ${
@@ -196,6 +357,15 @@ export const GrammarCentreView: React.FC<GrammarCentreViewProps> = ({
                   >
                     {subtitle}
                   </div>
+                  {topicMeta && (
+                    <div
+                      className={`text-[10px] font-semibold ${
+                        isSelected ? 'text-indigo-200' : 'text-slate-400'
+                      }`}
+                    >
+                      Classes {topicMeta.minClass}–{topicMeta.maxClass} · {topicMeta.difficulty}
+                    </div>
+                  )}
                 </button>
               );
             })}
@@ -204,17 +374,76 @@ export const GrammarCentreView: React.FC<GrammarCentreViewProps> = ({
 
         {/* Active Topic Detail & Interactive Drills */}
         <div className="lg:col-span-8 space-y-5">
+          {/* Audio Narration & Written Transcript Bar */}
+          <LessonAudioNarratorBar
+            title={activeContent.topicHeading}
+            medium={narratorMedium}
+            paragraphs={narratorParagraphs}
+            compact
+          />
+
           {/* Concept Rules Card */}
           <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
-            <div className="border-b border-slate-100 pb-4 space-y-1">
-              <div className="text-xs font-semibold text-indigo-700">
-                Topic {activeTopic.order} of 13 · {activeTopic.title}
+            <div className="border-b border-slate-100 pb-4 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-indigo-700">
+                  {activeTopic.title} · {selectedBoard} Board · {selectedClass}
+                </span>
+                {activeMeta && (
+                  <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold">
+                    Classes {activeMeta.minClass}–{activeMeta.maxClass} · {activeMeta.difficulty}
+                  </span>
+                )}
+                {isAdvancedForSelectedClass && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-extrabold">
+                    <Sparkles className="w-3 h-3" />
+                    <span>ADVANCED LEARNING (Recommended from Class {activeMeta.minClass})</span>
+                  </span>
+                )}
               </div>
               <h2 className="text-xl sm:text-2xl font-display font-bold text-slate-900">
                 {activeContent.topicHeading}
               </h2>
               <p className="text-sm text-slate-600">{activeContent.summary}</p>
             </div>
+
+            {/* Visual Grammar Structure Diagram */}
+            {activeMeta && activeMeta.diagramNodes.length > 0 && (
+              <div className="p-4 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-bold text-indigo-950">
+                  <Layers className="w-4 h-4 text-indigo-600" />
+                  <span>Visual Grammar Concept Map ({activeTopic.title})</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                  {activeMeta.diagramNodes.map((node, nIdx) => (
+                    <div
+                      key={nIdx}
+                      className="p-2.5 rounded-xl bg-white border border-indigo-200 shadow-2xs flex items-center gap-2"
+                    >
+                      <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[10px] font-extrabold flex items-center justify-center shrink-0">
+                        {nIdx + 1}
+                      </span>
+                      <span className="text-xs font-bold text-slate-800 leading-snug">{node}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Teacher Classroom Pedagogy Card */}
+            {teacherPedagogyMode && activeMeta && (
+              <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1.5">
+                <div className="flex items-center gap-2 text-xs font-bold text-emerald-950">
+                  <GraduationCap className="w-4 h-4 text-emerald-700" />
+                  <span>
+                    Teacher Classroom Guidance ({selectedBoard} · {selectedClass})
+                  </span>
+                </div>
+                <p className="text-xs text-emerald-900 leading-relaxed font-medium">
+                  {activeMeta.teacherClassroomTip}
+                </p>
+              </div>
+            )}
 
             <div className="space-y-3">
               {activeContent.rules.map((r, idx) => (

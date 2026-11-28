@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { ClassLevel, EducationBoard, SubjectName } from '../../types';
 import { getEffectiveSyllabusForConsumer } from '../../services/centralSyllabusService';
+import { StudyLibrarySpecialHubs } from '../StudyLibrarySpecialHubs';
 
 interface TeacherTeachingStudioPanelProps {
   teacherId: string;
@@ -71,6 +72,10 @@ export const TeacherTeachingStudioPanel: React.FC<TeacherTeachingStudioPanelProp
   const [activeSubject, setActiveSubject] = useState<SubjectName>(
     availableSubjects[0] || 'Mathematics'
   );
+  const [teacherResourceHubMode, setTeacherResourceHubMode] = useState<
+    'none' | 'math_hub' | 'science_diagrams' | 'english_grammar'
+  >('none');
+  const [teacherMedium, setTeacherMedium] = useState<'English' | 'Marathi' | 'Hindi'>('English');
 
   useEffect(() => {
     if (!availableSubjects.includes(activeSubject) && availableSubjects.length > 0) {
@@ -370,6 +375,117 @@ export const TeacherTeachingStudioPanel: React.FC<TeacherTeachingStudioPanelProp
               Verified Syllabus Ready ({verifiedChapters.length} chapters):{' '}
               <span className="text-slate-900 font-bold">{verifiedChapters.slice(0, 3).join(' · ')}</span>
               {verifiedChapters.length > 3 ? ` +${verifiedChapters.length - 3} more` : ''}
+            </div>
+          )}
+        </div>
+
+        {/* Teacher Class-Wise Teaching Materials & Practical Lab Bar */}
+        <div className="pt-3 border-t border-slate-100 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="text-xs font-black text-slate-800">
+                Class-Wise Teaching Materials &amp; Practical Lab ({board} · {classLevel}):
+              </span>
+              <p className="text-[11px] text-slate-500 font-medium">
+                Access shared student lessons with Teacher Classroom Tips, Lab Supervision Notes &amp; Medium Narration.
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-bold text-slate-500">Medium:</span>
+              {(['English', 'Marathi', 'Hindi'] as const).map((med) => (
+                <button
+                  key={med}
+                  type="button"
+                  onClick={() => setTeacherMedium(med)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-black border cursor-pointer ${
+                    teacherMedium === med
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  {med}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setTeacherResourceHubMode((prev) => (prev === 'math_hub' ? 'none' : 'math_hub'))
+              }
+              className={`px-3 py-1.5 rounded-xl text-xs font-black border cursor-pointer ${
+                teacherResourceHubMode === 'math_hub'
+                  ? 'bg-indigo-600 text-white border-indigo-600'
+                  : 'bg-indigo-50 text-indigo-950 border-indigo-200 hover:bg-indigo-100'
+              }`}
+            >
+              Math Library (Tables 1–200, Roots 1–100 &amp; Formulas)
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setTeacherResourceHubMode((prev) =>
+                  prev === 'science_diagrams' ? 'none' : 'science_diagrams'
+                )
+              }
+              className={`px-3 py-1.5 rounded-xl text-xs font-black border cursor-pointer ${
+                teacherResourceHubMode === 'science_diagrams'
+                  ? 'bg-emerald-600 text-white border-emerald-600'
+                  : 'bg-emerald-50 text-emerald-950 border-emerald-200 hover:bg-emerald-100'
+              }`}
+            >
+              Science &amp; EVS + Practical Lab (Classes 8–10)
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setTeacherResourceHubMode((prev) =>
+                  prev === 'english_grammar' ? 'none' : 'english_grammar'
+                )
+              }
+              className={`px-3 py-1.5 rounded-xl text-xs font-black border cursor-pointer ${
+                teacherResourceHubMode === 'english_grammar'
+                  ? 'bg-purple-600 text-white border-purple-600'
+                  : 'bg-purple-50 text-purple-950 border-purple-200 hover:bg-purple-100'
+              }`}
+            >
+              Grammar Series &amp; Hindi/Marathi Poetry Hub
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('grammar-centre')}
+              className="px-3 py-1.5 rounded-xl text-xs font-black bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-300 cursor-pointer"
+            >
+              Full Grammar Centre (17 Topics)
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('essay-writing-centre')}
+              className="px-3 py-1.5 rounded-xl text-xs font-black bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-300 cursor-pointer"
+            >
+              Essay &amp; Writing Series (14 Formats)
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('math-formula-library')}
+              className="px-3 py-1.5 rounded-xl text-xs font-black bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-300 cursor-pointer"
+            >
+              Full Math Library View
+            </button>
+          </div>
+
+          {teacherResourceHubMode !== 'none' && (
+            <div className="pt-2">
+              <StudyLibrarySpecialHubs
+                mode={teacherResourceHubMode}
+                selectedBoard={board}
+                selectedClass={classLevel}
+                selectedMedium={teacherMedium}
+                isTeacherMode={true}
+                onNavigateTab={(tab) => onNavigateTab(tab)}
+              />
             </div>
           )}
         </div>

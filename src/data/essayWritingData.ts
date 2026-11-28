@@ -2,15 +2,29 @@ export type WritingFormatId =
   | 'essay'
   | 'paragraph'
   | 'letter'
-  | 'story'
-  | 'notice'
-  | 'speech'
   | 'application'
-  | 'creative_writing';
+  | 'story'
+  | 'picture_composition'
+  | 'dialogue'
+  | 'notice'
+  | 'report'
+  | 'speech'
+  | 'diary'
+  | 'creative_writing'
+  | 'comprehension'
+  | 'precis_summary';
 
 export type WritingClassTier = 'Classes 1–3' | 'Classes 4–6' | 'Classes 7–8' | 'Classes 9–10';
 
 export type WritingLanguageId = 'english' | 'marathi' | 'hindi';
+
+export interface WritingPracticeExercise {
+  id: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
 
 export interface WritingGuideEntry {
   id: string;
@@ -22,17 +36,24 @@ export interface WritingGuideEntry {
   formatTips: string[];
   vocabularySupport: string[];
   modelComposition: string;
+  practiceExercises?: WritingPracticeExercise[];
 }
 
-export const WRITING_FORMATS: { id: WritingFormatId; label: string; marathi: string; hindi: string }[] = [
-  { id: 'essay', label: 'Essay', marathi: 'निबंध', hindi: 'निबंध' },
-  { id: 'paragraph', label: 'Paragraph', marathi: 'परिच्छेद लेखन', hindi: 'अनुच्छेद लेखन' },
-  { id: 'letter', label: 'Letter (Formal & Informal)', marathi: 'पत्रलेखन', hindi: 'पत्र लेखन' },
-  { id: 'story', label: 'Story', marathi: 'कथा लेखन', hindi: 'कहानी लेखन' },
-  { id: 'notice', label: 'Notice', marathi: 'सूचना फलक', hindi: 'सूचना लेखन' },
-  { id: 'speech', label: 'Speech', marathi: 'भाषण लेखन', hindi: 'भाषण लेखन' },
-  { id: 'application', label: 'Application', marathi: 'अर्ज लेखन', hindi: 'प्रार्थना-पत्र' },
-  { id: 'creative_writing', label: 'Creative Writing', marathi: 'सृजनात्मक लेखन', hindi: 'सृजनात्मक लेखन' },
+export const WRITING_FORMATS: { id: WritingFormatId; label: string; marathi: string; hindi: string; minClass: number; maxClass: number }[] = [
+  { id: 'essay', label: 'Essay Writing', marathi: 'निबंध लेखन', hindi: 'निबंध लेखन', minClass: 1, maxClass: 10 },
+  { id: 'paragraph', label: 'Paragraph Writing', marathi: 'परिच्छेद लेखन', hindi: 'अनुच्छेद लेखन', minClass: 1, maxClass: 10 },
+  { id: 'letter', label: 'Letter Writing (Formal & Informal)', marathi: 'पत्रलेखन', hindi: 'पत्र लेखन', minClass: 3, maxClass: 10 },
+  { id: 'application', label: 'Application Writing', marathi: 'अर्ज लेखन', hindi: 'प्रार्थना-पत्र', minClass: 3, maxClass: 10 },
+  { id: 'story', label: 'Story Writing', marathi: 'कथा लेखन', hindi: 'कहानी लेखन', minClass: 1, maxClass: 10 },
+  { id: 'picture_composition', label: 'Picture Composition', marathi: 'चित्रवर्णन', hindi: 'चित्र वर्णन', minClass: 1, maxClass: 6 },
+  { id: 'dialogue', label: 'Dialogue Writing', marathi: 'संवाद लेखन', hindi: 'संवाद लेखन', minClass: 2, maxClass: 10 },
+  { id: 'notice', label: 'Notice Writing', marathi: 'सूचना फलक', hindi: 'सूचना लेखन', minClass: 5, maxClass: 10 },
+  { id: 'report', label: 'Report Writing', marathi: 'वृत्तांत लेखन', hindi: 'प्रतिवेदन लेखन', minClass: 6, maxClass: 10 },
+  { id: 'speech', label: 'Speech Writing', marathi: 'भाषण लेखन', hindi: 'भाषण लेखन', minClass: 4, maxClass: 10 },
+  { id: 'diary', label: 'Diary Writing', marathi: 'रोजनिशी लेखन', hindi: 'डायरी लेखन', minClass: 4, maxClass: 10 },
+  { id: 'creative_writing', label: 'Creative Writing & Poetry Explanation', marathi: 'सृजनात्मक लेखन व पद्य रसग्रहण', hindi: 'सृजनात्मक लेखन व पद्य भावार्थ', minClass: 1, maxClass: 10 },
+  { id: 'comprehension', label: 'Reading Comprehension', marathi: 'उतारा आकलन', hindi: 'अपठित गद्यांश', minClass: 1, maxClass: 10 },
+  { id: 'precis_summary', label: 'Precis & Summary Writing', marathi: 'सारांश लेखन', hindi: 'सार / संक्षेपण लेखन', minClass: 7, maxClass: 10 },
 ];
 
 export const WRITING_CLASS_TIERS: WritingClassTier[] = [
@@ -394,4 +415,533 @@ export const WRITING_GUIDE_ENTRIES: WritingGuideEntry[] = [
     modelComposition:
       'मैं विज्ञान की एक पुरानी पुस्तक हूँ, जो आज पुस्तकालय की अलमारी के कोने से आपसे बात कर रही हूँ। जब मैं नई छपकर आई थी, तब मेरे चमकीले पन्नों और सुंदर चित्रों को देखकर हर बच्चे की आँखें चमक उठती थीं।\n\nपहले वर्ष रितिका ने मुझे बड़े जतन से जिल्द चढ़ाकर पढ़ा और परीक्षा में पूरे अंक पाए। पर बाद में कुछ लापरवाह हाथों ने मेरे पन्ने मोड़ दिए और स्याही के दाग लगा दिए। फिर भी मुझे इस बात का गर्व है कि मेरी बातें आज भी छात्रों को ज्ञान देती हैं।\n\nमित्रो, पुस्तकों को केवल परीक्षा तक नहीं, बल्कि जीवन-भर का साथी समझकर सहेजिए!',
   },
+
+  // ================= 9. PICTURE COMPOSITION =================
+  {
+    id: 'wr-pic-en-13',
+    format: 'picture_composition',
+    classTier: 'Classes 1–3',
+    language: 'english',
+    title: 'Picture Composition: Children Planting Saplings in the School Park',
+    outlineStructure: [
+      'Observe the overall scene (Where is the picture set?)',
+      'Count and describe the people and their actions in Present Continuous Tense',
+      'Describe background details (trees, watering can, birds, sunshine)',
+      'Concluding message from the picture',
+    ],
+    formatTips: [
+      'Use Present Continuous Tense ("A girl is watering...", "Two boys are digging...") when describing a picture.',
+      'Mention foreground, middle ground, and background elements clearly.',
+    ],
+    vocabularySupport: ['sapling', 'watering can', 'sunshine', 'teamwork', 'greenery'],
+    modelComposition:
+      'This bright picture shows four happy students planting saplings in their school park on a sunny morning. In the foreground, a girl is gently pouring water from a blue watering can onto a young mango sapling. Beside her, a boy is patting fresh soil around the roots while their teacher smiles and holds a wooden signboard that reads "Grow More Trees".\n\nIn the background, tall green trees, colourful flowers, and two chirping birds sitting on a branch make the park look lively. Every child in the picture is working together with care. This picture teaches us that planting and protecting trees keeps our Earth clean and green.',
+  },
+  {
+    id: 'wr-pic-mr-13',
+    format: 'picture_composition',
+    classTier: 'Classes 1–3',
+    language: 'marathi',
+    title: 'चित्रवर्णन: शालेय बागेतील वृक्षारोपण आणि स्वच्छता',
+    outlineStructure: [
+      'चित्रात कोणते ठिकाण दिसत आहे?',
+      'मुले आणि शिक्षक काय करत आहेत?',
+      'मागील बाजूस दिसणारा निसर्ग (झाडे, पक्षी, सूर्य)',
+      'चित्रातून मिळणारा संदेश',
+    ],
+    formatTips: [
+      'चित्रवर्णन नेहमी वर्तमानकाळात ("मुलगी पाणी घालत आहे", "पक्षी उडत आहेत") करावे.',
+      'चित्रातील प्रत्येक घटकाचे बारकाईने निरीक्षण करून ६ ते ८ वाक्ये लिहा.',
+    ],
+    vocabularySupport: ['रोपटे', 'झारी', 'वृक्षारोपण', 'प्रसन्न', 'पर्यावरण'],
+    modelComposition:
+      'हे सुंदर चित्र एका शाळेच्या हिरव्यागार बागेतील आहे. चित्रात चार मुले आणि त्यांच्या शिक्षिका उत्साहाने वृक्षारोपण करत आहेत. एक मुलगी निळ्या झारीने छोट्या रोपट्याला पाणी घालत आहे, तर एक मुलगा रोपाभोवती माती व्यवस्थित दाबत आहे.\n\nमागील बाजूस उंच झाडे, रंगीबेरंगी फुले आणि आकाशात चमकणारा सूर्य दिसत आहे. झाडाच्या फांदीवर दोन चिमण्या आनंदाने बसल्या आहेत. सर्व मुलांच्या चेहऱ्यावर कामाचा आनंद दिसत आहे. "झाडे लावा, झाडे जगवा" हाच अनमोल संदेश हे चित्र आपल्याला देते.',
+  },
+  {
+    id: 'wr-pic-hi-46',
+    format: 'picture_composition',
+    classTier: 'Classes 4–6',
+    language: 'hindi',
+    title: 'चित्र वर्णन: विद्यालय उद्यान में पौधारोपण करते विद्यार्थी',
+    outlineStructure: [
+      'पहला वाक्य: चित्र किस स्थान या अवसर का है',
+      'मध्य भाग: विद्यार्थियों और शिक्षिका की गतिविधियाँ',
+      'पृष्ठभूमि: पेड़, पक्षी, धूप और स्वच्छ वातावरण',
+      'अंतिम वाक्य: चित्र से मिलने वाली प्रेरणा',
+    ],
+    formatTips: [
+      'चित्र वर्णन सदैव वर्तमान काल ("लड़की पौधे को सींच रही है") में लिखें।',
+      'वाक्य सरल, क्रमबद्ध और ५०–७० शब्दों में स्पष्ट होने चाहिए।',
+    ],
+    vocabularySupport: ['पौधारोपण', 'फव्वारा', 'हरियाली', 'सहभागिता', 'प्रसन्नता'],
+    modelComposition:
+      'प्रस्तुत चित्र एक विद्यालय के स्वच्छ एवं हरे-भरे उद्यान का है। इसमें विद्यार्थी अपनी शिक्षिका के मार्गदर्शन में उत्साहपूर्वक पौधारोपण कर रहे हैं। अग्रभाग में एक छात्रा हजारे (वॉटरिंग कैन) से नन्हे पौधे को पानी दे रही है और एक छात्र गड्ढे में मिट्टी भर रहा है।\n\nपृष्ठभूमि में घने वृक्ष, खिले हुए फूल और डाल पर बैठे पक्षी वातावरण को मनमोहक बना रहे हैं। शिक्षिका के हाथ में "वृक्ष लगाओ, धरती बचाओ" की तख्ती दिखाई दे रही है। यह चित्र हमें प्रकृति से प्रेम करने और मिल-जुलकर पर्यावरण की रक्षा करने की प्रेरणा देता है।',
+  },
+
+  // ================= 10. DIALOGUE WRITING =================
+  {
+    id: 'wr-dialogue-en-46',
+    format: 'dialogue',
+    classTier: 'Classes 4–6',
+    language: 'english',
+    title: 'Dialogue Writing: Two Classmates Discussing Preparation for the Science Exhibition',
+    outlineStructure: [
+      'Brief context line setting the scene',
+      'Polite greeting between Speaker A and Speaker B',
+      '6 to 8 natural exchanges sharing ideas, questions & plans',
+      'Positive concluding exchange',
+    ],
+    formatTips: [
+      'Write speaker names followed by a colon (e.g., "Aarav: ...").',
+      'Use natural spoken punctuation—question marks, exclamation marks, and contractions.',
+    ],
+    vocabularySupport: ['prototype', 'demonstration', 'chart paper', 'teamwork', 'confident'],
+    modelComposition:
+      'Setting: Aarav and Meera meet in the school corridor after science period.\n\nAarav: Good afternoon, Meera! Have you finalized our topic for next Friday’s Science Exhibition?\nMeera: Good afternoon, Aarav! Yes, I was thinking we could build a working model of a Rainwater Harvesting and Drip Irrigation system.\nAarav: That’s a wonderful idea! It connects directly to our chapter on Natural Resources.\nMeera: Exactly. I can prepare the rooftop tank and filter model using recycled bottles, while you design the labelled chart showing groundwater recharge.\nAarav: Count me in! Shall we also prepare three short viva explanations for the visiting judges?\nMeera: Definitely. Let’s meet in the library at 3:30 PM today to list the materials.\nAarav: Perfect! Together we’ll make a clear and practical presentation.',
+  },
+  {
+    id: 'wr-dialogue-mr-78',
+    format: 'dialogue',
+    classTier: 'Classes 7–8',
+    language: 'marathi',
+    title: 'संवाद लेखन: झाड आणि पाखरू यांच्यातील काल्पनिक संवाद',
+    outlineStructure: [
+      'प्रस्तावना ओळ: संवादाची पार्श्वभूमी',
+      'सुरुवात: पाखराचे झाडावर येणे व विचारपूस',
+      'मुख्य चर्चा: निसर्ग, सावली, घरटे आणि पर्यावरणाची काळजी',
+      'सकारात्मक समारोप',
+    ],
+    formatTips: [
+      'पात्राच्या नावापुढे अपूर्णविराम (:) देऊन सुटसुटीत संवाद लिहा.',
+      'संवादाची भाषा नैसर्गिक, जिवंत आणि विषयाला धरून असावी.',
+    ],
+    vocabularySupport: ['आसरा', 'किलबिलाट', 'सावली', 'वृक्षतोड', 'कृतज्ञता'],
+    modelComposition:
+      '(सकाळची वेळ. एक इवलेसे पाखरू उडत येऊन जुन्या आंब्याच्या झाडाच्या फांदीवर बसते.)\n\nपाखरू: काय रे आंब्यादादा, आज तुझी पाने वाऱ्यावर किती छान डोलत आहेत! तुझ्या सावलीत आल्यावर माझा सारा थकवा दूर होतो.\nझाड: ये बाळा! तू आणि तुझी मित्रमंडळी माझ्या फांद्यांवर बसून जेव्हा गोड किलबिलाट करता, तेव्हा मलाही खूप आनंद होतो.\nपाखरू: आंब्यादादा, तू आम्हांला घरट्यासाठी सुरक्षित जागा देतोस, गोड फळे देतोस आणि वाटसरूंना थंड सावलीही देतोस. तुला कधीच कंटाळा येत नाही का?\nझाड: अरे, इतरांना देण्यातच तर खरा आनंद आहे! फक्त माणसांनी जंगलतोड थांबवून नवीन रोपे लावली की माझा आनंद द्विगुणित होतो.\nपाखरू: काळजी करू नकोस दादा! मी माझ्या चोचीतून फळांच्या बिया दूरवर नेऊन टाकीन, म्हणजे तिथेही तुझ्यासारखीच नवीन झाडे उगवतील!\nझाड: शाब्बास माझ्या छोट्या मित्रा! तुझ्यासारखे सोबती असल्यावर ही धरती नक्कीच हिरवीगार राहील.',
+  },
+  {
+    id: 'wr-dialogue-hi-78',
+    format: 'dialogue',
+    classTier: 'Classes 7–8',
+    language: 'hindi',
+    title: 'संवाद लेखन: पुस्तक मेले की यात्रा पर दो मित्रों के बीच बातचीत',
+    outlineStructure: [
+      'स्थान व पात्र परिचय',
+      'पुस्तक मेले के अनुभव और देखी गई पुस्तकों का वर्णन',
+      'पसंदीदा विषय (विज्ञान, कहानी, व्याकरण) पर चर्चा',
+      'मिलकर पढ़ने का निश्चय',
+    ],
+    formatTips: [
+      'प्रत्येक संवाद संक्षिप्त, रोचक और विराम-चिह्नों से युक्त हो।',
+      'कम-से-कम ६ से ८ सार्थक संवाद-युग्म अवश्य लिखें।',
+    ],
+    vocabularySupport: ['पुस्तक मेला', 'विश्वकोश', 'प्रेरणादायक', 'शब्दकोश', 'आदान-प्रदान'],
+    modelComposition:
+      '(रविवार की शाम के बाद सोमवार को विद्यालय में रोहन और निखिल की बातचीत)\n\nरोहन: सुप्रभात निखिल! कल तुम प्रगति मैदान के पुस्तक मेले में गए थे न? कैसा रहा अनुभव?\nनिखिल: सुप्रभात रोहन! मेला बहुत ही शानदार था। वहाँ देश-विदेश के सैकड़ों प्रकाशकों के स्टॉल लगे थे।\nरोहन: वाह! तुमने वहाँ से कौन-कौन सी पुस्तकें खरीदीं?\nनिखिल: मैंने डॉ. कलाम की जीवनी, एक सचित्र विज्ञान विश्वकोश और मुंशी प्रेमचंद की चुनी हुई कहानियों का संग्रह खरीदा।\nरोहन: अरे वाह! क्या वहाँ विद्यार्थियों के लिए विशेष छूट भी थी?\nनिखिल: हाँ, विद्यालय पहचान-पत्र दिखाने पर बीस प्रतिशत की छूट मिल रही थी और बाल-साहित्य मंडप में प्रश्नोत्तरी भी हो रही थी।\nरोहन: अगली बार हम दोनों साथ चलेंगे। अभी क्या तुम मुझे प्रेमचंद की कहानियों की पुस्तक पढ़ने के लिए दोगे?\nनिखिल: अवश्य! जैसे ही मैं पहली दो कहानियाँ पूरी करूँगा, हम पुस्तकों का आदान-प्रदान करेंगे।',
+  },
+
+  // ================= 11. REPORT WRITING =================
+  {
+    id: 'wr-report-en-910',
+    format: 'report',
+    classTier: 'Classes 9–10',
+    language: 'english',
+    title: 'Report Writing: Annual Science & Eco-Innovation Exhibition Held at School',
+    outlineStructure: [
+      'Catchy Headline / Title',
+      'Byline (Reported by Name, Student Correspondent) + Dateline (City, Date)',
+      'Lead Paragraph: What, When, Where, and Chief Guest',
+      'Body Paragraph: Highlights of exhibits, student participation & prize distribution',
+    ],
+    formatTips: [
+      'Always write a Report in the Past Tense and mostly in Passive / objective third-person voice.',
+      'Include the Dateline (Place, Date) right at the start of the first paragraph.',
+    ],
+    vocabularySupport: ['inaugurated', 'exhibits', 'sustainable', 'applauded', 'correspondent'],
+    modelComposition:
+      'ANNUAL SCIENCE & ECO-INNOVATION EXHIBITION INSPIRES YOUNG MINDS\nBy Riya Deshmukh, Student Correspondent\n\nPune, 25th November 2026: The Annual Science and Eco-Innovation Exhibition of Model High School, Pune, was organised on 24th November 2026 in the school auditorium from 9:00 AM to 4:00 PM. The event was inaugurated by Dr. S. K. Kulkarni, Senior Scientist at NCL Pune.\n\nOver 140 students from Classes VI to X presented 48 working models across Physics, Chemistry, Biology, and Environmental Conservation. Notable exhibits included an automated drip-irrigation sensor, a low-cost water filtration unit, and an interactive Ohm’s Law circuit board.\n\nParents and students from neighbouring schools visited the stalls and interacted with the young innovators. In his address, the Chief Guest applauded the scientific temper and practical clarity of the participants. The exhibition concluded with the distribution of merit certificates and the National Anthem.',
+  },
+  {
+    id: 'wr-report-mr-910',
+    format: 'report',
+    classTier: 'Classes 9–10',
+    language: 'marathi',
+    title: 'वृत्तांत लेखन: शाळेत उत्साहात साजरा झालेला "वाचन प्रेरणा दिन" सोहळा',
+    outlineStructure: [
+      'आकर्षक शीर्षक',
+      'स्थळ व दिनांक (कार्यक्रमाच्या दुसऱ्या दिवसाची तारीख)',
+      'प्रमुख पाहुणे, अध्यक्ष व उद्घाटन सोहळा',
+      'ग्रंथदिंडी, पुस्तक प्रदर्शन व विद्यार्थ्यांचा सहभाग',
+    ],
+    formatTips: [
+      'वृत्तांत हा घडून गेलेल्या घटनेवर असल्याने संपूर्ण लेखन भूतकाळात असावे.',
+      'कोणतीही काल्पनिक अतिशयोक्ती न करता वस्तुनिष्ठ व नेमकी माहिती लिहा.',
+    ],
+    vocabularySupport: ['वृत्तांत', 'प्रमुख पाहुणे', 'ग्रंथप्रदर्शन', 'उत्स्फूर्त', 'समारोप'],
+    modelComposition:
+      'आदर्श विद्यालयात "वाचन प्रेरणा दिन" उत्साहात संपन्न\n(आमच्या शालेय प्रतिनिधीकडून)\n\nनाशिक, दि. १६ ऑक्टोबर २०२६: भारतरत्न डॉ. ए. पी. जे. अब्दुल कलाम यांच्या जयंतीनिमित्त काल दि. १५ ऑक्टोबर रोजी आदर्श विद्यालय, नाशिक येथे "वाचन प्रेरणा दिन" अत्यंत उत्साहात साजरा करण्यात आला. कार्यक्रमाच्या अध्यक्षस्थानी शाळेच्या मुख्याध्यापिका सौ. मीनाक्षी पाटील होत्या, तर प्रमुख पाहुणे म्हणून प्रसिद्ध बालसाहित्यिक श्री. आनंद जोशी उपस्थित होते.\n\nसकाळी ९ वाजता डॉ. कलाम यांच्या प्रतिमेला पुष्पहार अर्पण करून सोहळ्याची सुरुवात झाली. त्यानंतर शाळेच्या ग्रंथालयातर्फे ५०० हून अधिक निवडक पुस्तकांचे प्रदर्शन भरवण्यात आले होते. इयत्ता ५ वी ते १० वीच्या विद्यार्थ्यांनी एक तास शांततेत सामूहिक वाचन केले व आवडत्या पुस्तकावर दोन मिनिटांत मनोगत व्यक्त केले.\n\n"दररोज किमान दहा पाने वाचणारा विद्यार्थी जीवनात कधीही एकाकी पडत नाही," असे मोलाचे मार्गदर्शन प्रमुख पाहुण्यांनी केले. उपमुख्याध्यापकांच्या आभार प्रदर्शनाने कार्यक्रमाची सांगता झाली.',
+  },
+  {
+    id: 'wr-report-hi-910',
+    format: 'report',
+    classTier: 'Classes 9–10',
+    language: 'hindi',
+    title: 'प्रतिवेदन (रिपोर्ट) लेखन: विद्यालय में वार्षिक खेलकूद दिवस समारोह',
+    outlineStructure: [
+      'शीर्षक एवं स्थान-तिथि',
+      'उद्घाटन एवं मुख्य अतिथि परिचय',
+      'प्रमुख खेल प्रतियोगिताएँ एवं विजेताओं का प्रदर्शन',
+      'पुरस्कार वितरण एवं समापन संदेश',
+    ],
+    formatTips: [
+      'प्रतिवेदन सदैव भूतकाल और अन्य पुरुष (तटस्थ शैली) में लिखा जाता है।',
+      'तिथि, स्थान और मुख्य घटनाओं का क्रम स्पष्ट रखें।',
+    ],
+    vocabularySupport: ['प्रतिवेदन', 'मशाल', 'मार्च-पास्ट', 'खेल-भावना', 'पुरस्कृत'],
+    modelComposition:
+      'राजकीय वरिष्ठ माध्यमिक विद्यालय में वार्षिक खेलकूद दिवस समारोह संपन्न\n\nजयपुर, २५ नवंबर २०२६: कल दिनांक २४ नवंबर २०२६ को हमारे विद्यालय के विशाल क्रीड़ांगन में वार्षिक खेलकूद दिवस बड़े उत्साह और अनुशासन के साथ मनाया गया। समारोह के मुख्य अतिथि जिला खेल अधिकारी श्री महेंद्र सिंह राठौर थे।\n\nप्रातः ८:३० बजे मुख्य अतिथि द्वारा ध्वजारोहण और खेल मशाल प्रज्वलन के साथ कार्यक्रम का शुभारंभ हुआ। चारों सदनों के विद्यार्थियों ने बैंड की धुन पर आकर्षक मार्च-पास्ट प्रस्तुत किया। इसके पश्चात १०० मीटर दौड़, रिले दौड़, लंबी कूद, कबड्डी और खो-खो की रोमांचक प्रतियोगिताएँ संपन्न हुईं।\n\nबालिका वर्ग में कक्षा ९ की छात्रा अनन्या ने दो स्वर्ण पदक जीते, जबकि शिवाजी सदन को सर्वश्रेष्ठ सदन की ट्रॉफी प्रदान की गई। मुख्य अतिथि ने विजेताओं को पदक प्रदान करते हुए खेल-भावना और स्वास्थ्य के महत्व पर प्रकाश डाला। राष्ट्रगान के साथ समारोह संपन्न हुआ।',
+  },
+
+  // ================= 12. DIARY WRITING =================
+  {
+    id: 'wr-diary-en-78',
+    format: 'diary',
+    classTier: 'Classes 7–8',
+    language: 'english',
+    title: 'Diary Entry: Winning First Prize in the Inter-School Debate Competition',
+    outlineStructure: [
+      'Top Left: Day & Date | Top Right/Below: Time (e.g., 9:15 PM)',
+      'Salutation: "Dear Diary,"',
+      'Honest first-person narrative of events, feelings & gratitude',
+      'First-name Sign-off',
+    ],
+    formatTips: [
+      'Always write a Diary Entry in First Person ("I") with sincere personal reflection.',
+      'Include Day, Date, and Time at the top before "Dear Diary,".',
+    ],
+    vocabularySupport: ['nervous', 'rebuttal', 'applause', 'gratitude', 'unforgettable'],
+    modelComposition:
+      'Tuesday, 24th November 2026\n9:15 PM\n\nDear Diary,\n\nToday has been one of the most unforgettable days of my school life! Our team represented the school at the District Inter-School Debate Competition on the topic "Clean Energy Is the Key to Rural Prosperity".\n\nWhen twelve schools gathered in the hall this morning, my hands felt slightly cold with nervousness. However, as soon as I stepped up to the podium, I remembered the points my English teacher had helped me practise. My rebuttal round went smoothly, and the judges appreciated our factual examples on solar water pumps.\n\nWhen our school’s name was announced for the First Prize Trophy, the entire auditorium echoed with applause! My parents and teacher were beaming with pride. Today taught me that thorough preparation turns fear into confidence.\n\nGood night,\nVedant',
+  },
+  {
+    id: 'wr-diary-mr-78',
+    format: 'diary',
+    classTier: 'Classes 7–8',
+    language: 'marathi',
+    title: 'रोजनिशी (डायरी) लेखन: शाळेतील पहिल्या विज्ञान प्रयोगाचा अविस्मरणीय दिवस',
+    outlineStructure: [
+      'दिनांक, वार आणि रात्रीची वेळ',
+      'दिवसभरातील विशेष घटना आणि मनातील भावना',
+      'शिकायला मिळालेला नवीन धडा',
+      'लेखकाचे नाव',
+    ],
+    formatTips: [
+      'रोजनिशी ही स्वतःशी केलेली प्रामाणिक संवाद नोंद असल्याने प्रथम पुरुषी ("मी") लिहावी.',
+      'वरच्या बाजूला वार, दिनांक आणि वेळ स्पष्ट नमूद करावी.',
+    ],
+    vocabularySupport: ['रोजनिशी', 'प्रयोगशाळा', 'सूक्ष्मदर्शक', 'कुतूहल', 'आनंद'],
+    modelComposition:
+      'मंगळवार, दि. २४ नोव्हेंबर २०२६\nवेळ: रात्री ९:०० वाजता\n\nप्रिय रोजनिशी,\n\nआजचा दिवस माझ्यासाठी खूपच आनंददायी आणि कुतूहल जागवणारा ठरला! आज प्रथमच आमच्या विज्ञान शिक्षकांनी आम्हांला शाळेच्या मुख्य विज्ञान प्रयोगशाळेत नेले.\n\nशिक्षकांनी आम्हांला कांद्याच्या पापुद्र्यातील पेशी संयुक्त सूक्ष्मदर्शकाखाली (Compound Microscope) कशा पाहायच्या हे प्रत्यक्ष दाखवले. जेव्हा मी सूक्ष्मदर्शकाच्या भिंगातून पाहिले, तेव्हा विटांच्या भिंतीसारख्या एकसारख्या मांडलेल्या वनस्पती पेशी आणि त्यातील केंद्रक स्पष्ट दिसले! पुस्तकात पाहिलेली आकृती प्रत्यक्ष डोळ्यांनी पाहताना मला विज्ञानाची खरी गंमत समजली.\n\nघरी आल्यावर मी आई-बाबांनाही हा प्रयोग उत्साहाने सांगितला. मोठे झाल्यावर मलाही संशोधक व्हायला नक्कीच आवडेल.\n\nशुभ रात्री,\nप्रणव',
+  },
+  {
+    id: 'wr-diary-hi-78',
+    format: 'diary',
+    classTier: 'Classes 7–8',
+    language: 'hindi',
+    title: 'डायरी लेखन: बाढ़ पीड़ितों की सहायता के लिए विद्यालय अभियान में सहभागिता',
+    outlineStructure: [
+      'तिथि, दिन एवं रात्रि का समय',
+      'संबोधन ("प्रिय डायरी,")',
+      'घटना का अनुभव और मन की सच्ची अनुभूति',
+      'हस्ताक्षर / नाम',
+    ],
+    formatTips: [
+      'डायरी लेखन में आडंबर रहित, सरल और आत्मीय भाषा का प्रयोग करें।',
+    ],
+    vocabularySupport: ['सहायता', 'संवेदना', 'राहत-सामग्री', 'आत्मसंतोष', 'कर्तव्य'],
+    modelComposition:
+      'मंगलवार, २४ नवंबर २०२६\nरात्रि ९:३० बजे\n\nप्रिय डायरी,\n\nआज मेरे मन में एक गहरा आत्मसंतोष और शांति का भाव है। पिछले सप्ताह पड़ोसी जिले के कुछ गाँवों में भारी वर्षा से नुकसान हुआ था। आज हमारे विद्यालय ने पीड़ित परिवारों के लिए राहत-सामग्री एकत्र करने का अभियान चलाया।\n\nमैंने अपनी गुल्लक की बचत से सूखे अनाज, स्वच्छ कपड़े और बच्चों के लिए कॉपियाँ-पेंसिल के पैकेट तैयार किए। हमारी पूरी कक्षा ने मिलकर पचास से अधिक राहत बॉक्स पैक किए और उन्हें जिला राहत वाहन में रखवाया।\n\nप्रधानाचार्य जी ने कहा कि किसी ज़रूरतमंद के चेहरे पर मुस्कान लाना ही सबसे बड़ी शिक्षा है। आज मुझे सेवा और सहयोग के सच्चे आनंद का अनुभव हुआ।\n\nसाक्षी',
+  },
+
+  // ================= 13. READING COMPREHENSION =================
+  {
+    id: 'wr-comp-en-46',
+    format: 'comprehension',
+    classTier: 'Classes 4–6',
+    language: 'english',
+    title: 'Reading Comprehension: Mangroves — Nature’s Coastal Guardians',
+    outlineStructure: [
+      'Step 1: Read the unseen passage carefully once for central theme',
+      'Step 2: Read the questions and underline matching keywords in the passage',
+      'Step 3: Frame answers in your own complete grammatical sentences',
+      'Step 4: Verify vocabulary / synonym-antonym questions from context',
+    ],
+    formatTips: [
+      'Never lift incomplete phrases blindly; write complete sentences in the same tense as the question.',
+      'For title questions, keep the title short (3 to 6 words) reflecting the main idea.',
+    ],
+    vocabularySupport: ['coastal', 'erosion', 'stilt roots', 'nursery', 'shield'],
+    modelComposition:
+      'UNSEEN PASSAGE:\nMangroves are special salt-tolerant trees and shrubs that grow along coastal creeks and river estuaries where fresh water meets the sea. Unlike ordinary land trees, mangroves possess dense tangled stilt roots that rise above water during low tide. These strong roots trap river silt, prevent coastal soil erosion, and act as a natural green shield that absorbs the force of stormy sea waves. Beneath the calm water, mangrove roots provide a safe nursery for young fish, crabs, and migratory birds.\n\nMODEL QUESTION & ANSWER KEY:\n1. Where do mangrove trees grow?\nAns: Mangrove trees grow along coastal creeks and river estuaries where fresh water mixes with seawater.\n\n2. How do mangrove stilt roots protect the coastline?\nAns: Their dense stilt roots trap silt, prevent soil erosion, and absorb the impact of strong sea waves.\n\n3. Find a word from the passage that means "able to bear salt":\nAns: Salt-tolerant.\n\n4. Suggest a suitable title for the passage:\nAns: Mangroves: Nature’s Coastal Shield.',
+    practiceExercises: [
+      {
+        id: 'comp-en-q1',
+        question: 'According to the passage, why are mangrove roots important for marine life?',
+        options: [
+          'They dry up the river estuary',
+          'They provide a safe nursery for young fish, crabs, and birds',
+          'They block all sunlight from reaching the ocean',
+          'They turn seawater into drinking water',
+        ],
+        correctIndex: 1,
+        explanation: 'The passage states that beneath the calm water, mangrove roots provide a safe nursery for young fish, crabs, and migratory birds.',
+      },
+      {
+        id: 'comp-en-q2',
+        question: 'Which word in the passage means "gradual wearing away of soil by water"?',
+        options: ['Estuary', 'Erosion', 'Nursery', 'Tangled'],
+        correctIndex: 1,
+        explanation: '"Erosion" refers to the wearing away of coastal soil by water currents and waves.',
+      },
+    ],
+  },
+  {
+    id: 'wr-comp-mr-78',
+    format: 'comprehension',
+    classTier: 'Classes 7–8',
+    language: 'marathi',
+    title: 'उतारा आकलन: मधमाशा आणि निसर्गाचे चक्र',
+    outlineStructure: [
+      'उतारा शांतपणे दोनदा वाचून मध्यवर्ती कल्पना समजून घ्या',
+      'प्रश्नांतील मुख्य शब्द अधोरेखित करा',
+      'उत्तरे स्वतःच्या पूर्ण वाक्यांत व शुद्ध भाषेत लिहा',
+      'उताऱ्याला समर्पक छोटे शीर्षक द्या',
+    ],
+    formatTips: [
+      'उताऱ्यातील वाक्ये जशीच्या तशी न उतरवता प्रश्नाच्या गरजेनुसार अचूक उत्तर मांडा.',
+    ],
+    vocabularySupport: ['परागीभवन', 'अन्नसुरक्षा', 'परिसंस्था', 'अविभाज्य', 'संवर्धन'],
+    modelComposition:
+      'अपठित उतारा:\nमधमाशा या केवळ मध तयार करणाऱ्या कीटक नसून आपल्या संपूर्ण अन्नसाखळीच्या खऱ्या रक्षक आहेत. फुलांतील मकरंद गोळा करताना मधमाशा एका फुलातील परागकण दुसऱ्या फुलावर पोहोचवतात. या नैसर्गिक प्रक्रियेला "परागीभवन" म्हणतात. जगातील सुमारे सत्तर टक्के फळे, भाज्या आणि तेलबियांचे उत्पादन मधमाशांच्या परागीभवनावरच अवलंबून असते. रासायनिक कीटकनाशकांचा अतिरेकी वापर आणि वृक्षतोड यामुळे मधमाशांच्या संख्येला धोका निर्माण झाला आहे. मधमाशांचे रक्षण करणे म्हणजेच मानवी अन्नसुरक्षेचे रक्षण करणे होय.\n\nआदर्श प्रश्नोत्तरे:\n१) परागीभवन म्हणजे काय?\nउत्तर: फुलांतील मकरंद गोळा करताना मधमाशांमार्फत एका फुलातील परागकण दुसऱ्या फुलावर पोहोचवले जाण्याच्या प्रक्रियेला परागीभवन म्हणतात.\n\n२) मधमाशांच्या संख्येला कोणता धोका निर्माण झाला आहे?\nउत्तर: रासायनिक कीटकनाशकांचा अतिवापर आणि वृक्षतोड यामुळे मधमाशांच्या अस्तित्वाला धोका निर्माण झाला आहे.\n\n३) उताऱ्याला योग्य शीर्षक द्या:\nउत्तर: मधमाशा: निसर्ग आणि अन्नसुरक्षेचे आधारस्तंभ.',
+    practiceExercises: [
+      {
+        id: 'comp-mr-q1',
+        question: 'उताऱ्यानुसार फळे व भाज्यांचे उत्पादन मुख्यतः कोणत्या प्रक्रियेवर अवलंबून असते?',
+        options: ['रासायनिक फवारणीवर', 'मधमाशांच्या परागीभवनावर', 'कृत्रिम गोदामांवर', 'केवळ पावसावर'],
+        correctIndex: 1,
+        explanation: 'उताऱ्यात स्पष्ट केल्याप्रमाणे सुमारे ७०% फळे, भाज्या व तेलबियांचे उत्पादन मधमाशांच्या परागीभवनावर अवलंबून असते.',
+      },
+      {
+        id: 'comp-mr-q2',
+        question: 'फुलांतील गोड रसाला उताऱ्यात कोणता शब्द वापरला आहे?',
+        options: ['परागकण', 'मकरंद', 'अन्नसुरक्षा', 'संवर्धन'],
+        correctIndex: 1,
+        explanation: 'फुलांतील गोड रसाला "मकरंद" (Nectar) म्हणतात.',
+      },
+    ],
+  },
+  {
+    id: 'wr-comp-hi-78',
+    format: 'comprehension',
+    classTier: 'Classes 7–8',
+    language: 'hindi',
+    title: 'अपठित गद्यांश: आत्मनिर्भरता और स्वावलंबन का महत्व',
+    outlineStructure: [
+      'गद्यांश का मूल भाव समझना',
+      'प्रश्नों के उत्तर संक्षिप्त और सटीक वाक्यों में लिखना',
+      'व्याकरणिक प्रश्न (उपसर्ग/प्रत्यय/विलोम) हल करना',
+      'उपयुक्त शीर्षक का चयन',
+    ],
+    formatTips: [
+      'गद्यांश के बाहर से काल्पनिक तथ्य न जोड़ें; उत्तर गद्यांश पर ही आधारित रखें।',
+    ],
+    vocabularySupport: ['स्वावलंबन', 'आत्मविश्वास', 'संकल्प', 'परावलंबी', 'गौरव'],
+    modelComposition:
+      'अपठित गद्यांश:\nस्वावलंबन का अर्थ है—अपने कार्यों के लिए दूसरों का मुँह न ताककर अपने परिश्रम और बुद्धि पर भरोसा रखना। जो विद्यार्थी अपने दैनिक कार्य, अध्ययन और कठिनाइयों का समाधान स्वयं खोजने का अभ्यास करता है, उसके भीतर अटूट आत्मविश्वास जाग्रत होता है। इतिहास साक्षी है कि संकट के समय परावलंबी व्यक्ति घबरा जाते हैं, जबकि स्वावलंबी व्यक्ति धैर्यपूर्वक नया मार्ग बना लेते हैं। स्वावलंबन से न केवल व्यक्तिगत चरित्र सुदृढ़ होता है, अपितु राष्ट्र भी प्रगति के पथ पर अग्रसर होता है।\n\nआदर्श प्रश्नोत्तर:\n१) स्वावलंबन का क्या अर्थ है?\nउत्तर: दूसरों पर निर्भर न रहकर अपने परिश्रम और बुद्धि के बल पर कार्य करना ही स्वावलंबन है।\n\n२) संकट के समय स्वावलंबी व्यक्ति क्या करते हैं?\nउत्तर: संकट के समय स्वावलंबी व्यक्ति घबराने के बजाय धैर्यपूर्वक नया मार्ग खोज लेते हैं।\n\n३) "स्वावलंबी" का विलोम शब्द गद्यांश से चुनकर लिखिए:\nउत्तर: परावलंबी।\n\n४) गद्यांश का उपयुक्त शीर्षक:\nउत्तर: स्वावलंबन: सफलता की कुंजी।',
+    practiceExercises: [
+      {
+        id: 'comp-hi-q1',
+        question: 'गद्यांश के अनुसार किस प्रकार के व्यक्ति संकट आने पर घबरा जाते हैं?',
+        options: ['स्वावलंबी व्यक्ति', 'परावलंबी (दूसरों पर निर्भर) व्यक्ति', 'परिश्रमी छात्र', 'धैर्यवान व्यक्ति'],
+        correctIndex: 1,
+        explanation: 'गद्यांश के अनुसार संकट के समय परावलंबी व्यक्ति घबरा जाते हैं.',
+      },
+      {
+        id: 'comp-hi-q2',
+        question: '"आत्मविश्वास" किस अभ्यास से जाग्रत होता है?',
+        options: [
+          'अपने कार्य दूसरों पर छोड़ने से',
+          'अपने अध्ययन व कठिनाइयों का समाधान स्वयं खोजने के अभ्यास से',
+          'परीक्षा टालने से',
+          'केवल विश्राम करने से',
+        ],
+        correctIndex: 1,
+        explanation: 'स्वयं परिश्रम और समाधान खोजने के अभ्यास से अटूट आत्मविश्वास जाग्रत होता है.',
+      },
+    ],
+  },
+
+  // ================= 14. PRECIS & SUMMARY WRITING =================
+  {
+    id: 'wr-precis-en-910',
+    format: 'precis_summary',
+    classTier: 'Classes 9–10',
+    language: 'english',
+    title: 'Precis & Summary Writing: Digital Hygiene and Focused Study Habits (1/3rd Length)',
+    outlineStructure: [
+      'Give a crisp Title reflecting the core thesis',
+      'Remove examples, repetitions, quotations, and decorative adjectives',
+      'Condense into exactly one-third (1/3rd) of the original word count in Third Person',
+      'Record the final Word Count inside brackets at the bottom',
+    ],
+    formatTips: [
+      'A Precis must NEVER include your personal opinion or direct speech ("I", "we", "you").',
+      'Keep the word count strictly within ±5 words of one-third of the original passage.',
+    ],
+    vocabularySupport: ['concise', 'distraction', 'productivity', 'mindful', 'synthesis'],
+    modelComposition:
+      'ORIGINAL PASSAGE (135 Words):\nModern digital devices offer students instant access to dictionaries, science simulations, and global libraries. However, constant notifications from social media and games fragment human attention deeply. Research shows that whenever a learner checks a phone message in the middle of solving a mathematics problem, the brain takes nearly fifteen minutes to regain its previous depth of concentration. Over time, this habit of multitasking produces mental fatigue and shallow retention. Students can harness technology wisely by practising digital hygiene: keeping phones in another room during fixed study blocks, disabling non-essential alerts, and using screens purposefully for scheduled research rather than passive scrolling. Balanced discipline turns technology from a noisy distraction into a powerful academic ally.\n\nMODEL PRECIS (45 Words — Exactly 1/3rd):\nTitle: Digital Hygiene for Academic Focus\n\nWhile digital tools aid learning, frequent notifications disrupt concentration, cause mental fatigue, and weaken memory retention. By silencing alerts, separating phones during study hours, and using screens purposefully, students can prevent distraction and transform technology into an effective educational support. (42 Words)',
+  },
+  {
+    id: 'wr-precis-mr-910',
+    format: 'precis_summary',
+    classTier: 'Classes 9–10',
+    language: 'marathi',
+    title: 'सारांश लेखन: वेळेचे नियोजन आणि विद्यार्थिदशेतील यश (१/३ सारांश)',
+    outlineStructure: [
+      'मूळ उताऱ्याचे काळजीपूर्वक वाचन व मुख्य मुद्द्यांची नोंद',
+      'अनावश्यक उदाहरणे, अलंकारिक शब्द व पुनरावृत्ती वगळणे',
+      'मूळ उताऱ्याच्या एक-तृतीयांश (१/३) शब्दांत स्वतःच्या भाषेत मांडणी',
+      'समर्पक शीर्षक देणे',
+    ],
+    formatTips: [
+      'सारांश लेखनात मूळ उताऱ्यातील वाक्ये जशीच्या तशी न जोडता विचार स्वतःच्या मोजक्या शब्दांत मांडा.',
+      'सारांशाच्या सुरुवातीला मध्यवर्ती कल्पनेवर आधारित छोटे शीर्षक आवश्यक द्या.',
+    ],
+    vocabularySupport: ['सारांश', 'एक-तृतीयांश', 'वेळोवेळी', 'शिस्त', 'मध्यवर्ती कल्पना'],
+    modelComposition:
+      'मूळ उतारा (१०५ शब्द):\nविद्यार्थिदशेत वेळेचे अचूक नियोजन करणे हा यशाचा सर्वात भक्कम पाया आहे. दिवसाचे चोवीस तास सर्वांनाच समान मिळतात; परंतु जे विद्यार्थी अभ्यास, खेळ, छंद आणि विश्रांती यांचा योग्य समतोल राखतात तेच परीक्षेत व जीवनात आघाडीवर राहतात. आजचा अभ्यास उद्यावर ढकलण्याच्या सवयीमुळे परीक्षेच्या काळात अनावश्यक ताण व भीती निर्माण होते. याउलट दैनंदिन वेळापत्रक पाळल्यास कठीण विषयही सोपे वाटू लागतात आणि आत्मविश्वास वाढतो. म्हणूनच वेळेचा अपव्यय टाळून प्रत्येक क्षणाचा सदुपयोग करणे आवश्यक आहे.\n\nआदर्श १/३ सारांश (३५ शब्द):\nशीर्षक: वेळेचे नियोजन — यशाची गुरुकिल्ली\n\nविद्यार्थ्यांनी दैनंदिन वेळापत्रक आखून अभ्यास, खेळ व विश्रांती यांचा समतोल राखल्यास परीक्षेचा ताण टळतो व आत्मविश्वास वाढतो. काम पुढे न ढकलता वेळेचा सदुपयोग केल्यानेच जीवनात निश्चित यश मिळते. (३२ शब्द)',
+  },
+  {
+    id: 'wr-precis-hi-910',
+    format: 'precis_summary',
+    classTier: 'Classes 9–10',
+    language: 'hindi',
+    title: 'सार / संक्षेपण लेखन: मातृभाषा और बहुभाषिक कौशल का महत्व (१/३ संक्षेपण)',
+    outlineStructure: [
+      'मूल गद्यांश के केंद्रीय भाव की पहचान',
+      'उदाहरण, उद्धरण और दोहराव को हटाना',
+      'मूल शब्दों के एक-तिहाई (१/३) शब्दों में अन्य पुरुष में लेखन',
+      'संक्षिप्त शीर्षक एवं शब्द-संख्या उल्लेख',
+    ],
+    formatTips: [
+      'संक्षेपण सदैव एक ही अनुच्छेद और लगभग एक-तिहाई शब्दों में होना चाहिए।',
+    ],
+    vocabularySupport: ['संक्षेपण', 'केंद्रीय भाव', 'मातृभाषा', 'अभिव्यक्ति', 'सारगर्भित'],
+    modelComposition:
+      'मूल गद्यांश (१०८ शब्द):\nमातृभाषा किसी भी बालक के चिंतन, कल्पना और भावनाओं की प्रथम पाठशाला होती है। जब विद्यार्थी अपनी मातृभाषा में विज्ञान और गणित की मूलभूत अवधारणाएँ समझता है, तो उसकी तार्किक नींव अत्यंत सुदृढ़ बनती है। इसके साथ ही अन्य भारतीय भाषाओं तथा अंग्रेजी का ज्ञान उसे व्यापक विश्व से संवाद करने की क्षमता प्रदान करता है। अपनी भाषा की जड़ों से जुड़े रहकर अन्य भाषाओं को सीखना ही सच्ची बहुभाषिक शिक्षा है, जो व्यक्तित्व को आत्मविश्वास और सांस्कृतिक गौरव से समृद्ध करती है।\n\nआदर्श १/३ संक्षेपण (३६ शब्द):\nशीर्षक: मातृभाषा और बहुभाषिक शिक्षा\n\nमातृभाषा बालक के मौलिक चिंतन और विषयों की गहरी समझ की आधारशिला है। मातृभाषा में मजबूत नींव के साथ अन्य भाषाओं का ज्ञान विद्यार्थी में वैश्विक संवाद-क्षमता, आत्मविश्वास और सांस्कृतिक गौरव का विकास करता है। (३५ शब्द)',
+  },
 ];
+
+export function getWritingEntryTierRange(tier: WritingClassTier): { minClass: number; maxClass: number } {
+  switch (tier) {
+    case 'Classes 1–3':
+      return { minClass: 1, maxClass: 3 };
+    case 'Classes 4–6':
+      return { minClass: 4, maxClass: 6 };
+    case 'Classes 7–8':
+      return { minClass: 7, maxClass: 8 };
+    case 'Classes 9–10':
+      return { minClass: 9, maxClass: 10 };
+  }
+}
+
+export function getWritingEntryExercises(entry: WritingGuideEntry): WritingPracticeExercise[] {
+  if (entry.practiceExercises && entry.practiceExercises.length > 0) {
+    return entry.practiceExercises;
+  }
+  const fmtMeta = WRITING_FORMATS.find((f) => f.id === entry.format);
+  if (entry.language === 'marathi') {
+    return [
+      {
+        id: `${entry.id}-q1`,
+        question: `"${entry.title}" (${fmtMeta?.marathi || entry.format}) लिहिताना खालीलपैकी कोणता नियम सर्वात महत्त्वाचा आहे?`,
+        options: [
+          `${entry.formatTips[0] || 'मुद्देसूद मांडणी व शुद्ध विरामचिन्हांचा वापर करावा.'}`,
+          'कोणताही आराखडा न बनवता विस्कळीत वाक्ये लिहावीत.',
+          'विषयाशी संबंध नसलेली माहिती भरावी.',
+          'विरामचिन्हे पूर्णपणे वगळावीत.',
+        ],
+        correctIndex: 0,
+        explanation: `${fmtMeta?.marathi || 'लेखन'} प्रकारात "${entry.formatTips[0]}" हा नियम पाळल्यास पूर्ण गुण मिळतात.`,
+      },
+      {
+        id: `${entry.id}-q2`,
+        question: `या लेखनात प्रभावी भाषा वापरण्यासाठी खालीलपैकी कोणता शब्दसंग्रह उपयुक्त ठरेल?`,
+        options: [
+          entry.vocabularySupport.slice(0, 3).join(', '),
+          'अशुद्ध व अपूर्ण शब्द',
+          'केवळ इंग्रजी आकडे',
+          'यापैकी नाही',
+        ],
+        correctIndex: 0,
+        explanation: `"${entry.vocabularySupport.join(', ')}" या समर्पक शब्दांमुळे लेखनाचा दर्जा उंचावतो.`,
+      },
+    ];
+  }
+  if (entry.language === 'hindi') {
+    return [
+      {
+        id: `${entry.id}-q1`,
+        question: `"${entry.title}" (${fmtMeta?.hindi || entry.format}) के आदर्श प्रारूप के लिए सबसे आवश्यक नियम कौन-सा है?`,
+        options: [
+          `${entry.formatTips[0] || 'स्पष्ट रूपरेखा और शुद्ध वर्तनी का प्रयोग करें।'}`,
+          'बिना किसी क्रम के अधूरे वाक्य लिखना',
+          'शीर्षक और विराम-चिह्न छोड़ देना',
+          'केवल एक ही शब्द बार-बार दोहराना',
+        ],
+        correctIndex: 0,
+        explanation: `${fmtMeta?.hindi || 'लेखन'} में "${entry.formatTips[0]}" का पालन करने से प्रस्तुति प्रभावशाली बनती है.`,
+      },
+      {
+        id: `${entry.id}-q2`,
+        question: `इस विषय की प्रस्तुति को समृद्ध बनाने के लिए उपयुक्त शब्द-समूह चुनिए:`,
+        options: [
+          entry.vocabularySupport.slice(0, 3).join(', '),
+          'अस्पष्ट एवं अशुद्ध शब्द',
+          'विषय से असंबंधित शब्द',
+          'इनमें से कोई नहीं',
+        ],
+        correctIndex: 0,
+        explanation: `"${entry.vocabularySupport.join(', ')}" शब्दावली विषय को सटीक और सारगर्भित बनाती है.`,
+      },
+    ];
+  }
+  return [
+    {
+      id: `${entry.id}-q1`,
+      question: `Which format rule is essential when writing "${entry.title}" (${fmtMeta?.label || entry.format})?`,
+      options: [
+        entry.formatTips[0] || 'Follow a structured outline with clear paragraphing.',
+        'Skip the heading, date, and punctuation marks completely.',
+        'Mix unrelated topics inside a single sentence.',
+        'Use slang abbreviations instead of full sentences.',
+      ],
+      correctIndex: 0,
+      explanation: `In board and school assessments for ${fmtMeta?.label || entry.format}, following "${entry.formatTips[0]}" ensures full format marks.`,
+    },
+    {
+      id: `${entry.id}-q2`,
+      question: `Which vocabulary set best elevates a composition on "${entry.title}"?`,
+      options: [
+        entry.vocabularySupport.slice(0, 3).join(', '),
+        'stuff, thing, nice, okay',
+        'unpunctuated fragments only',
+        'unrelated numbers',
+      ],
+      correctIndex: 0,
+      explanation: `Using precision vocabulary such as "${entry.vocabularySupport.join(', ')}" strengthens clarity and expression.`,
+    },
+  ];
+}
+

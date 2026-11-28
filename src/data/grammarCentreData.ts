@@ -2,17 +2,21 @@ export type GrammarLanguageId = 'english' | 'marathi' | 'hindi';
 
 export type GrammarTopicId =
   | 'parts_of_speech'
+  | 'nouns_pronouns_verbs_adjectives'
   | 'tenses'
   | 'articles'
   | 'prepositions'
   | 'conjunctions'
+  | 'adverbs'
   | 'subject_verb_agreement'
   | 'active_passive_voice'
   | 'direct_indirect_speech'
   | 'sentence_formation'
+  | 'subject_and_predicate'
   | 'punctuation'
   | 'vocabulary'
   | 'synonyms_antonyms'
+  | 'idioms_and_phrases'
   | 'homophones';
 
 export interface GrammarExerciseItem {
@@ -1128,4 +1132,661 @@ export const GRAMMAR_TOPICS: GrammarTopicModule[] = [
       },
     },
   },
+  {
+    id: 'nouns_pronouns_verbs_adjectives',
+    order: 14,
+    title: 'Nouns, Pronouns, Verbs & Adjectives',
+    marathiTitle: 'नाम, सर्वनाम, विशेषण व क्रियापद (सविस्तर)',
+    hindiTitle: 'संज्ञा, सर्वनाम, विशेषण एवं क्रिया (विस्तार से)',
+    content: {
+      english: {
+        topicHeading: 'Deep Dive: Nouns, Pronouns, Verbs & Adjectives',
+        summary: 'Master the four foundational content word classes—their subtypes, forms, and agreement across Classes 1–10.',
+        rules: [
+          {
+            label: 'Types of Nouns (Proper, Common, Collective, Abstract, Material)',
+            rule: 'Proper names specific entities (Pune, Ganga); Common names general items (city, river); Collective names groups (flock, team); Abstract names qualities/ideas (honesty, bravery); Material names substances (gold, cotton).',
+            example: 'A jury (Collective) praised Riya (Proper) for her honesty (Abstract).',
+          },
+          {
+            label: 'Pronouns (Personal, Possessive, Reflexive, Relative, Demonstrative)',
+            rule: 'Subject pronouns (I, we, he, she, they), Object pronouns (me, us, him, her, them), Reflexive (myself, themselves), Relative (who, which, that).',
+            example: 'The boy who (Relative) solved the puzzle thanked her (Object) himself (Reflexive).',
+          },
+          {
+            label: 'Verbs (Main vs Auxiliary, Transitive vs Intransitive) & Adjectives (Quality, Quantity, Number)',
+            rule: 'Transitive verbs take a direct object ("She kicked the ball"); Intransitive verbs do not ("The baby slept"). Adjectives describe quality (brave), quantity (some water), or number (five books).',
+            example: 'Three (Adj of Number) diligent (Adj of Quality) students wrote (Transitive Verb) essays.',
+          },
+        ],
+        exercises: [
+          {
+            id: 'npva-en-1',
+            question: 'Identify the Abstract Noun and Transitive Verb in: "Wisdom guides every leader."',
+            options: [
+              'Abstract Noun: leader | Transitive Verb: guides',
+              'Abstract Noun: Wisdom | Transitive Verb: guides',
+              'Abstract Noun: every | Transitive Verb: leader',
+              'Abstract Noun: Wisdom | Intransitive Verb: every',
+            ],
+            correctIndex: 1,
+            explanation: '"Wisdom" names an intangible quality (Abstract Noun), and "guides" acts on the direct object "every leader" (Transitive Verb).',
+          },
+          {
+            id: 'npva-en-2',
+            question: 'Which sentence uses a Relative Pronoun and an Adjective of Quality correctly?',
+            options: [
+              'This is the honest student which won the prize.',
+              'This is the honest student who won the prize.',
+              'Him is the honest student whom won.',
+              'Themselves won the honest prize.',
+            ],
+            correctIndex: 1,
+            explanation: '"honest" is an Adjective of Quality and "who" is the Relative Pronoun used for persons.',
+          },
+        ],
+      },
+      marathi: {
+        topicHeading: 'नाम, सर्वनाम, विशेषण व क्रियापद (सविस्तर प्रकार व उदाहरणे)',
+        summary: 'वाक्याचा कणा असणाऱ्या चारही सव्यय (विकारी) शब्दजातींचे उपप्रकार व ओळखण्याची अचूक पद्धत.',
+        rules: [
+          {
+            label: 'नामाचे मुख्य ३ प्रकार (सामान्यनाम, विशेषनाम, भाववाचक नाम)',
+            rule: 'सामान्यनाम एकाच जातीच्या सर्व वस्तूंना (मुलगा, नदी, पर्वत); विशेषनाम विशिष्ट व्यक्ती/स्थळाला (सह्याद्री, गोदावरी); भाववाचक नाम गुण किंवा धर्माला (प्रामाणिकपणा, सौंदर्य, धैर्य).',
+            example: 'हिमालय (विशेषनाम) हा उंच पर्वत (सामान्यनाम) असून त्याची भव्यता (भाववाचक नाम) थक्क करते.',
+          },
+          {
+            label: 'सर्वनाम व विशेषणाचे प्रकार',
+            rule: 'सर्वनामे: पुरुषवाचक (मी, तू, तो), दर्शक (हा, तो), संबंधी (जो-तो), प्रश्नार्थक (कोण, काय). विशेषणे: गुणविशेषण (हुशार), संख्याविशेषण (पाच, दुप्पट), सार्वनामिक विशेषण (माझे घर).',
+            example: 'जो (संबंधी सर्वनाम) प्रामाणिक (गुणविशेषण) असतो, तो यशस्वी होतो.',
+          },
+          {
+            label: 'सकर्मक व अकर्मक क्रियापद',
+            rule: 'ज्या वाक्यात क्रिया पूर्ण होण्यासाठी कर्माची गरज असते ते सकर्मक क्रियापद (रामाने आंबा खाल्ला); कर्माची गरज नसल्यास अकर्मक क्रियापद (बाळ शांत झोपले).',
+            example: 'मीनाने चित्र रंगवले (सकर्मक) | पक्षी आकाशात उडाला (अकर्मक).',
+          },
+        ],
+        exercises: [
+          {
+            id: 'npva-mr-1',
+            question: 'खालीलपैकी "भाववाचक नाम" असलेला पर्याय ओळखा:',
+            options: ['गोदावरी', 'पुस्तक', 'शहाणपणा / नम्रता', 'सैनिक'],
+            correctIndex: 2,
+            explanation: '"शहाणपणा" आणि "नम्रता" हे गुण दाखवणारे शब्द असल्याने ते भाववाचक नाम आहेत.',
+          },
+          {
+            id: 'npva-mr-2',
+            question: '"शेतकऱ्याने शेतात ज्वारी पेरली." या वाक्यातील क्रियापदाचा प्रकार कोणता?',
+            options: ['अकर्मक क्रियापद', 'सकर्मक क्रियापद', 'उभयान्वयी अव्यय', 'केवलप्रयोगी अव्यय'],
+            correctIndex: 1,
+            explanation: 'पेरण्याची क्रिया "ज्वारी" या कर्मावर घडते, म्हणून "पेरली" हे सकर्मक क्रियापद आहे.',
+          },
+        ],
+      },
+      hindi: {
+        topicHeading: 'संज्ञा, सर्वनाम, विशेषण और क्रिया के भेद एवं प्रयोग',
+        summary: 'हिन्दी व्याकरण के चार विकारी शब्द-भेद: लिंग, वचन और कारक के अनुसार इनके रूप व प्रमुख उपभेद.',
+        rules: [
+          {
+            label: 'संज्ञा के भेद (व्यक्तिवाचक, जातिवाचक, भाववाचक, समूहवाचक, द्रव्यवाचक)',
+            rule: 'व्यक्तिवाचक: विशेष नाम (गंगा, भारत); जातिवाचक: संपूर्ण जाति (नदी, देश); भाववाचक: गुण/दशा (बचपन, मिठास, ईमानदारी).',
+            example: 'गंगा (व्यक्तिवाचक) एक पवित्र नदी (जातिवाचक) है जिसकी पवित्रता (भाववाचक) प्रसिद्ध है।',
+          },
+          {
+            label: 'सर्वनाम के ६ भेद एवं विशेषण के ४ भेद',
+            rule: 'सर्वनाम: पुरुषवाचक, निश्चयवाचक, अनिश्चयवाचक, संबंधवाचक, प्रश्नवाचक, निजवाचक। विशेषण: गुणवाचक, संख्यावाचक, परिमाणवाचक (दो लीटर दूध), सार्वनामिक।',
+            example: 'मैं अपने-आप (निजवाचक सर्वनाम) दो किलो (परिमाणवाचक विशेषण) सेब लाया।',
+          },
+          {
+            label: 'सकर्मक और अकर्मक क्रिया',
+            rule: 'क्रिया के साथ "क्या" या "किसे" प्रश्न पूछने पर उत्तर मिले तो सकर्मक क्रिया (मोहन पत्र लिखता है); उत्तर न मिले तो अकर्मक क्रिया (बच्चा हँसता है).',
+            example: 'सीमा ने गीत गाया (सकर्मक क्रिया) | मोर नाचता है (अकर्मक क्रिया).',
+          },
+        ],
+        exercises: [
+          {
+            id: 'npva-hi-1',
+            question: '"मिठास" और "मित्रता" किस प्रकार की संज्ञा हैं?',
+            options: ['व्यक्तिवाचक संज्ञा', 'जातिवाचक संज्ञा', 'भाववाचक संज्ञा', 'द्रव्यवाचक संज्ञा'],
+            correctIndex: 2,
+            explanation: 'ये दोनों गुण या भाव का बोध कराते हैं, अतः भाववाचक संज्ञा हैं.',
+          },
+          {
+            id: 'npva-hi-2',
+            question: '"माँ ने बाज़ार से दो लीटर दूध खरीदा।" — इसमें "दो लीटर" कौन-सा विशेषण है?',
+            options: ['गुणवाचक विशेषण', 'निश्चित परिमाणवाचक विशेषण', 'सार्वनामिक विशेषण', 'प्रश्नवाचक सर्वनाम'],
+            correctIndex: 1,
+            explanation: 'दूध मापने-तौलने वाली वस्तु है और "दो लीटर" उसकी निश्चित मात्रा बताता है, अतः निश्चित परिमाणवाचक विशेषण है.',
+          },
+        ],
+      },
+    },
+  },
+  {
+    id: 'adverbs',
+    order: 15,
+    title: 'Adverbs',
+    marathiTitle: 'क्रियाविशेषण अव्यय',
+    hindiTitle: 'क्रियाविशेषण (अविकारी शब्द)',
+    content: {
+      english: {
+        topicHeading: 'Adverbs: Manner, Time, Place, Frequency & Degree',
+        summary: 'An adverb modifies a verb, an adjective, or another adverb by answering How, When, Where, How often, or To what extent.',
+        rules: [
+          {
+            label: 'Adverbs of Manner (How?) & Place (Where?)',
+            rule: 'Manner shows how an action happens (neatly, bravely, fast, well); Place shows where (here, outside, upstairs, everywhere).',
+            example: 'She explained the theorem clearly (Manner) while standing there (Place).',
+          },
+          {
+            label: 'Adverbs of Time (When?) & Frequency (How often?)',
+            rule: 'Time tells when (today, yesterday, soon, early); Frequency tells how often (always, usually, seldom, never).',
+            example: 'We always (Frequency) revise our formulas early (Time).',
+          },
+          {
+            label: 'Adverbs of Degree & Comparison of Adverbs',
+            rule: 'Degree shows intensity (very, quite, almost, extremely). Short adverbs add -er/-est (fast → faster → fastest); -ly adverbs use more/most (carefully → more carefully).',
+            example: 'Arjun ran faster than yesterday and solved the paper extremely carefully.',
+          },
+        ],
+        exercises: [
+          {
+            id: 'adv-en-1',
+            question: 'Identify the kind of adverb in: "Our school bus arrives punctually every morning."',
+            options: ['Adverb of Place', 'Adverb of Manner', 'Adverb of Degree', 'Interrogative Adverb'],
+            correctIndex: 1,
+            explanation: '"punctually" answers "How does the bus arrive?", so it is an Adverb of Manner.',
+          },
+          {
+            id: 'adv-en-2',
+            question: 'Choose the correct comparative form of the adverb: "Rिया speaks _____ than before."',
+            options: ['more confidently', 'confidentlyer', 'most confident', 'confidentlier'],
+            correctIndex: 0,
+            explanation: 'Adverbs ending in -ly form their comparative degree with "more" ("more confidently").',
+          },
+        ],
+      },
+      marathi: {
+        topicHeading: 'क्रियाविशेषण अव्यय व त्याचे प्रमुख प्रकार',
+        summary: 'क्रियापदाबद्दल विशेष माहिती सांगून जे शब्द अविकारी राहतात, त्यांना क्रियाविशेषण अव्यय म्हणतात.',
+        rules: [
+          {
+            label: 'कालवाचक व स्थलवाचक क्रियाविशेषण अव्यय',
+            rule: 'कालवाचक (केव्हा?): आज, काल, उद्या, नेहमी, वारंवार. स्थलवाचक (कोठे?): येथे, तेथे, वर, खाली, समोर, पलीकडे.',
+            example: 'तो दररोज (कालवाचक) सकाळी मैदानावर (स्थलवाचक) धावतो.',
+          },
+          {
+            label: 'रीतिवाचक व परिमाणवाचक (संख्यावाचक) क्रियाविशेषण अव्यय',
+            rule: 'रीतिवाचक (कसे?): हळू, जलद, सावकाश, आपोआप, टपटप. परिमाणवाचक (किती?): किंचित, भरपूर, अतिशय, मोजके.',
+            example: 'गोगलगाय सावकाश (रीतिवाचक) चालते | त्याने भरपूर (परिमाणवाचक) अभ्यास केला.',
+          },
+        ],
+        exercises: [
+          {
+            id: 'adv-mr-1',
+            question: '"पाऊस टपटप पडत होता." — या वाक्यातील "टपटप" हे कोणत्या प्रकारचे क्रियाविशेषण अव्यय आहे?',
+            options: ['कालवाचक', 'स्थलवाचक', 'रीतिवाचक (अनुकरणदर्शक)', 'परिमाणवाचक'],
+            correctIndex: 2,
+            explanation: 'पाऊस कसा पडत होता (क्रियेची रीत/पद्धत) हे "टपटप" शब्दाने समजते, म्हणून ते रीतिवाचक क्रियाविशेषण अव्यय आहे.',
+          },
+          {
+            id: 'adv-mr-2',
+            question: 'खालीलपैकी "कालवाचक क्रियाविशेषण अव्यय" कोणते?',
+            options: ['पलीकडे', 'नेहमी / वारंवार', 'सावकाश', 'भरपूर'],
+            correctIndex: 1,
+            explanation: '"नेहमी" आणि "वारंवार" हे शब्द क्रिया घडण्याची वेळ किंवा सातत्य दाखवतात.',
+          },
+        ],
+      },
+      hindi: {
+        topicHeading: 'क्रियाविशेषण (कालवाचक, स्थानवाचक, रीतिवाचक व परिमाणवाचक)',
+        summary: 'जो अविकारी शब्द क्रिया की विशेषता (कब, कहाँ, कैसे, कितना) बताते हैं, उन्हें क्रियाविशेषण कहते हैं.',
+        rules: [
+          {
+            label: 'कालवाचक (कब?) एवं स्थानवाचक (कहाँ?) क्रियाविशेषण',
+            rule: 'कालवाचक: आज, कल, प्रतिदिन, अभी, सदा। स्थानवाचक: यहाँ, वहाँ, ऊपर, नीचे, बाहर, भीतर।',
+            example: 'दादाजी प्रतिदिन (कालवाचक) बाहर (स्थानवाचक) टहलते हैं।',
+          },
+          {
+            label: 'रीतिवाचक (कैसे?) एवं परिमाणवाचक (कितना?) क्रियाविशेषण',
+            rule: 'रीतिवाचक: धीरे-धीरे, ध्यानपूर्वक, अचानक, तेज़। परिमाणवाचक: कम, अधिक, पर्याप्त, थोड़ा, उतना।',
+            example: 'छात्र ध्यानपूर्वक (रीतिवाचक) सुनते हैं और कम (परिमाणवाचक) बोलते हैं।',
+          },
+        ],
+        exercises: [
+          {
+            id: 'adv-hi-1',
+            question: '"कछुआ धीरे-धीरे चलता है।" — इसमें "धीरे-धीरे" कौन-सा क्रियाविशेषण है?',
+            options: ['कालवाचक', 'स्थानवाचक', 'रीतिवाचक', 'परिमाणवाचक'],
+            correctIndex: 2,
+            explanation: '"धीरे-धीरे" चलने की रीति (तरीका) बता रहा है, अतः यह रीतिवाचक क्रियाविशेषण है.',
+          },
+          {
+            id: 'adv-hi-2',
+            question: '"उतना खाओ जितना पच सके।" — रेखांकित शब्द किस भेद के अंतर्गत आते हैं?',
+            options: ['परिमाणवाचक क्रियाविशेषण', 'स्थानवाचक क्रियाविशेषण', 'रीतिवाचक क्रियाविशेषण', 'संबंधबोधक'],
+            correctIndex: 0,
+            explanation: '"उतना" और "जितना" क्रिया की मात्रा (परिमाण) दर्शाते हैं.',
+          },
+        ],
+      },
+    },
+  },
+  {
+    id: 'subject_and_predicate',
+    order: 16,
+    title: 'Subject & Predicate',
+    marathiTitle: 'उद्देश्य आणि विधेय (वाक्यपृथक्करण)',
+    hindiTitle: 'उद्देश्य और विधेय (वाक्य के अंग)',
+    content: {
+      english: {
+        topicHeading: 'Subject & Predicate (The Two Pillars of Every Sentence)',
+        summary: 'Every complete sentence consists of a Subject (who or what the sentence is about) and a Predicate (what is said about the subject).',
+        rules: [
+          {
+            label: 'Finding the Subject & Predicate',
+            rule: 'Ask "Who?" or "What?" before the verb to find the Subject. Everything else—including the verb, objects, and modifiers—forms the Predicate.',
+            example: 'The young scientist in the blue coat (Complete Subject) | demonstrated a solar water filter (Complete Predicate).',
+          },
+          {
+            label: 'Subject in Imperative & Interrogative Sentences',
+            rule: 'In commands (Imperative), the subject "You" is understood: "(You) Open page twelve." In questions, transpose to a statement first to spot the subject easily.',
+            example: '"Keep your desk neat." → Subject: (You - implied) | Predicate: "Keep your desk neat."',
+          },
+        ],
+        exercises: [
+          {
+            id: 'sp-en-1',
+            question: 'Identify the Complete Subject in: "The old banyan tree near our school gate gives cool shade."',
+            options: [
+              'gives cool shade',
+              'The old banyan tree near our school gate',
+              'our school gate',
+              'cool shade',
+            ],
+            correctIndex: 1,
+            explanation: 'What gives cool shade? "The old banyan tree near our school gate" is the Complete Subject; "gives cool shade" is the Predicate.',
+          },
+          {
+            id: 'sp-en-2',
+            question: 'What is the subject in the imperative sentence: "Please switch off the classroom fan before leaving."?',
+            options: ['the classroom fan', 'Please', 'You (understood/implied)', 'leaving'],
+            correctIndex: 2,
+            explanation: 'Imperative sentences address the listener directly, so the subject is always an implied "You".',
+          },
+        ],
+      },
+      marathi: {
+        topicHeading: 'उद्देश्य आणि विधेय (वाक्यपृथक्करण)',
+        summary: 'वाक्यात ज्याच्याविषयी माहिती सांगितली जाते त्याला "उद्देश्य" (कर्ता) म्हणतात आणि उद्देश्याविषयी जे सांगितले जाते त्याला "विधेय" म्हणतात.',
+        rules: [
+          {
+            label: 'उद्देश्य (Subject) व उद्देश्यविस्तार',
+            rule: 'वाक्यातील मूळ कर्ता म्हणजे उद्देश्य. कर्त्याबद्दल अधिक माहिती सांगणारे आधीचे विशेषण/शब्द म्हणजे उद्देश्यविस्तार.',
+            example: '"आमचा प्रामाणिक कुत्रा घराचे रक्षण करतो." → उद्देश्य: कुत्रा | उद्देश्यविस्तार: आमचा प्रामाणिक.',
+          },
+          {
+            label: 'विधेय (Predicate) व विधेयविस्तार',
+            rule: 'वाक्यातील मुख्य क्रियापद म्हणजे विधेय. कर्म व क्रियाविशेषणे मिळून विधेय विभाग पूर्ण होतो.',
+            example: 'वरील वाक्यात — कर्म: घराचे रक्षण | मूळ विधेय: करतो.',
+          },
+        ],
+        exercises: [
+          {
+            id: 'sp-mr-1',
+            question: '"हुशार विद्यार्थी दररोज नियमित अभ्यास करतात." या वाक्यातील मुख्य "उद्देश्य" कोणते?',
+            options: ['हुशार', 'विद्यार्थी', 'दररोज नियमित', 'अभ्यास करतात'],
+            correctIndex: 1,
+            explanation: '"विद्यार्थी" हा मुख्य कर्ता (उद्देश्य) आहे आणि "हुशार" हा त्याचा उद्देश्यविस्तार आहे.',
+          },
+          {
+            id: 'sp-mr-2',
+            question: 'वाक्यात उद्देश्याविषयी जे काही विधान केलेले असते त्या भागाला काय म्हणतात?',
+            options: ['उद्देश्यविस्तार', 'विधेय विभाग', 'सर्वनाम', 'केवलप्रयोगी'],
+            correctIndex: 1,
+            explanation: 'कर्त्याविषयी (उद्देश्याविषयी) जे सांगितले जाते त्याला विधेय विभाग म्हणतात.',
+          },
+        ],
+      },
+      hindi: {
+        topicHeading: 'वाक्य के दो प्रमुख अंग: उद्देश्य और विधेय',
+        summary: 'वाक्य में जिसके विषय में कुछ कहा जाए उसे "उद्देश्य" कहते हैं और उद्देश्य के विषय में जो कुछ कहा जाए उसे "विधेय" कहते हैं.',
+        rules: [
+          {
+            label: 'उद्देश्य और उद्देश्य का विस्तार',
+            rule: 'वाक्य का कर्ता "उद्देश्य" होता है। कर्ता की विशेषता बताने वाले शब्द "उद्देश्य का विस्तार" कहलाते हैं।',
+            example: '"परिश्रमी छात्र सदैव प्रथम आते हैं।" → उद्देश्य का विस्तार: परिश्रमी | उद्देश्य: छात्र।',
+          },
+          {
+            label: 'विधेय और विधेय का विस्तार',
+            rule: 'कर्ता के अतिरिक्त कर्म, पूरक, क्रिया और क्रियाविशेषण मिलकर "विधेय" बनाते हैं।',
+            example: '"सदैव प्रथम आते हैं" — यह संपूर्ण भाग विधेय है।',
+          },
+        ],
+        exercises: [
+          {
+            id: 'sp-hi-1',
+            question: '"हिमालय से निकलने वाली गंगा पवित्र नदी है।" — इस वाक्य में मुख्य उद्देश्य क्या है?',
+            options: ['पवित्र नदी है', 'हिमालय से', 'गंगा', 'निकलने वाली'],
+            correctIndex: 2,
+            explanation: 'यहाँ "गंगा" के विषय में बात कही जा रही है, अतः "गंगा" उद्देश्य है और "हिमालय से निकलने वाली" उद्देश्य का विस्तार है.',
+          },
+          {
+            id: 'sp-hi-2',
+            question: '"भारतीय सैनिक वीरतापूर्वक देश की रक्षा करते हैं।" — इसमें विधेय भाग चुनिए:',
+            options: ['भारतीय सैनिक', 'भारतीय', 'वीरतापूर्वक देश की रक्षा करते हैं।', 'सैनिक'],
+            correctIndex: 2,
+            explanation: 'उद्देश्य ("भारतीय सैनिक") को छोड़कर शेष संपूर्ण कथन ("वीरतापूर्वक देश की रक्षा करते हैं") विधेय है.',
+          },
+        ],
+      },
+    },
+  },
+  {
+    id: 'idioms_and_phrases',
+    order: 17,
+    title: 'Idioms, Phrases & Proverbs',
+    marathiTitle: 'वाक्प्रचार आणि म्हणी (अर्थ व वाक्यात उपयोग)',
+    hindiTitle: 'मुहावरे और लोकोक्तियाँ (अर्थ एवं प्रयोग)',
+    content: {
+      english: {
+        topicHeading: 'Idioms, Phrasal Expressions & Proverbs in Academic Writing',
+        summary: 'Idioms carry figurative meanings beyond individual words, while proverbs express timeless truths in a memorable sentence.',
+        rules: [
+          {
+            label: 'Essential Academic Idioms',
+            rule: 'Turn over a new leaf (begin afresh positively) | At the eleventh hour (at the last possible moment) | In black and white (in written proof) | Through thick and thin (in all circumstances).',
+            example: 'Instead of rushing at the eleventh hour, revise one chapter daily.',
+          },
+          {
+            label: 'Classic Proverbs & Their Meanings',
+            rule: 'A stitch in time saves nine (timely action prevents bigger trouble) | Actions speak louder than words | Practice makes perfect | Where there is a will, there is a way.',
+            example: 'Repairing the bicycle brake early proved that a stitch in time saves nine.',
+          },
+        ],
+        exercises: [
+          {
+            id: 'idp-en-1',
+            question: 'What is the meaning of the idiom "to turn over a new leaf"?',
+            options: [
+              'To press dry leaves in a herbarium',
+              'To change one’s habits and make a fresh positive start',
+              'To tear a page from a notebook',
+              'To read a book backwards',
+            ],
+            correctIndex: 1,
+            explanation: '"To turn over a new leaf" means adopting better behaviour or starting afresh.',
+          },
+          {
+            id: 'idp-en-2',
+            question: 'Which proverb means "Fixing a small problem immediately prevents it from becoming huge later"?',
+            options: [
+              'Too many cooks spoil the broth',
+              'A stitch in time saves nine',
+              'All that glitters is not gold',
+              'Look before you leap',
+            ],
+            correctIndex: 1,
+            explanation: '"A stitch in time saves nine" highlights timely care.',
+          },
+        ],
+      },
+      marathi: {
+        topicHeading: 'निवडक मराठी वाक्प्रचार आणि म्हणी',
+        summary: 'शब्दांच्या वाच्यार्थापेक्षा वेगळा विशिष्ट अर्थ व्यक्त करणाऱ्या शब्दसमूहाला वाक्प्रचार म्हणतात, तर अनुभवाचे सार मांडणाऱ्या छोट्या वाक्याला म्हण म्हणतात.',
+        rules: [
+          {
+            label: 'महत्त्वाचे वाक्प्रचार व वाक्यात उपयोग',
+            rule: '१) जिवाचे रान करणे = खूप कष्ट करणे | २) सोने होणे = सार्थक होणे | ३) कानाडोळा करणे = दुर्लक्ष करणे | ४) अंगावर मूठभर मांस चढणे = अभिमानाने धन्य वाटणे.',
+            example: 'मुलाचे परीक्षेतील यश पाहून आई-वडिलांच्या अंगावर मूठभर मांस चढले.',
+          },
+          {
+            label: 'प्रसिद्ध मराठी म्हणी व अर्थ',
+            rule: '१) थेंबे थेंबे तळे साचे = छोट्या बचतीतून मोठा संग्रह होतो | २) प्रयत्नांती परमेश्वर = कष्टाने अशक्य गोष्टही साध्य होते | ३) नाव मोठे लक्षण खोटे = भपका मोठा पण प्रत्यक्ष गुण नाही.',
+            example: 'दररोज दोन नवीन शब्द शिकल्याने वर्षभरात मोठा शब्दसंग्रह तयार होतो; यालाच म्हणतात थेंबे थेंबे तळे साचे!',
+          },
+        ],
+        exercises: [
+          {
+            id: 'idp-mr-1',
+            question: '"जिवाचे रान करणे" या वाक्प्रचाराचा योग्य अर्थ कोणता?',
+            options: ['जंगलात फिरायला जाणे', 'खूप परिश्रम / अतोनात कष्ट करणे', 'घाबरून पळून जाणे', 'दुर्लक्ष करणे'],
+            correctIndex: 1,
+            explanation: '"जिवाचे रान करणे" म्हणजे एखादे ध्येय गाठण्यासाठी अतोनात कष्ट करणे.',
+          },
+          {
+            id: 'idp-mr-2',
+            question: '"दिसायला मोठा दिखावा पण प्रत्यक्षात गुण नसणे" या अर्थाची म्हण ओळखा:',
+            options: [
+              'अंथरूण पाहून पाय पसरावे',
+              'नाव मोठे लक्षण खोटे',
+              'थेंबे थेंबे तळे साचे',
+              'इकडे आड तिकडे विहीर',
+            ],
+            correctIndex: 1,
+            explanation: 'बाहेरून मोठेपणाचा आव आणणे पण प्रत्यक्षात कृती शून्य असणे म्हणजे "नाव मोठे लक्षण खोटे".',
+          },
+        ],
+      },
+      hindi: {
+        topicHeading: 'प्रमुख हिन्दी मुहावरे और लोकोक्तियाँ (कहावतें)',
+        summary: 'मुहावरा वाक्यांश होता है जो लाक्षणिक अर्थ देता है, जबकि लोकोक्ति संपूर्ण स्वतंत्र वाक्य होती है जो लोक-अनुभव व्यक्त करती है.',
+        rules: [
+          {
+            label: 'परीक्षापयोगी प्रमुख मुहावरे',
+            rule: '१) आकाश-पाताल एक करना = अत्यधिक परिश्रम करना | २) गागर में सागर भरना = थोड़े शब्दों में बहुत गहरी बात कहना | ३) घी के दीये जलाना = अत्यंत प्रसन्न होना / उत्सव मनाना.',
+            example: 'कबीरदास जी ने अपने दोहों में गागर में सागर भर दिया है।',
+          },
+          {
+            label: 'प्रसिद्ध लोकोक्तियाँ (कहावतें)',
+            rule: '१) अधजल गगरी छलकत जाए = कम ज्ञानी द्वारा अधिक दिखावा करना | २) एक पंथ दो काज = एक प्रयास से दो काम पूरे होना | ३) होनहार बिरवान के होत चीकने पात = प्रतिभाशाली के गुण बचपन में ही दिख जाते हैं।',
+            example: 'पुस्तकालय जाने से पुस्तक भी मिल गई और मित्र से भेंट भी हो गई—इसे कहते हैं एक पंथ दो काज।',
+          },
+        ],
+        exercises: [
+          {
+            id: 'idp-hi-1',
+            question: '"गागर में सागर भरना" मुहावरे का सही अर्थ क्या है?',
+            options: [
+              'घड़े में समुद्र का पानी भरना',
+              'थोड़े शब्दों में बहुत गहरी और व्यापक बात कहना',
+              'व्यर्थ की बातें करना',
+              'बहुत तेज़ दौड़ना',
+            ],
+            correctIndex: 1,
+            explanation: 'कम शब्दों में सारगर्भित और बड़ा भाव व्यक्त करना ही "गागर में सागर भरना" है.',
+          },
+          {
+            id: 'idp-hi-2',
+            question: '"कम ज्ञान होने पर अधिक दिखावा करना" — इस अर्थ के लिए उपयुक्त लोकोक्ति चुनिए:',
+            options: [
+              'अधजल गगरी छलकत जाए',
+              'नाच न जाने आँगन टेढ़ा',
+              'एक अनार सौ बीमार',
+              'आम के आम गुठलियों के दाम',
+            ],
+            correctIndex: 0,
+            explanation: '"अधजल गगरी छलकत जाए" का अर्थ है अधूरा ज्ञान रखने वाले का अधिक शेखी बघारना.',
+          },
+        ],
+      },
+    },
+  },
 ];
+
+export type GrammarDifficultyLevel = 'Foundation' | 'Standard' | 'Advanced';
+
+export interface GrammarTopicClassMeta {
+  topicId: GrammarTopicId;
+  minClass: number;
+  maxClass: number;
+  difficulty: GrammarDifficultyLevel;
+  boards: ('Maharashtra' | 'CBSE' | 'ICSE')[];
+  diagramNodes: string[];
+  teacherClassroomTip: string;
+}
+
+export const GRAMMAR_TOPIC_CLASS_METADATA: Record<GrammarTopicId, GrammarTopicClassMeta> = {
+  parts_of_speech: {
+    topicId: 'parts_of_speech',
+    minClass: 1,
+    maxClass: 10,
+    difficulty: 'Foundation',
+    boards: ['Maharashtra', 'CBSE', 'ICSE'],
+    diagramNodes: ['Noun & Pronoun', 'Verb & Adverb', 'Adjective', 'Preposition, Conjunction & Interjection'],
+    teacherClassroomTip: 'Use colour-coded flash cards on the blackboard (Blue = Noun, Red = Verb, Green = Adjective) so students visually classify words inside a live sentence.',
+  },
+  nouns_pronouns_verbs_adjectives: {
+    topicId: 'nouns_pronouns_verbs_adjectives',
+    minClass: 1,
+    maxClass: 10,
+    difficulty: 'Foundation',
+    boards: ['Maharashtra', 'CBSE', 'ICSE'],
+    diagramNodes: ['Noun (Naming)', 'Pronoun (Replacing)', 'Adjective (Describing)', 'Verb (Action / State)'],
+    teacherClassroomTip: 'For Classes 1–4 focus on Proper vs Common nouns and simple action verbs; for Classes 5–10 introduce Abstract nouns, Relative pronouns, and Transitive vs Intransitive verbs.',
+  },
+  tenses: {
+    topicId: 'tenses',
+    minClass: 2,
+    maxClass: 10,
+    difficulty: 'Standard',
+    boards: ['Maharashtra', 'CBSE', 'ICSE'],
+    diagramNodes: ['Past Tense (Completed)', 'Present Tense (Now / Habit)', 'Future Tense (Upcoming)', 'Simple · Continuous · Perfect'],
+    teacherClassroomTip: 'Draw a horizontal timeline on the board (Yesterday ← Today → Tomorrow) and transform a single sentence across all 12 aspect slots.',
+  },
+  articles: {
+    topicId: 'articles',
+    minClass: 1,
+    maxClass: 10,
+    difficulty: 'Foundation',
+    boards: ['Maharashtra', 'CBSE', 'ICSE'],
+    diagramNodes: ['Indefinite "a" (Consonant Sound)', 'Indefinite "an" (Vowel Sound)', 'Definite "the" (Specific / Unique)', 'Zero Article (Proper / Abstract)'],
+    teacherClassroomTip: 'Emphasize vowel SOUND rather than vowel letter using pairs like "an hour" vs "a university", and explain Marathi/Hindi equivalents via gender/case markers.',
+  },
+  prepositions: {
+    topicId: 'prepositions',
+    minClass: 2,
+    maxClass: 10,
+    difficulty: 'Foundation',
+    boards: ['Maharashtra', 'CBSE', 'ICSE'],
+    diagramNodes: ['Time (at / on / in)', 'Place (in / on / under / between)', 'Direction (to / into / across)', 'Marathi/Hindi Postpositions (त, वर, में, पर)'],
+    teacherClassroomTip: 'Demonstrate spatial prepositions physically with a duster and chalk box (on, in, above, beside, between) before moving to time prepositions.',
+  },
+  conjunctions: {
+    topicId: 'conjunctions',
+    minClass: 3,
+    maxClass: 10,
+    difficulty: 'Standard',
+    boards: ['Maharashtra', 'CBSE', 'ICSE'],
+    diagramNodes: ['Coordinating (and, but, or, so)', 'Subordinating (because, although, if)', 'Correlative (either...or, not only...but also)', 'Clause Linker'],
+    teacherClassroomTip: 'Give students two short simple sentences on slips of paper and ask them to join them using contrasting conjunctions ("and" vs "but" vs "because").',
+  },
+  adverbs: {
+    topicId: 'adverbs',
+    minClass: 3,
+    maxClass: 10,
+    difficulty: 'Standard',
+    boards: ['Maharashtra', 'CBSE', 'ICSE'],
+    diagramNodes: ['Manner (How?)', 'Time (When?)', 'Place (Where?)', 'Frequency & Degree (How often / How much?)'],
+    teacherClassroomTip: 'Ask one student to walk or read in different styles (slowly, cheerfully, softly) so the class guesses the Adverb of Manner in all three languages.',
+  },
+  subject_and_predicate: {
+    topicId: 'subject_and_predicate',
+    minClass: 2,
+    maxClass: 10,
+    difficulty: 'Foundation',
+    boards: ['Maharashtra', 'CBSE', 'ICSE'],
+    diagramNodes: ['Complete Subject (Who / What)', 'Subject Attribute (उद्देश्यविस्तार)', 'Main Verb (मूळ विधेय)', 'Object & Modifiers (विधेयविस्तार)'],
+    teacherClassroomTip: 'Teach the vertical slash technique ("The diligent girl / solved all ten equations") so learners separate उद्देश्य and विधेय before parsing clauses.',
+  },
+  subject_verb_agreement: {
+    topicId: 'subject_verb_agreement',
+    minClass: 4,
+    maxClass: 10,
+    difficulty: 'Standard',
+    boards: ['Maharashtra', 'CBSE', 'ICSE'],
+    diagramNodes: ['Singular Subject → Singular Verb', 'Plural Subject → Plural Verb', 'Either/Neither & Each Rules', 'कर्तरी · कर्मणी · भावे प्रयोग'],
+    teacherClassroomTip: 'Highlight the distance trap where a prepositional phrase sits between subject and verb ("The basket of apples IS heavy"), and link Marathi/Hindi प्रयोग.',
+  },
+  active_passive_voice: {
+    topicId: 'active_passive_voice',
+    minClass: 6,
+    maxClass: 10,
+    difficulty: 'Advanced',
+    boards: ['Maharashtra', 'CBSE', 'ICSE'],
+    diagramNodes: ['Active: Subject → Verb → Object', 'Passive: Object → be + V3 → by Subject', 'Tense Preservation Rule', 'कर्तृवाच्य → कर्मवाच्य → भाववाच्य'],
+    teacherClassroomTip: 'Reserved for Classes 6–10 core grammar: enforce the 3-step swap arrow diagram (Subject ↔ Object, insert appropriate "to be" form, convert verb to Past Participle V3).',
+  },
+  direct_indirect_speech: {
+    topicId: 'direct_indirect_speech',
+    minClass: 6,
+    maxClass: 10,
+    difficulty: 'Advanced',
+    boards: ['Maharashtra', 'CBSE', 'ICSE'],
+    diagramNodes: ['Reporting Verb (said / told / asked)', 'Conjunction (that / if / wh-word / की / कि)', 'Pronoun & Tense Backshift', 'Time & Place Marker Shift'],
+    teacherClassroomTip: 'Reserved for Classes 6–10: use two students in role-play (Speaker A makes a statement, Speaker B reports it to the class) to make pronoun & tense shifts intuitive.',
+  },
+  sentence_formation: {
+    topicId: 'sentence_formation',
+    minClass: 1,
+    maxClass: 10,
+    difficulty: 'Foundation',
+    boards: ['Maharashtra', 'CBSE', 'ICSE'],
+    diagramNodes: ['Declarative & Interrogative', 'Imperative & Exclamatory', 'Simple (केवल / सरल)', 'Compound & Complex (संयुक्त व मिश्र)'],
+    teacherClassroomTip: 'For Classes 1–4 focus on word order (SVO in English vs SOV in Marathi/Hindi) and the 4 sentence functions; for Classes 5–10 teach Simple, Compound, and Complex clause synthesis.',
+  },
+  punctuation: {
+    topicId: 'punctuation',
+    minClass: 1,
+    maxClass: 10,
+    difficulty: 'Foundation',
+    boards: ['Maharashtra', 'CBSE', 'ICSE'],
+    diagramNodes: ['Full Stop / पूर्णविराम (. / ।)', 'Comma & Semicolon (, / ;)', 'Question & Exclamation (? / !)', 'Quotation Marks & Apostrophe (“ ” / ’)'],
+    teacherClassroomTip: 'Write an unpunctuated paragraph on the board and let students hear how reading without pauses changes meaning ("Let’s eat, Grandma!" vs "Let’s eat Grandma!").',
+  },
+  vocabulary: {
+    topicId: 'vocabulary',
+    minClass: 1,
+    maxClass: 10,
+    difficulty: 'Foundation',
+    boards: ['Maharashtra', 'CBSE', 'ICSE'],
+    diagramNodes: ['Root Word', 'Prefixes (उपसर्ग: un-, अ-, सु-)', 'Suffixes (प्रत्यय: -ful, -इक, -दार)', 'One-Word Substitutions'],
+    teacherClassroomTip: 'Maintain a weekly class word-wall where students build 4 word-family derivatives from a single root word across English, Marathi, and Hindi.',
+  },
+  synonyms_antonyms: {
+    topicId: 'synonyms_antonyms',
+    minClass: 1,
+    maxClass: 10,
+    difficulty: 'Foundation',
+    boards: ['Maharashtra', 'CBSE', 'ICSE'],
+    diagramNodes: ['Target Word', 'Synonyms (= समानार्थी / पर्यायवाची)', 'Antonyms (× विरुद्धार्थी / विलोम)', 'Contextual Sentence Usage'],
+    teacherClassroomTip: 'Pair every new textbook reading passage with a 3-column notebook drill: Word → Synonym (=) → Antonym (×).',
+  },
+  idioms_and_phrases: {
+    topicId: 'idioms_and_phrases',
+    minClass: 3,
+    maxClass: 10,
+    difficulty: 'Standard',
+    boards: ['Maharashtra', 'CBSE', 'ICSE'],
+    diagramNodes: ['Literal Phrase', 'Figurative Meaning (वाक्प्रचार / मुहावरा)', 'Proverbial Wisdom (म्हण / लोकोक्ति)', 'Board Exam Sentence Application'],
+    teacherClassroomTip: 'Remind students that in Marathi and Hindi board exams, after writing the meaning of a वाक्प्रचार/मुहावरा, the original idiom (not its meaning) must be used inside the sample sentence.',
+  },
+  homophones: {
+    topicId: 'homophones',
+    minClass: 2,
+    maxClass: 10,
+    difficulty: 'Standard',
+    boards: ['Maharashtra', 'CBSE', 'ICSE'],
+    diagramNodes: ['Identical Pronunciation', 'Spelling Contrast (e.g., Stationary vs Stationery)', 'हृस्व-दीर्घ भेद (दिन × दीन)', 'Paired Sentence Verification'],
+    teacherClassroomTip: 'Use memory anchors like "stationERY = papER" and "दीन (दीर्घ ई) = गरीब" so students never confuse look-alike words under exam pressure.',
+  },
+};
+
+export function parseClassNumberFromLabel(classLabel?: string): number {
+  if (!classLabel) return 8;
+  const match = classLabel.match(/\d+/);
+  if (!match) return 8;
+  const num = parseInt(match[0], 10);
+  return Number.isFinite(num) && num >= 1 && num <= 12 ? num : 8;
+}
+

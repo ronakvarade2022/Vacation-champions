@@ -4069,6 +4069,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                     mode={activeSectionTab}
                     selectedBoard={selectedBoard}
                     selectedClass={selectedClass}
+                    selectedMedium={effectiveMedium}
                     onNavigateTab={(tab) => onNavigateTab(tab)}
                   />
                 </div>
@@ -4131,6 +4132,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
               mode={activeSectionTab as 'math_hub' | 'science_diagrams' | 'english_grammar' | 'scholarship_olympiad'}
               selectedBoard={selectedBoard}
               selectedClass={selectedClass}
+              selectedMedium={effectiveMedium}
               onNavigateTab={(tab) => onNavigateTab(tab)}
             />
           ) : inlineAdditional ? (
