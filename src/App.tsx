@@ -496,7 +496,7 @@ const AppContent: React.FC = () => {
   useEffect(() => {
     if (!hadExplicitAuthModalActionRef.current || !currentUser?.uid) return;
 
-    if (activeRole === 'admin' && currentUser?.role === 'admin' && (currentTab === 'public-home' || currentTab === 'explore-zone' || currentTab === 'dashboard' || currentTab === 'portal-landing')) {
+    if (activeRole === 'admin' && currentUser?.role === 'admin' && currentTab !== 'admin') {
       hadExplicitAuthModalActionRef.current = false;
       setCurrentTab('admin');
       return;

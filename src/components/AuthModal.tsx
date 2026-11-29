@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  X, User, Lock, Phone, Mail, School, GraduationCap, ShieldAlert,
+  X, User, Lock, Phone, Mail, School, GraduationCap, ShieldAlert, ShieldCheck,
   Sparkles, CheckCircle2, Eye, EyeOff, ArrowLeft, KeyRound, Gift, MapPin
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -1134,6 +1134,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   const activePortalMeta = (() => {
+    if (tab === 'admin') {
+      return {
+        role: 'student' as const,
+        loginTab: 'admin' as const,
+        portalName: 'Admin Portal',
+        icon: '🛡️',
+        gradient: 'from-slate-900 via-indigo-950 to-slate-900',
+        accentText: 'text-slate-900',
+        loginHeading: 'Admin Portal Login',
+        registerHeading: 'Admin Portal',
+        loginInstruction: 'Sign in with your authorized Administrator account to access the Admin Dashboard.',
+        registerInstruction: 'Authorized Administrator access only.',
+      };
+    }
+
     const role =
       tab === 'login'
         ? 'student'
@@ -2638,6 +2653,25 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           {/* ==================== ADMIN TAB ==================== */}
           {tab === 'admin' && (
             <form onSubmit={handleAdminSubmit} className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTab('login');
+                    setError('');
+                    setSuccessMsg('');
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 hover:underline cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Back to Portal Login</span>
+                </button>
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-900 text-amber-300 text-[10px] font-black uppercase">
+                  <ShieldCheck className="w-3 h-3" />
+                  <span>Authorized Only</span>
+                </span>
+              </div>
+
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                   Authorized Administrator Email
@@ -2646,7 +2680,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   type="email"
                   value={adminEmail}
                   onChange={(e) => setAdminEmail(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-rose-500 focus:outline-none text-sm"
+                  placeholder="Enter authorized administrator email"
+                  className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-slate-900 focus:outline-none text-sm"
                   required
                 />
               </div>
@@ -2659,17 +2694,42 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   value={adminPassword}
                   onChange={(e) => setAdminPassword(e.target.value)}
                   placeholder="Enter admin password"
-                  className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-rose-500 focus:outline-none text-sm"
+                  className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-slate-900 focus:outline-none text-sm"
+                  required
                 />
               </div>
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full py-3.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl shadow-lg transition-all cursor-pointer"
+                className="w-full py-3.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-bold rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
-                Unlock Admin Dashboard
+                <ShieldCheck className="w-4 h-4 text-amber-300" />
+                <span>{isLoading ? 'Verifying Admin...' : 'Unlock Admin Dashboard'}</span>
               </button>
             </form>
+          )}
+
+          {/* Direct Admin Portal Access Button on Main Login Screen */}
+          {(tab === 'login' ||
+            tab === 'teacher' ||
+            tab === 'parent' ||
+            tab === 'school_admin' ||
+            tab === 'institute_admin') && (
+            <div className="mt-5 pt-4 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={() => {
+                  setError('');
+                  setSuccessMsg('');
+                  setTab('admin');
+                }}
+                data-testid="auth-modal-admin-login-btn"
+                className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 hover:from-slate-800 hover:to-indigo-900 text-white border border-slate-700 shadow-md flex items-center justify-center gap-2.5 text-xs sm:text-sm font-black tracking-wide transition-all cursor-pointer"
+              >
+                <ShieldCheck className="w-4 h-4 text-amber-300 shrink-0" />
+                <span>ADMIN LOGIN</span>
+              </button>
+            </div>
           )}
         </div>
       </div>

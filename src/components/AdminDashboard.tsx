@@ -227,6 +227,83 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   Database,
 };
 
+const CATEGORY_CARD_THEMES: Record<
+  AdminCategoryId,
+  {
+    cardBg: string;
+    border: string;
+    hoverBorder: string;
+    titleHover: string;
+    accentText: string;
+    divider: string;
+  }
+> = {
+  registration_users: {
+    cardBg: 'bg-gradient-to-br from-indigo-50/90 via-white to-sky-50/70',
+    border: 'border-indigo-200/90',
+    hoverBorder: 'hover:border-indigo-400',
+    titleHover: 'group-hover:text-indigo-700',
+    accentText: 'text-indigo-700',
+    divider: 'border-indigo-100',
+  },
+  academic_management: {
+    cardBg: 'bg-gradient-to-br from-amber-50/90 via-white to-orange-50/70',
+    border: 'border-amber-200/90',
+    hoverBorder: 'hover:border-amber-400',
+    titleHover: 'group-hover:text-amber-700',
+    accentText: 'text-amber-700',
+    divider: 'border-amber-100',
+  },
+  student_learning: {
+    cardBg: 'bg-gradient-to-br from-emerald-50/90 via-white to-teal-50/70',
+    border: 'border-emerald-200/90',
+    hoverBorder: 'hover:border-emerald-400',
+    titleHover: 'group-hover:text-emerald-700',
+    accentText: 'text-emerald-700',
+    divider: 'border-emerald-100',
+  },
+  teacher_management: {
+    cardBg: 'bg-gradient-to-br from-cyan-50/90 via-white to-teal-50/70',
+    border: 'border-cyan-200/90',
+    hoverBorder: 'hover:border-cyan-400',
+    titleHover: 'group-hover:text-cyan-700',
+    accentText: 'text-cyan-700',
+    divider: 'border-cyan-100',
+  },
+  finance_subscriptions: {
+    cardBg: 'bg-gradient-to-br from-purple-50/90 via-white to-fuchsia-50/70',
+    border: 'border-purple-200/90',
+    hoverBorder: 'hover:border-purple-400',
+    titleHover: 'group-hover:text-purple-700',
+    accentText: 'text-purple-700',
+    divider: 'border-purple-100',
+  },
+  reports_analytics: {
+    cardBg: 'bg-gradient-to-br from-sky-50/90 via-white to-blue-50/70',
+    border: 'border-sky-200/90',
+    hoverBorder: 'hover:border-sky-400',
+    titleHover: 'group-hover:text-sky-700',
+    accentText: 'text-sky-700',
+    divider: 'border-sky-100',
+  },
+  communication: {
+    cardBg: 'bg-gradient-to-br from-rose-50/90 via-white to-pink-50/70',
+    border: 'border-rose-200/90',
+    hoverBorder: 'hover:border-rose-400',
+    titleHover: 'group-hover:text-rose-700',
+    accentText: 'text-rose-700',
+    divider: 'border-rose-100',
+  },
+  website_system: {
+    cardBg: 'bg-gradient-to-br from-slate-100/90 via-white to-indigo-50/60',
+    border: 'border-slate-300/80',
+    hoverBorder: 'hover:border-slate-500',
+    titleHover: 'group-hover:text-slate-900',
+    accentText: 'text-slate-800',
+    divider: 'border-slate-200',
+  },
+};
+
 function renderStatusChip(status: CompletenessBadge) {
   switch (status) {
     case 'GREEN':
@@ -596,6 +673,20 @@ export const AdminDashboard: React.FC = () => {
             type="button"
             onClick={() =>
               handleJumpToSection({
+                categoryId: 'academic_management',
+                subsectionId: 'chapters-notes-solutions',
+              })
+            }
+            className="px-4 py-2.5 rounded-2xl bg-indigo-400 hover:bg-indigo-300 text-slate-950 font-black text-xs shadow-md transition-all flex items-center gap-2 cursor-pointer"
+          >
+            <BookOpen className="w-4 h-4" />
+            <span>ALL BOARDS &amp; CLASSES (1–10) INSPECTOR</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              handleJumpToSection({
                 categoryId: 'website_system',
                 subsectionId: 'ai-usage-billing',
               })
@@ -701,16 +792,48 @@ export const AdminDashboard: React.FC = () => {
         </div>
       )}
 
-      {/* LEVEL 1: LANDING SCREEN WITH ONLY THE 8 MAIN CATEGORY CARDS */}
+      {/* LEVEL 1: LANDING SCREEN WITH FEATURED INSPECTOR CARD + 8 MAIN CATEGORY RECTANGULAR CARDS */}
       {viewLevel === 'home' && (
-        <div className="space-y-4">
+        <div className="space-y-5">
+          {/* Featured Read-Only Curriculum & Student Content Inspector Launcher Card */}
+          <button
+            type="button"
+            onClick={() =>
+              handleJumpToSection({
+                categoryId: 'academic_management',
+                subsectionId: 'chapters-notes-solutions',
+              })
+            }
+            className="w-full rounded-2xl p-4 sm:p-5 bg-gradient-to-r from-emerald-50 via-sky-50 to-indigo-50 border-2 border-indigo-200 hover:border-indigo-400 shadow-sm hover:shadow-lg transition-all duration-200 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer group"
+          >
+            <div className="flex items-start sm:items-center gap-3.5">
+              <DashboardCardIcon id="chapters-notes-solutions" title="All Boards Curriculum Inspector" size="md" />
+              <div>
+                <div className="text-[11px] font-black uppercase tracking-wider text-indigo-700">
+                  Read-Only Multi-Board Content Audit · Classes 1 to 10
+                </div>
+                <h2 className="text-base sm:text-lg font-display font-black text-slate-900 group-hover:text-indigo-700 transition-colors mt-0.5">
+                  All Boards &amp; Classes Curriculum Inspector (Maharashtra, CBSE, ICSE)
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Switch across Boards, Classes 1–10, Mediums &amp; Subjects to inspect actual syllabus, notes,
+                  solutions, worksheets, grammar, essays, quizzes &amp; content health without changing student data.
+                </p>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-900 group-hover:bg-indigo-700 text-white text-xs font-black shrink-0 self-start sm:self-center transition-colors">
+              <span>Open Inspector</span>
+              <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+            </span>
+          </button>
+
           <div className="flex flex-wrap items-center justify-between gap-2 px-1">
             <div>
               <h2 className="text-base sm:text-lg font-display font-black text-slate-900">
                 8 Core Management Categories
               </h2>
               <p className="text-xs text-slate-500">
-                Select any category below to inspect its dedicated subsections and live records.
+                Select any category card below to open its modules and live records.
               </p>
             </div>
             <span className="text-xs font-bold text-slate-600">
@@ -718,51 +841,52 @@ export const AdminDashboard: React.FC = () => {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {ADMIN_MAIN_CATEGORIES.map((cat) => {
               const metrics = liveMetrics.categoryTotals[cat.id];
               const subCount = getSubsectionsForCategory(cat.id).length;
+              const theme = CATEGORY_CARD_THEMES[cat.id];
 
               return (
                 <button
                   key={cat.id}
                   type="button"
                   onClick={() => handleSelectCategory(cat.id)}
-                  className="bg-white rounded-3xl p-5 border border-slate-200 hover:border-amber-400 shadow-xs hover:shadow-md transition-all text-left flex flex-col justify-between gap-4 cursor-pointer group"
+                  className={`${theme.cardBg} rounded-2xl p-5 border-2 ${theme.border} ${theme.hoverBorder} min-h-[214px] shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200 text-left flex flex-col justify-between gap-4 cursor-pointer group`}
                 >
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <DashboardCardIcon id={cat.id} title={cat.title} size="sm" />
+                    <div className="flex items-start justify-between gap-3">
+                      <DashboardCardIcon id={cat.id} title={cat.title} size="md" />
+                      <div className="flex flex-col items-end gap-1">
                         <span
-                          className={`px-2.5 py-1 rounded-xl text-xs font-black border ${cat.badgeStyle}`}
+                          className={`px-2 py-0.5 rounded-lg text-[10px] font-black border ${cat.badgeStyle}`}
                         >
                           Category {cat.numberLabel}
                         </span>
+                        {renderStatusChip(metrics.status)}
                       </div>
-                      {renderStatusChip(metrics.status)}
                     </div>
 
                     <div>
-                      <h3 className="text-base font-display font-black text-slate-900 group-hover:text-amber-700 transition-colors">
+                      <h3 className={`text-base font-display font-black text-slate-900 ${theme.titleHover} transition-colors leading-snug`}>
                         {cat.title}
                       </h3>
-                      <p className="text-[11px] font-bold text-slate-500 mt-0.5">
+                      <p className="text-[11px] font-bold text-slate-500 mt-0.5 line-clamp-1">
                         {cat.shortSubtitle}
                       </p>
                     </div>
 
-                    <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                    <p className="text-xs text-slate-600 leading-relaxed line-clamp-2">
                       {cat.description}
                     </p>
                   </div>
 
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
-                    <div>
-                      <div className="font-black text-slate-900">{metrics.label}</div>
+                  <div className={`pt-3 border-t ${theme.divider} flex items-center justify-between gap-2 text-xs`}>
+                    <div className="min-w-0">
+                      <div className="font-black text-slate-900 truncate">{metrics.label}</div>
                       <div className="text-[11px] text-slate-500">{subCount} Subsections</div>
                     </div>
-                    <span className="inline-flex items-center gap-1 font-black text-amber-700 group-hover:translate-x-0.5 transition-transform">
+                    <span className={`inline-flex items-center gap-1 font-black ${theme.accentText} shrink-0 group-hover:translate-x-0.5 transition-transform`}>
                       <span>Open</span>
                       <ChevronRight className="w-4 h-4" />
                     </span>
@@ -774,52 +898,59 @@ export const AdminDashboard: React.FC = () => {
         </div>
       )}
 
-      {/* LEVEL 2: CATEGORY SCREEN SHOWING INDIVIDUAL SUBSECTION CARDS */}
+      {/* LEVEL 2: CATEGORY SCREEN SHOWING UNIFORM RECTANGULAR SUBSECTION CARDS */}
       {viewLevel === 'category' && (
         <div className="space-y-5">
-          <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <span className="text-[11px] font-black uppercase tracking-wider text-amber-700">
-                Category {activeCategoryMeta.numberLabel}
-              </span>
-              <h2 className="text-xl font-display font-black text-slate-900 mt-0.5">
-                {activeCategoryMeta.title}
-              </h2>
-              <p className="text-xs text-slate-600 mt-1">{activeCategoryMeta.description}</p>
+          <div className={`${CATEGORY_CARD_THEMES[activeCategoryId].cardBg} rounded-2xl p-5 sm:p-6 border-2 ${CATEGORY_CARD_THEMES[activeCategoryId].border} shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
+            <div className="flex items-start sm:items-center gap-3.5">
+              <DashboardCardIcon id={activeCategoryMeta.id} title={activeCategoryMeta.title} size="md" />
+              <div>
+                <span className={`text-[11px] font-black uppercase tracking-wider ${CATEGORY_CARD_THEMES[activeCategoryId].accentText}`}>
+                  Category {activeCategoryMeta.numberLabel}
+                </span>
+                <h2 className="text-xl font-display font-black text-slate-900 mt-0.5">
+                  {activeCategoryMeta.title}
+                </h2>
+                <p className="text-xs text-slate-600 mt-1">{activeCategoryMeta.description}</p>
+              </div>
             </div>
-            <div className="text-xs font-black text-slate-700 bg-slate-100 px-3.5 py-2 rounded-xl self-start">
+            <div className="text-xs font-black text-slate-800 bg-white/90 border border-slate-200 px-3.5 py-2 rounded-xl self-start sm:self-center shrink-0">
               {categorySubsections.length} Subsections
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {categorySubsections.map((sub) => {
               const liveCount = liveMetrics.subsectionCounts[sub.id];
+              const theme = CATEGORY_CARD_THEMES[activeCategoryId];
               return (
                 <button
                   key={sub.id}
                   type="button"
                   onClick={() => handleOpenSubsection(sub.id)}
-                  className="bg-white rounded-3xl p-5 border border-slate-200 hover:border-amber-400 shadow-xs hover:shadow-md transition-all text-left flex flex-col justify-between gap-4 cursor-pointer group"
+                  className={`${theme.cardBg} rounded-2xl p-5 border-2 ${theme.border} ${theme.hoverBorder} min-h-[178px] shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200 text-left flex flex-col justify-between gap-4 cursor-pointer group`}
                 >
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <DashboardCardIcon id={sub.id} title={sub.title} size="sm" />
-                      {renderStatusChip(sub.defaultStatus)}
+                  <div className="flex items-start gap-3.5">
+                    <DashboardCardIcon id={sub.id} title={sub.title} size="md" />
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className={`text-sm font-display font-black text-slate-900 ${theme.titleHover} leading-snug`}>
+                          {sub.title}
+                        </h3>
+                        <div className="shrink-0">{renderStatusChip(sub.defaultStatus)}</div>
+                      </div>
+                      <p className="text-xs text-slate-600 leading-relaxed line-clamp-2">
+                        {sub.description}
+                      </p>
                     </div>
-
-                    <h3 className="text-sm font-display font-black text-slate-900 group-hover:text-amber-700">
-                      {sub.title}
-                    </h3>
-                    <p className="text-xs text-slate-600 leading-relaxed">{sub.description}</p>
                   </div>
 
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                  <div className={`pt-3 border-t ${theme.divider} flex items-center justify-between text-xs`}>
                     <span className="font-bold text-slate-700 tabular-nums">
                       {typeof liveCount === 'number' ? `${liveCount} Records / Items` : 'Live View'}
                     </span>
-                    <span className="inline-flex items-center gap-1 font-black text-slate-900 group-hover:text-amber-700">
-                      <span>Open Subsection</span>
+                    <span className={`inline-flex items-center gap-1 font-black ${theme.accentText} group-hover:translate-x-0.5 transition-transform`}>
+                      <span>Open Module</span>
                       <ChevronRight className="w-4 h-4" />
                     </span>
                   </div>

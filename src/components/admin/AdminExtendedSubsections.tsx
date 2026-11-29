@@ -35,6 +35,7 @@ import { fetchBoundedParentsForAdmin } from '../../services/adminFirestoreServic
 import { loadExternalSyllabusManifest } from '../../services/studyContentDeliveryService';
 import { ALL_BOARDS, getBoardShortLabel } from '../../utils/subscriptionAccess';
 import type { AdminJumpTarget, AdminSubsectionId } from './adminCatalogConfig';
+import { AdminCurriculumContentInspector } from './AdminCurriculumContentInspector';
 
 interface AdminExtendedSubsectionsProps {
   subsectionId: AdminSubsectionId;
@@ -660,15 +661,27 @@ export const AdminExtendedSubsections: React.FC<AdminExtendedSubsectionsProps> =
   }
 
   // ---------------------------------------------------------------------------
-  // SUBSECTION: ACADEMIC MANAGEMENT DRILLDOWNS (Boards, Classes, Subjects, Syllabus, Textbooks, Chapters)
+  // SUBSECTION: FULL ALL-BOARDS & CLASSES (1-10) READ-ONLY CURRICULUM & CONTENT INSPECTOR
+  // ---------------------------------------------------------------------------
+  if (subsectionId === 'chapters-notes-solutions') {
+    return (
+      <AdminCurriculumContentInspector
+        initialBoard={drillBoard}
+        initialClass={drillClass}
+        onJumpToSection={onJumpToSection}
+      />
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // SUBSECTION: ACADEMIC MANAGEMENT DRILLDOWNS (Boards, Classes, Subjects, Syllabus, Textbooks)
   // ---------------------------------------------------------------------------
   if (
     subsectionId === 'boards-management' ||
     subsectionId === 'classes-divisions' ||
     subsectionId === 'subjects-management' ||
     subsectionId === 'syllabus-registry' ||
-    subsectionId === 'textbooks-directory' ||
-    subsectionId === 'chapters-notes-solutions'
+    subsectionId === 'textbooks-directory'
   ) {
     const textbooks = getOfficialTextbooksForBoardClass(drillBoard, drillClass);
     const chapterTitles = getRichChaptersForSubject(drillBoard, drillClass, drillSubject);
@@ -723,20 +736,36 @@ export const AdminExtendedSubsections: React.FC<AdminExtendedSubsectionsProps> =
             </select>
           </div>
 
-          <button
-            type="button"
-            onClick={() =>
-              onJumpToSection({
-                categoryId: 'student_learning',
-                subsectionId: 'study-library-cms',
-                board: drillBoard,
-                classLevel: drillClass,
-              })
-            }
-            className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer"
-          >
-            Edit in Study Library CMS
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                onJumpToSection({
+                  categoryId: 'academic_management',
+                  subsectionId: 'chapters-notes-solutions',
+                  board: drillBoard,
+                  classLevel: drillClass,
+                })
+              }
+              className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
+            >
+              Open Full Student Content Inspector
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onJumpToSection({
+                  categoryId: 'student_learning',
+                  subsectionId: 'study-library-cms',
+                  board: drillBoard,
+                  classLevel: drillClass,
+                })
+              }
+              className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer"
+            >
+              Edit in Study Library CMS
+            </button>
+          </div>
         </div>
 
         {/* Boards Overview Cards */}
@@ -864,7 +893,7 @@ export const AdminExtendedSubsections: React.FC<AdminExtendedSubsectionsProps> =
         )}
 
         {/* Chapters, Notes & Textbook Exercise Solutions Drilldown */}
-        {(subsectionId === 'chapters-notes-solutions' || subsectionId === 'subjects-management') && (
+        {subsectionId === 'subjects-management' && (
           <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-xs space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-black text-slate-900 flex items-center gap-2">

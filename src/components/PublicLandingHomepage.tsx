@@ -10,6 +10,7 @@ import {
   ArrowRight,
   LogIn,
   UserPlus,
+  ShieldCheck,
 } from 'lucide-react';
 import { AuthModalTab, PortalRegisterRole } from './AuthModal';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -966,9 +967,18 @@ export function PublicLandingHomepage({
               </div>
             </div>
 
-            {/* Official WhatsApp Channel & Golden Ribbon Banner */}
+            {/* Official WhatsApp Channel, Admin Login & Golden Ribbon Banner */}
             <div className="flex flex-col sm:flex-row items-center gap-3 shrink-0">
               <WhatsAppChannelButton variant="footer" testId="homepage-footer-whatsapp-btn" />
+              <button
+                type="button"
+                onClick={() => onOpenAuth('admin', 'student')}
+                data-testid="homepage-admin-login-btn"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-slate-900/90 hover:bg-slate-800 text-amber-300 border border-amber-400/50 font-black text-xs sm:text-sm shadow-md transition-all cursor-pointer"
+              >
+                <ShieldCheck className="w-4 h-4 text-amber-300 shrink-0" />
+                <span>ADMIN LOGIN</span>
+              </button>
               <button
                 type="button"
                 onClick={() => onOpenPortal('student')}
