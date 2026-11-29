@@ -288,12 +288,19 @@ export function getRawBoardClassSubscriptionsMap(
     if (legacyClass) {
       const legacyBoard = normalizeBoardValue(student.activatedBoard || studentDefaultBoard);
       const legacyKey = buildBoardClassKey(legacyBoard, legacyClass);
+      const rawPlanStatus = String((student as any).planStatus || '').toUpperCase();
+      const legacyStatus: ClassSubscriptionRecord['status'] =
+        rawPlanStatus === 'EXPIRED' || rawPlanStatus === 'CANCELLED'
+          ? 'EXPIRED'
+          : rawPlanStatus === 'LOCKED'
+            ? 'LOCKED'
+            : 'ACTIVE';
       if (!map[legacyKey]) {
         map[legacyKey] = {
           board: legacyBoard,
           classLevel: legacyClass,
           plan: student.plan,
-          status: 'ACTIVE',
+          status: legacyStatus,
           purchasedAt: student.planPurchasedAt,
           expiresAt: student.planExpiresAt,
           paymentId: student.lastPaymentId,
@@ -491,7 +498,13 @@ export function getCategorySubscriptionInfo(
     referenceNow
   );
 
-  if (validity.isExpired || record.status === 'EXPIRED') {
+  const rawCatStatus = String(record.status || '').toUpperCase();
+  if (
+    validity.isExpired ||
+    rawCatStatus === 'EXPIRED' ||
+    rawCatStatus === 'CANCELLED' ||
+    rawCatStatus === 'LOCKED'
+  ) {
     return {
       categoryId,
       label,
@@ -661,8 +674,11 @@ export function getBoardClassSubscriptionInfo(
       record.expiresAt,
       referenceNow
     );
+    const rawRecStatus = String(record.status || '').toUpperCase();
+    const isExplicitlyInactive =
+      rawRecStatus === 'EXPIRED' || rawRecStatus === 'CANCELLED' || rawRecStatus === 'LOCKED';
 
-    if (validity.isExpired) {
+    if (validity.isExpired || isExplicitlyInactive) {
       return {
         board: b,
         boardClassKey,
@@ -1566,6 +1582,13 @@ export function canAccessFeature(
     stories: 'Story World (45 Audio Stories)',
     drawing: 'Drawing Champions Studio',
     cricket: 'Cricket Champions Daily Quiz Arena',
+    abacus: 'Abacus — Japanese Soroban Mental Arithmetic Lab',
+    'vedic-maths': 'Vedic Mathematics — 16 Sutras & Speed Drills',
+    phonics: 'Phonics — Sound Blending, Digraphs & Sight Words Lab',
+    'core-skills-lab': 'Abacus, Vedic Mathematics & Phonics Studio',
+    'core-skills-lab-abacus': 'Abacus — Japanese Soroban Mental Arithmetic Lab',
+    'core-skills-lab-vedic': 'Vedic Mathematics — 16 Sutras & Speed Drills',
+    'core-skills-lab-phonics': 'Phonics — Sound Blending, Digraphs & Sight Words Lab',
     'future-skills': 'AI Learning Academy & Future Skills',
     'ai-academy': 'AI Learning Academy (8 Modules, 24 Lessons)',
     certificates: 'Champion Certificates & Trophies',
@@ -1573,6 +1596,17 @@ export function canAccessFeature(
     referrals: 'Learn • Share • Grow • Earn Ambassador Hub',
   };
   const featureTitle = premiumTitleMap[featureTab] || 'Premium Dashboard Feature';
+
+  const normalizedExtraId = normalizeExtraCourseId(featureTab);
+  if (normalizedExtraId) {
+    const extraCheck = canAccessExtraCourse(student, normalizedExtraId, referenceNow);
+    return {
+      allowed: extraCheck.allowed,
+      requiredPlan: 'premium',
+      featureTitle,
+      upgradeMessage: extraCheck.allowed ? '' : PREMIUM_EXTRA_COURSE_ACTIVATE_MESSAGE,
+    };
+  }
 
   // Verified paid plan (class-wise or all_classes bundle) required for Students AND Teachers alike (no free teacher bypass)
   if (effectivePlan === 'premium' || effectivePlan === 'basic' || activeClassesCount > 0 || hasAllClassesBundle) {
@@ -1808,6 +1842,208 @@ export function canAccessWorksheet(
     reason: WORKSHEET_CLASS_LOCK_MESSAGE,
   };
 }
+
+// =========================================================================
+// PREMIUM EXTRA COURSES ACCESS CONTROL & METADATA
+// =========================================================================
+
+export type PremiumExtraCourseId = 'abacus' | 'vedic-maths' | 'phonics' | 'ai-academy';
+
+export interface PremiumExtraCourseMeta {
+  id: PremiumExtraCourseId;
+  icon: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  highlights: readonly string[];
+  targetTab: string;
+}
+
+export const PREMIUM_EXTRA_COURSE_ACTIVATE_MESSAGE =
+  'Activate your Class Subscription to Unlock Premium Extra Courses!';
+
+export const PREMIUM_EXTRA_COURSES: Record<PremiumExtraCourseId, PremiumExtraCourseMeta> = {
+  abacus: {
+    id: 'abacus',
+    icon: '🧮',
+    title: 'Abacus',
+    subtitle: 'Japanese Soroban Mental Arithmetic Lab',
+    description:
+      '12-step Soroban bead mastery, live 7-rod Heaven & Earth bead simulator, Flash Anzan visual drills, and speed calculation practice.',
+    highlights: [
+      'Interactive 7-Rod Soroban Simulator',
+      '12-Step Bead Mastery Curriculum',
+      'Flash Anzan & Mental Math Drills',
+      'Printable A4 Practice Sheets',
+    ],
+    targetTab: 'core-skills-lab-abacus',
+  },
+  'vedic-maths': {
+    id: 'vedic-maths',
+    icon: '🔢',
+    title: 'Vedic Mathematics',
+    subtitle: '16 Sutras & High-Speed Calculation Lab',
+    description:
+      'Master all 16 Vedic Sutras, rapid multiplication and division tricks, 11-chapter guided practice, and 60-second mental speed drills.',
+    highlights: [
+      'All 16 Classic Vedic Sutras',
+      '11-Chapter Guided Practice (incl. Division)',
+      '60-Second Mental Speed Challenges',
+      'Printable A4 Technique Sheets',
+    ],
+    targetTab: 'core-skills-lab-vedic',
+  },
+  phonics: {
+    id: 'phonics',
+    icon: '🔤',
+    title: 'Phonics',
+    subtitle: 'Sound Blending, Digraphs & Sight Words Studio',
+    description:
+      'A–Z phonetic sounds, beginning/middle/ending sound drills, consonant blends, interactive word builder, and audio pronunciation.',
+    highlights: [
+      'A–Z Phonetic Sound Explorer',
+      'Word Blending & Digraph Practice',
+      'Sight Words & Dictation Drills',
+      'Clear Voice Audio Pronunciation',
+    ],
+    targetTab: 'core-skills-lab-phonics',
+  },
+  'ai-academy': {
+    id: 'ai-academy',
+    icon: '🤖',
+    title: 'AI Learning Academy',
+    subtitle: '8 Modules & 24 Interactive Future-Tech Lessons',
+    description:
+      'Learn Artificial Intelligence, Machine Learning, Computer Vision, Robotics, and Digital Ethics with trilingual narration and HD visuals.',
+    highlights: [
+      '8 Modules & 24 Interactive AI Lessons',
+      'English, मराठी & हिन्दी Audio Narration',
+      'HD Educational Visuals & Diagrams',
+      'Lesson Mastery Quizzes & Progress Tracking',
+    ],
+    targetTab: 'future-skills',
+  },
+};
+
+export const PREMIUM_EXTRA_COURSE_LIST: readonly PremiumExtraCourseMeta[] = [
+  PREMIUM_EXTRA_COURSES.abacus,
+  PREMIUM_EXTRA_COURSES['vedic-maths'],
+  PREMIUM_EXTRA_COURSES.phonics,
+  PREMIUM_EXTRA_COURSES['ai-academy'],
+];
+
+export function normalizeExtraCourseId(rawFeatureOrId: string | null | undefined): PremiumExtraCourseId | null {
+  const key = String(rawFeatureOrId || '').trim().toLowerCase();
+  if (key === 'abacus' || key === 'core-skills-lab-abacus' || key === 'abacus-programme') {
+    return 'abacus';
+  }
+  if (
+    key === 'vedic-maths' ||
+    key === 'vedic-mathematics' ||
+    key === 'core-skills-lab-vedic' ||
+    key === 'vedic'
+  ) {
+    return 'vedic-maths';
+  }
+  if (key === 'phonics' || key === 'core-skills-lab-phonics' || key === 'phonics-programme') {
+    return 'phonics';
+  }
+  if (
+    key === 'ai-academy' ||
+    key === 'future-skills' ||
+    key === 'ai-learning-academy' ||
+    key === 'ai-learning-academy-future-skills'
+  ) {
+    return 'ai-academy';
+  }
+  if (key === 'core-skills-lab') {
+    return 'vedic-maths';
+  }
+  return null;
+}
+
+export interface ExtraCourseClassSubscriptionStatus {
+  unlocked: boolean;
+  status: 'ACTIVE' | 'EXPIRED' | 'INACTIVE';
+  activeClassesCount: number;
+  hasAllClassesBundle: boolean;
+  expiredClassesCount: number;
+  message: string;
+}
+
+/**
+ * Evaluates whether a student/user holds an active, verified class subscription
+ * (any active Board+Class ₹99 plan or All-Access Bundle).
+ * Expired, cancelled, guest, or free-tier accounts are automatically locked.
+ */
+export function hasActiveClassSubscriptionForExtraCourses(
+  student: StudentProfile | null | undefined,
+  referenceNow?: Date | string | number
+): ExtraCourseClassSubscriptionStatus {
+  if (!student) {
+    return {
+      unlocked: false,
+      status: 'INACTIVE',
+      activeClassesCount: 0,
+      hasAllClassesBundle: false,
+      expiredClassesCount: 0,
+      message: PREMIUM_EXTRA_COURSE_ACTIVATE_MESSAGE,
+    };
+  }
+
+  const activeBoardClasses = getActivatedBoardClassesList(student, referenceNow);
+  const hasAllClassesBundle = hasCategoryAccess(student, 'all_classes', referenceNow);
+
+  if (activeBoardClasses.length > 0 || hasAllClassesBundle) {
+    return {
+      unlocked: true,
+      status: 'ACTIVE',
+      activeClassesCount: activeBoardClasses.length,
+      hasAllClassesBundle,
+      expiredClassesCount: 0,
+      message: 'Premium Extra Courses unlocked via your active Class Subscription.',
+    };
+  }
+
+  const allExpiredClasses = ALL_BOARDS.flatMap((brd) =>
+    ALL_CLASS_LEVELS.map((cls) => getBoardClassSubscriptionInfo(student, brd, cls, referenceNow))
+  ).filter((info) => info.isExpired);
+
+  const allClassesCategory = getCategorySubscriptionInfo(student, 'all_classes', referenceNow);
+  const isExpired = allExpiredClasses.length > 0 || allClassesCategory.isExpired;
+
+  return {
+    unlocked: false,
+    status: isExpired ? 'EXPIRED' : 'INACTIVE',
+    activeClassesCount: 0,
+    hasAllClassesBundle: false,
+    expiredClassesCount: allExpiredClasses.length + (allClassesCategory.isExpired ? 1 : 0),
+    message: PREMIUM_EXTRA_COURSE_ACTIVATE_MESSAGE,
+  };
+}
+
+export function canAccessExtraCourse(
+  student: StudentProfile | null | undefined,
+  courseId: PremiumExtraCourseId | 'core-skills-lab' | 'future-skills',
+  referenceNow?: Date | string | number
+): {
+  allowed: boolean;
+  status: 'ACTIVE' | 'EXPIRED' | 'INACTIVE';
+  course: PremiumExtraCourseMeta;
+  message: string;
+} {
+  const normalizedId = normalizeExtraCourseId(courseId) || 'abacus';
+  const course = PREMIUM_EXTRA_COURSES[normalizedId];
+  const subCheck = hasActiveClassSubscriptionForExtraCourses(student, referenceNow);
+
+  return {
+    allowed: subCheck.unlocked,
+    status: subCheck.status,
+    course,
+    message: subCheck.unlocked ? 'Unlocked via active Class Subscription.' : PREMIUM_EXTRA_COURSE_ACTIVATE_MESSAGE,
+  };
+}
+
 
 
 

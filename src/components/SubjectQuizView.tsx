@@ -59,6 +59,8 @@ import { QuickStudyZoneIconBar } from './OneLineIconNavBar';
 import type { StudyLibrarySectionTab } from './StudyMaterialsView';
 
 interface SubjectQuizViewProps {
+  initialBoard?: EducationBoard;
+  initialClass?: ClassLevel;
   initialSubject?: SubjectName;
   initialLevel?: QuizLevel;
   onOpenMembership?: (plan?: 'basic' | 'premium', targetClass?: ClassLevel, targetBoard?: EducationBoard) => void;
@@ -109,31 +111,31 @@ const LEVEL_CARDS_META: LevelCardMeta[] = [
   {
     level: 1,
     title: 'Level 1 – Basic',
-    difficulty: 'Basic Foundation',
+    difficulty: 'Easy • Foundation',
     diffBadge: 'bg-emerald-100 text-emerald-800 border-emerald-300',
     cardGradient: 'from-emerald-500 to-teal-600',
-    description: 'Level 1 – Basic: 10 unique foundational questions covering core concepts, vocabulary, and visual recognition.'
+    description: 'Level 1 – Basic (Easy): 10 unique foundational questions covering core concepts, vocabulary, and visual recognition.'
   },
   {
     level: 2,
     title: 'Level 2 – Intermediate',
-    difficulty: 'Concept Application',
+    difficulty: 'Medium • Application',
     diffBadge: 'bg-blue-100 text-blue-800 border-blue-300',
     cardGradient: 'from-blue-500 to-indigo-600',
-    description: 'Level 2 – Intermediate: 10 completely different questions with multi-step application, fill-in-blanks, and relation matching.'
+    description: 'Level 2 – Intermediate (Medium): 10 completely different questions with multi-step application, fill-in-blanks, and relation matching.'
   },
   {
     level: 3,
     title: 'Level 3 – Advanced',
-    difficulty: 'Analytical Thinking',
+    difficulty: 'Hard • Analytical',
     diffBadge: 'bg-amber-100 text-amber-800 border-amber-300',
     cardGradient: 'from-amber-500 to-orange-600',
-    description: 'Level 3 – Advanced: 10 completely different analytical questions, word problems, error spotting, and deductions.'
+    description: 'Level 3 – Advanced (Hard): 10 completely different analytical questions, word problems, error spotting, and deductions.'
   },
   {
     level: 4,
     title: 'Level 4 – Expert Challenge',
-    difficulty: 'Higher-Order Mastery',
+    difficulty: 'Expert • Higher-Order',
     diffBadge: 'bg-purple-100 text-purple-800 border-purple-300',
     cardGradient: 'from-purple-600 to-rose-600',
     description: 'Level 4 – Expert Challenge: 10 completely different higher-order challenge questions with randomized option positions (A, B, C, D).'
@@ -141,12 +143,13 @@ const LEVEL_CARDS_META: LevelCardMeta[] = [
 ];
 
 export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({ 
-  initialSubject = 'Mathematics',
+  initialBoard,
+  initialClass,
+  initialSubject,
   initialLevel = 1,
   onOpenMembership,
   onOpenAdditionalCurriculum,
   onNavigateTab,
-  onNavigateStudyMaterial,
 }) => {
   const { 
     currentStudent, 
@@ -159,9 +162,24 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
     updateStudentMedium
   } = useApp();
 
+  const [guestBoard, setGuestBoard] = useState<EducationBoard>(initialBoard || activeBoard || 'Maharashtra');
+  const [guestClass, setGuestClass] = useState<ClassLevel>(initialClass || currentStudent?.classLevel || 'Class 5');
+  const [showClassSwitcher, setShowClassSwitcher] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (initialBoard) setGuestBoard(initialBoard);
+  }, [initialBoard]);
+
+  useEffect(() => {
+    if (initialClass) setGuestClass(initialClass);
+  }, [initialClass]);
+
+  const effectiveBoard: EducationBoard = currentStudent ? activeBoard : guestBoard;
+  const effectiveClass: ClassLevel = currentStudent?.classLevel || guestClass;
+
   const availableMediums = React.useMemo(
-    () => getAvailableMediumsForBoard(activeBoard),
-    [activeBoard]
+    () => getAvailableMediumsForBoard(effectiveBoard),
+    [effectiveBoard]
   );
   const [selectedMedium, setSelectedMedium] = useState<InstructionMedium>(
     () => (currentStudent?.medium as InstructionMedium) || 'English'
@@ -178,21 +196,24 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
   }, [availableMediums, selectedMedium]);
 
   const availableSubjectsForClass = React.useMemo(() => {
-    const cls = currentStudent?.classLevel || 'Class 4';
-    const subjs = getSubjectsForClass(cls, activeBoard);
+    const subjs = getSubjectsForClass(effectiveClass, effectiveBoard);
     return subjs.map(s => {
-      const m = getSubjectMeta(s, activeBoard);
+      const m = getSubjectMeta(s, effectiveBoard);
       return { name: s, icon: m.icon, bgGradient: m.gradient };
     });
-  }, [currentStudent?.classLevel, activeBoard]);
+  }, [effectiveClass, effectiveBoard]);
 
   const defaultSubjectForClass: SubjectName = availableSubjectsForClass[0]?.name || 'Mathematics';
+  const resolvedInitialSubject: SubjectName = initialSubject || defaultSubjectForClass;
   const safeInitialSubject: SubjectName =
-    canAccessSubject(currentStudent, initialSubject, currentStudent?.classLevel, undefined, activeBoard).allowed
-      ? initialSubject
+    !currentStudent || canAccessSubject(currentStudent, resolvedInitialSubject, effectiveClass, undefined, effectiveBoard).allowed
+      ? (availableSubjectsForClass.some(s => s.name === resolvedInitialSubject) ? resolvedInitialSubject : defaultSubjectForClass)
       : defaultSubjectForClass;
 
   const [selectedSubject, setSelectedSubject] = useState<SubjectName>(safeInitialSubject);
+  const [quizDrillStage, setQuizDrillStage] = useState<'subjects' | 'levels'>(
+    initialSubject ? 'levels' : 'subjects'
+  );
   const [selectedLevel, setSelectedLevel] = useState<QuizLevel>(initialLevel);
   const [quizState, setQuizState] = useState<'idle' | 'playing' | 'completed'>('idle');
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
@@ -230,43 +251,40 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
   // Active request token to discard stale race-condition fetches
   const activeRequestIdRef = useRef<number>(0);
 
-  if (!currentStudent) return null;
-
   // Determine timer duration per question based on class level
-  const classNum = parseInt(currentStudent.classLevel.replace('Class ', ''), 10);
+  const classNum = parseInt(effectiveClass.replace('Class ', ''), 10) || 5;
   const timerSeconds = classNum <= 3 
     ? platformSettings.timers.classes2to3 
     : classNum <= 5 
       ? platformSettings.timers.classes4to5 
       : platformSettings.timers.classes6to8;
 
-  const currentSubjProgress = getSubjectLevelProgress(selectedSubject, currentStudent.classLevel, activeBoard);
-  const maxUnlockedLevel = currentSubjProgress.maxUnlockedLevel;
+  const currentSubjProgress = getSubjectLevelProgress(selectedSubject, effectiveClass, effectiveBoard);
   const activeSyllabusStatus = React.useMemo(
     () =>
       getEffectiveSyllabusForConsumer({
-        board: activeBoard,
-        classLevel: currentStudent.classLevel,
+        board: effectiveBoard,
+        classLevel: effectiveClass,
         subject: selectedSubject,
         medium: selectedMedium,
       }),
-    [activeBoard, currentStudent.classLevel, selectedSubject, selectedMedium]
+    [effectiveBoard, effectiveClass, selectedSubject, selectedMedium]
   );
   const isPendingVerificationBlocked = activeSyllabusStatus.mode === 'central_pending_blocked';
   const inlineAdditional = React.useMemo(
     () =>
       isPendingVerificationBlocked
         ? resolveInlineAdditionalCurriculumFallback({
-            board: activeBoard,
-            classLevel: currentStudent.classLevel,
+            board: effectiveBoard,
+            classLevel: effectiveClass,
             subject: selectedSubject,
             medium: selectedMedium,
           })
         : null,
-    [isPendingVerificationBlocked, activeBoard, currentStudent.classLevel, selectedSubject, selectedMedium]
+    [isPendingVerificationBlocked, effectiveBoard, effectiveClass, selectedSubject, selectedMedium]
   );
 
-  // Reset subject selection cleanly if activeBoard/classLevel changes and selectedSubject is not in class syllabus
+  // Reset subject selection cleanly if effectiveBoard/effectiveClass changes and selectedSubject is not in class syllabus
   useEffect(() => {
     if (!availableSubjectsForClass.some(s => s.name === selectedSubject)) {
       const fallback = availableSubjectsForClass[0]?.name || 'Mathematics';
@@ -275,11 +293,11 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
       setQuestions([]);
       setAnswersLog([]);
     }
-  }, [activeBoard, currentStudent.classLevel, availableSubjectsForClass, selectedSubject]);
+  }, [effectiveBoard, effectiveClass, availableSubjectsForClass, selectedSubject]);
 
   // Sync selectedSubject & selectedLevel whenever props change from external navigation
   useEffect(() => {
-    if (initialSubject && initialSubject !== selectedSubject) {
+    if (initialSubject && initialSubject !== selectedSubject && availableSubjectsForClass.some(s => s.name === initialSubject)) {
       handleSubjectClick(initialSubject);
     }
   }, [initialSubject]);
@@ -292,16 +310,18 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
 
   // Handle clicking on another subject tab
   const handleSubjectClick = (targetSubject: SubjectName) => {
-    const access = canAccessSubject(currentStudent, targetSubject, currentStudent.classLevel, undefined, activeBoard);
-    if (!access.allowed) {
-      setLockedSubjectPrompt({
-        isOpen: true,
-        subjectName: `${targetSubject} Quizzes (${getBoardShortLabel(activeBoard)})`,
-        reason:
-          access.reason ||
-          `${targetSubject} is locked on the Free Plan. Upgrade to the ₹99 Premium Plan to unlock all subjects for ${getBoardShortLabel(activeBoard)} ${currentStudent.classLevel}!`
-      });
-      return;
+    if (currentStudent) {
+      const access = canAccessSubject(currentStudent, targetSubject, effectiveClass, undefined, effectiveBoard);
+      if (!access.allowed) {
+        setLockedSubjectPrompt({
+          isOpen: true,
+          subjectName: `${targetSubject} Quizzes (${getBoardShortLabel(effectiveBoard)})`,
+          reason:
+            access.reason ||
+            `${targetSubject} is locked on the Free Plan. Upgrade to the ₹99 Premium Plan to unlock all subjects for ${getBoardShortLabel(effectiveBoard)} ${effectiveClass}!`
+        });
+        return;
+      }
     }
 
     if (targetSubject === selectedSubject && quizState !== 'idle') return;
@@ -326,9 +346,17 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
     setPendingSubjectSwitch(null);
   };
 
+  useEffect(() => {
+    if (initialSubject && availableSubjectsForClass.some(s => s.name === initialSubject)) {
+      setSelectedSubject(initialSubject);
+      setQuizDrillStage('levels');
+    }
+  }, [initialSubject, availableSubjectsForClass]);
+
   // Immediate Clean State Reset & Level Alignment
   const executeSubjectSwitch = (subj: SubjectName) => {
     setSelectedSubject(subj);
+    setQuizDrillStage('levels');
     setQuizState('idle');
     setQuestions([]);
     setCurrentIndex(0);
@@ -336,10 +364,7 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
     setIsAnswerChecked(false);
     setAnswersLog([]);
     setLoadError(null);
-
-    // Default to level 1 or highest unlocked level
-    const prog = getSubjectLevelProgress(subj, currentStudent.classLevel, activeBoard);
-    setSelectedLevel(prog.maxUnlockedLevel || 1);
+    setSelectedLevel(1);
   };
 
   // Start new 10-Question Quiz for chosen board, class, subject & level
@@ -352,10 +377,10 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
 
     try {
       const qList = await fetchClassSubjectLevelQuestionsAsync(
-        currentStudent.classLevel,
+        effectiveClass,
         subj,
         lvl,
-        activeBoard,
+        effectiveBoard,
         selectedMedium
       );
       if (!qList || qList.length === 0) {
@@ -364,7 +389,7 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
           setIsLoadingSubject(false);
           setQuizState('idle');
           setLoadError(
-            `PENDING VERIFICATION: Official textbook chapters and verified quiz bank for ${activeBoard} · ${selectedMedium} Medium · ${currentStudent.classLevel} · ${subj} are currently under verification.`
+            `PENDING VERIFICATION: Official textbook chapters and verified quiz bank for ${effectiveBoard} · ${selectedMedium} Medium · ${effectiveClass} · ${subj} are currently under verification.`
           );
         }
         return;
@@ -475,24 +500,26 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
     const scorePercent = Math.round((correctCount / (questions.length || 10)) * 100);
     const pointsEarned = correctCount * platformSettings.pointsPerQuizCorrect + (scorePercent === 100 ? 50 : 0);
 
-    submitQuizAttempt({
-      studentId: currentStudent.id,
-      studentName: currentStudent.name,
-      board: activeBoard,
-      classLevel: currentStudent.classLevel,
-      subject: selectedSubject,
-      level: selectedLevel,
-      totalQuestions: questions.length,
-      correctCount,
-      incorrectCount,
-      unansweredCount,
-      scorePercent,
-      timeTakenSeconds: elapsedSeconds,
-      pointsEarned,
-      passed: scorePercent >= 60,
-      questionIds: questions.map(q => q.id),
-      answers: answersLog
-    });
+    if (currentStudent) {
+      submitQuizAttempt({
+        studentId: currentStudent.id,
+        studentName: currentStudent.name,
+        board: effectiveBoard,
+        classLevel: effectiveClass,
+        subject: selectedSubject,
+        level: selectedLevel,
+        totalQuestions: questions.length,
+        correctCount,
+        incorrectCount,
+        unansweredCount,
+        scorePercent,
+        timeTakenSeconds: elapsedSeconds,
+        pointsEarned,
+        passed: scorePercent >= 60,
+        questionIds: questions.map(q => q.id),
+        answers: answersLog
+      });
+    }
 
     setQuizState('completed');
 
@@ -511,85 +538,68 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
   const currentSubjectObj =
     availableSubjectsForClass.find(s => s.name === selectedSubject) || {
       name: selectedSubject,
-      icon: getSubjectMeta(selectedSubject, activeBoard).icon,
-      bgGradient: getSubjectMeta(selectedSubject, activeBoard).gradient
+      icon: getSubjectMeta(selectedSubject, effectiveBoard).icon,
+      bgGradient: getSubjectMeta(selectedSubject, effectiveBoard).gradient
     };
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto pb-16">
-      {/* Horizontal One-Line Icon Quick Navigation Bar */}
+      {/* Dedicated Navigation Bar + Active Board / Class / Medium Header (Only shown in Idle stage, hidden during active quiz/results for 100% quiz isolation) */}
       {quizState === 'idle' && (
-        <QuickStudyZoneIconBar
-          activeItem="mcqs"
-          onOpenSubjects={() => onNavigateTab?.('all-courses')}
-          onOpenChapters={() => {
-            if (onNavigateStudyMaterial) {
-              onNavigateStudyMaterial(activeBoard, currentStudent.classLevel, selectedSubject, 'video_lessons');
-            } else {
-              onNavigateTab?.('study-materials', selectedSubject);
-            }
-          }}
-          onOpenWorksheets={() => onNavigateTab?.('worksheets', selectedSubject)}
-          onOpenNotes={() => {
-            if (onNavigateStudyMaterial) {
-              onNavigateStudyMaterial(activeBoard, currentStudent.classLevel, selectedSubject, 'chapter_notes');
-            } else {
-              onNavigateTab?.('study-materials', selectedSubject);
-            }
-          }}
-          onOpenPracticeQuestions={() => {
-            if (onNavigateStudyMaterial) {
-              onNavigateStudyMaterial(activeBoard, currentStudent.classLevel, selectedSubject, 'qa_bank');
-            } else {
-              onNavigateTab?.('study-materials', selectedSubject);
-            }
-          }}
-          onOpenMcqs={() => {
-            window.scrollTo({ top: 180, behavior: 'smooth' });
-          }}
-          onOpenTests={() => {
-            if (onNavigateStudyMaterial) {
-              onNavigateStudyMaterial(activeBoard, currentStudent.classLevel, selectedSubject, 'model_papers');
-            } else {
-              onNavigateTab?.('study-materials', selectedSubject);
-            }
-          }}
-          onOpenPreviousPapers={() => {
-            if (onNavigateStudyMaterial) {
-              onNavigateStudyMaterial(activeBoard, currentStudent.classLevel, selectedSubject, 'pyq_papers');
-            } else {
-              onNavigateTab?.('study-materials', selectedSubject);
-            }
-          }}
-          onOpenResults={() => onNavigateTab?.('certificates')}
-          onOpenAdditionalCurriculum={
-            onOpenAdditionalCurriculum
-              ? () =>
-                  onOpenAdditionalCurriculum({
-                    board: activeBoard,
-                    classLevel: currentStudent.classLevel,
-                    medium: selectedMedium,
-                  })
-              : undefined
-          }
-        />
-      )}
+      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-amber-200/80 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          <div className="flex flex-wrap items-center gap-2">
+            {quizDrillStage === 'levels' && (
+              <button
+                type="button"
+                onClick={() => setQuizDrillStage('subjects')}
+                className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold cursor-pointer transition-colors"
+              >
+                &larr; Change Subject
+              </button>
+            )}
+            {onNavigateTab && (
+              <button
+                type="button"
+                onClick={() => onNavigateTab('dashboard')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition-colors ${
+                  quizDrillStage === 'levels'
+                    ? 'bg-slate-100 hover:bg-slate-200 text-slate-800'
+                    : 'bg-slate-900 hover:bg-slate-800 text-white'
+                }`}
+              >
+                &larr; Back to Dashboard
+              </button>
+            )}
+            <span className="text-xs font-black text-slate-600">
+              Dashboard &rarr; Subject-wise Quiz{quizDrillStage === 'levels' ? ` → ${selectedSubject}` : ''}
+            </span>
+          </div>
 
-      {/* Class 1 to 10 & Subject Selector Header */}
-      <div className="bg-white rounded-3xl p-6 border border-amber-200/80 shadow-xs space-y-4">
+          <button
+            type="button"
+            onClick={() => setShowClassSwitcher(prev => !prev)}
+            className="px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-black cursor-pointer transition-colors"
+          >
+            {showClassSwitcher
+              ? 'Hide Board & Class Selector'
+              : `Active: ${getBoardShortLabel(effectiveBoard)} • ${effectiveClass} (${selectedMedium}) — Change`}
+          </button>
+        </div>
+
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xl">🎯</span>
               <h1 className="text-xl sm:text-2xl font-display font-extrabold text-slate-900">
-                Subject Quiz Arena (Classes 1st to 10th)
+                Subject-wise Quiz — 4 Difficulty Levels
               </h1>
               <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-amber-100 text-amber-900 border border-amber-300 flex items-center gap-1">
-                {getBoardShortLabel(activeBoard)} • {currentStudent.classLevel} ({availableSubjectsForClass.length} Subjects)
+                {getBoardShortLabel(effectiveBoard)} • {effectiveClass} • {selectedMedium} Medium ({availableSubjectsForClass.length} Subjects)
               </span>
             </div>
             <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">
-              4 Levels per Subject (Basic, Intermediate, Advanced, Expert Challenge) • 40 Unique Questions per Subject • Zero Repetition
+              4 Difficulty Levels per Subject (Level 1 Basic/Easy, Level 2 Intermediate/Medium, Level 3 Advanced/Hard, Level 4 Expert Challenge) • 40 Unique Questions per Subject
             </p>
           </div>
 
@@ -599,189 +609,221 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
           </div>
         </div>
 
-        {/* 3-Board Switcher Bar */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider mr-1 shrink-0">
-            Education Board:
-          </span>
-          {ALL_BOARDS.map((b) => {
-            const isCurrBoard = activeBoard === b;
-            const firstAccessibleClass = ALL_10_CLASSES.find((c) =>
-              getBoardClassSubscriptionInfo(currentStudent, b, c).isAccessible
-            );
-            const currentClsInfo = getBoardClassSubscriptionInfo(currentStudent, b, currentStudent.classLevel);
-            const targetCls = currentClsInfo.isAccessible
-              ? currentStudent.classLevel
-              : firstAccessibleClass || currentStudent.classLevel;
-            const hasAnyAccess = Boolean(firstAccessibleClass);
-            return (
-              <button
-                key={b}
-                type="button"
-                onClick={async () => {
-                  if (isCurrBoard) return;
-                  if (hasAnyAccess) {
-                    const nextSubjs = getSubjectsForClass(targetCls, b);
-                    await switchActiveBoardAndClass(b, targetCls);
-                    setQuizState('idle');
-                    setQuestions([]);
-                    setAnswersLog([]);
-                    if (!nextSubjs.includes(selectedSubject)) {
-                      setSelectedSubject(nextSubjs[0] || 'Mathematics');
-                    }
-                  } else {
-                    onOpenMembership?.('premium', currentStudent.classLevel, b);
-                  }
-                }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition-all border inline-flex items-center gap-1 cursor-pointer ${
-                  isCurrBoard
-                    ? 'bg-indigo-700 text-white border-indigo-700 shadow-xs'
-                    : hasAnyAccess
-                    ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-300'
-                    : 'bg-slate-50 hover:bg-amber-50 text-slate-600 border-slate-200'
-                }`}
-              >
-                {!hasAnyAccess && <Lock className="w-3 h-3 text-amber-600" />}
-                <span>{getBoardShortLabel(b)}</span>
-                {!isCurrBoard && !hasAnyAccess && (
-                  <span className="text-[9px] px-1 rounded bg-amber-100 text-amber-900">₹99</span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+        {/* Collapsible Board, Medium & Class Switcher (Active Class Shown By Default) */}
+        {showClassSwitcher && (
+          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 animate-in fade-in duration-150">
+            {/* 3-Board Switcher Bar */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider mr-1 shrink-0">
+                Education Board:
+              </span>
+              {ALL_BOARDS.map((b) => {
+                const isCurrBoard = effectiveBoard === b;
+                const firstAccessibleClass = currentStudent
+                  ? ALL_10_CLASSES.find((c) => getBoardClassSubscriptionInfo(currentStudent, b, c).isAccessible)
+                  : effectiveClass;
+                const currentClsInfo = currentStudent
+                  ? getBoardClassSubscriptionInfo(currentStudent, b, effectiveClass)
+                  : { isAccessible: true };
+                const targetCls = currentClsInfo.isAccessible
+                  ? effectiveClass
+                  : firstAccessibleClass || effectiveClass;
+                const hasAnyAccess = !currentStudent || Boolean(firstAccessibleClass);
+                return (
+                  <button
+                    key={b}
+                    type="button"
+                    onClick={async () => {
+                      if (isCurrBoard) return;
+                      if (!currentStudent) {
+                        setGuestBoard(b);
+                        setQuizState('idle');
+                        setQuestions([]);
+                        setAnswersLog([]);
+                        return;
+                      }
+                      if (hasAnyAccess) {
+                        const nextSubjs = getSubjectsForClass(targetCls, b);
+                        await switchActiveBoardAndClass(b, targetCls);
+                        setQuizState('idle');
+                        setQuestions([]);
+                        setAnswersLog([]);
+                        if (!nextSubjs.includes(selectedSubject)) {
+                          setSelectedSubject(nextSubjs[0] || 'Mathematics');
+                        }
+                      } else {
+                        onOpenMembership?.('premium', effectiveClass, b);
+                      }
+                    }}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition-all border inline-flex items-center gap-1 cursor-pointer ${
+                      isCurrBoard
+                        ? 'bg-indigo-700 text-white border-indigo-700 shadow-xs'
+                        : hasAnyAccess
+                        ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-300'
+                        : 'bg-white hover:bg-amber-50 text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    {!hasAnyAccess && <Lock className="w-3 h-3 text-amber-600" />}
+                    <span>{getBoardShortLabel(b)}</span>
+                    {!isCurrBoard && !hasAnyAccess && (
+                      <span className="text-[9px] px-1 rounded bg-amber-100 text-amber-900">₹99</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
 
-        {/* Instruction Medium Selector */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider mr-1 shrink-0">
-            Medium:
-          </span>
-          {availableMediums.map((med) => {
-            const isMedSelected = selectedMedium === med;
-            return (
-              <button
-                key={med}
-                type="button"
-                onClick={() => {
-                  setSelectedMedium(med as InstructionMedium);
-                  updateStudentMedium(med as InstructionMedium);
-                  setQuizState('idle');
-                  setQuestions([]);
-                  setLoadError(null);
-                }}
-                className={`px-3 py-1 rounded-xl text-xs font-extrabold whitespace-nowrap transition-all border cursor-pointer ${
-                  isMedSelected
-                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                    : 'bg-slate-50 hover:bg-emerald-50 text-slate-700 border-slate-200'
-                }`}
-              >
-                {med}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Classes 1 to 10 Quick Selector Bar (Multi-Class Switcher & ₹99 Activation) */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider mr-1 shrink-0">
-            Class Workspace:
-          </span>
-          {ALL_10_CLASSES.map(cls => {
-            const isCurrClass = currentStudent.classLevel === cls;
-            const cInfo = getBoardClassSubscriptionInfo(currentStudent, activeBoard, cls);
-            return (
-              <button
-                key={cls}
-                type="button"
-                onClick={async () => {
-                  if (cInfo.isAccessible) {
-                    if (cls !== currentStudent.classLevel) {
-                      const nextSubjs = getSubjectsForClass(cls, activeBoard);
-                      await switchActiveBoardAndClass(activeBoard, cls);
+            {/* Instruction Medium Selector */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider mr-1 shrink-0">
+                Medium:
+              </span>
+              {availableMediums.map((med) => {
+                const isMedSelected = selectedMedium === med;
+                return (
+                  <button
+                    key={med}
+                    type="button"
+                    onClick={() => {
+                      setSelectedMedium(med as InstructionMedium);
+                      if (currentStudent) {
+                        updateStudentMedium(med as InstructionMedium);
+                      }
                       setQuizState('idle');
                       setQuestions([]);
-                      setAnswersLog([]);
-                      if (!nextSubjs.includes(selectedSubject)) {
-                        setSelectedSubject(nextSubjs[0] || 'Mathematics');
-                      }
-                    }
-                  } else {
-                    onOpenMembership?.('premium', cls, activeBoard);
-                  }
-                }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition-all border inline-flex items-center gap-1 cursor-pointer ${
-                  isCurrClass
-                    ? 'bg-slate-900 text-amber-300 border-slate-900 shadow-xs'
-                    : cInfo.isPaidActive
-                    ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-300'
-                    : cInfo.isFreeBase
-                    ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border-indigo-300'
-                    : cInfo.isExpired
-                    ? 'bg-rose-50 hover:bg-rose-100 text-rose-800 border-rose-300'
-                    : 'bg-slate-50 hover:bg-amber-50 text-slate-500 border-slate-200 hover:border-amber-300'
-                }`}
-                title={
-                  isCurrClass
-                    ? `Active Workspace: ${getBoardShortLabel(activeBoard)} • ${cls}`
-                    : cInfo.isAccessible
-                    ? `Switch quiz workspace to ${getBoardShortLabel(activeBoard)} • ${cls}`
-                    : cInfo.isExpired
-                    ? `${getBoardShortLabel(activeBoard)} ${cls} expired — Click to renew for ₹99 (365 Days)`
-                    : `Click to unlock ${getBoardShortLabel(activeBoard)} ${cls} for ₹99 (365 Days)`
-                }
-              >
-                {!cInfo.isAccessible && <Lock className="w-3 h-3 text-amber-600" />}
-                <span>{cls}</span>
-                {!isCurrClass && cInfo.isPaidActive && (
-                  <span className="text-[9px] px-1 rounded bg-emerald-600 text-white">Paid</span>
-                )}
-                {!isCurrClass && !cInfo.isAccessible && (
-                  <span className="text-[9px] px-1 rounded bg-amber-100 text-amber-900">
-                    {cInfo.isExpired ? 'Renew' : '₹99'}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+                      setLoadError(null);
+                    }}
+                    className={`px-3 py-1 rounded-xl text-xs font-extrabold whitespace-nowrap transition-all border cursor-pointer ${
+                      isMedSelected
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                        : 'bg-white hover:bg-emerald-50 text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    {med}
+                  </button>
+                );
+              })}
+            </div>
 
-        {/* Class-Specific Subject Selector Pills */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-          {availableSubjectsForClass.map((sub) => {
-            const isSelected = selectedSubject === sub.name;
-            const subProgress = getSubjectLevelProgress(sub.name, currentStudent.classLevel, activeBoard);
-            const subjectAccess = canAccessSubject(currentStudent, sub.name, currentStudent.classLevel, undefined, activeBoard);
-            const isSubLocked = !subjectAccess.allowed;
-            return (
-              <button
-                key={sub.name}
-                onClick={() => handleSubjectClick(sub.name)}
-                className={`px-3.5 py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
-                  isSelected 
-                    ? 'bg-gradient-to-r from-amber-600 to-orange-600 text-white shadow-md shadow-amber-600/20 scale-[1.02]' 
-                    : isSubLocked
-                      ? 'bg-slate-100/80 hover:bg-indigo-50 text-slate-500 border border-slate-200'
-                      : 'bg-slate-100 hover:bg-amber-50 text-slate-700 border border-slate-200'
-                }`}
-              >
-                <span>{sub.icon}</span>
-                <span>{sub.name}</span>
-                {isSubLocked ? (
-                  <span className="text-[10px] px-1.5 py-0.5 rounded-full font-extrabold bg-indigo-100 text-indigo-700 flex items-center gap-0.5">
-                    <Lock className="w-2.5 h-2.5" /> ₹99
-                  </span>
-                ) : (
-                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
-                    isSelected ? 'bg-white/25 text-white' : 'bg-slate-200 text-slate-600'
-                  }`}>
-                    L1–L{subProgress.maxUnlockedLevel}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+            {/* Classes 1 to 10 Quick Selector Bar */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider mr-1 shrink-0">
+                Class Workspace:
+              </span>
+              {ALL_10_CLASSES.map(cls => {
+                const isCurrClass = effectiveClass === cls;
+                const cInfo = currentStudent
+                  ? getBoardClassSubscriptionInfo(currentStudent, effectiveBoard, cls)
+                  : { isAccessible: true, isPaidActive: false, isFreeBase: true, isExpired: false };
+                return (
+                  <button
+                    key={cls}
+                    type="button"
+                    onClick={async () => {
+                      if (!currentStudent) {
+                        setGuestClass(cls);
+                        setQuizState('idle');
+                        setQuestions([]);
+                        setAnswersLog([]);
+                        return;
+                      }
+                      if (cInfo.isAccessible) {
+                        if (cls !== effectiveClass) {
+                          const nextSubjs = getSubjectsForClass(cls, effectiveBoard);
+                          await switchActiveBoardAndClass(effectiveBoard, cls);
+                          setQuizState('idle');
+                          setQuestions([]);
+                          setAnswersLog([]);
+                          if (!nextSubjs.includes(selectedSubject)) {
+                            setSelectedSubject(nextSubjs[0] || 'Mathematics');
+                          }
+                        }
+                      } else {
+                        onOpenMembership?.('premium', cls, effectiveBoard);
+                      }
+                    }}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition-all border inline-flex items-center gap-1 cursor-pointer ${
+                      isCurrClass
+                        ? 'bg-slate-900 text-amber-300 border-slate-900 shadow-xs'
+                        : cInfo.isPaidActive
+                        ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-300'
+                        : cInfo.isFreeBase
+                        ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border-indigo-300'
+                        : cInfo.isExpired
+                        ? 'bg-rose-50 hover:bg-rose-100 text-rose-800 border-rose-300'
+                        : 'bg-white hover:bg-amber-50 text-slate-500 border-slate-200 hover:border-amber-300'
+                    }`}
+                  >
+                    {!cInfo.isAccessible && <Lock className="w-3 h-3 text-amber-600" />}
+                    <span>{cls}</span>
+                    {!isCurrClass && cInfo.isPaidActive && (
+                      <span className="text-[9px] px-1 rounded bg-emerald-600 text-white">Paid</span>
+                    )}
+                    {!isCurrClass && !cInfo.isAccessible && (
+                      <span className="text-[9px] px-1 rounded bg-amber-100 text-amber-900">
+                        {cInfo.isExpired ? 'Renew' : '₹99'}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* STAGE 1: Isolated Subject Selection Grid (Shown ONLY when quizDrillStage === 'subjects') */}
+        {quizDrillStage === 'subjects' && (
+          <div className="pt-2 space-y-3">
+            <h2 className="text-sm sm:text-base font-display font-black text-slate-900">
+              Select a Subject to Open Its 4 Difficulty Levels ({getBoardShortLabel(effectiveBoard)} • {effectiveClass} • {selectedMedium} Medium)
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {availableSubjectsForClass.map((sub) => {
+                const subjectAccess = currentStudent
+                  ? canAccessSubject(currentStudent, sub.name, effectiveClass, undefined, effectiveBoard)
+                  : { allowed: true };
+                const isSubLocked = !subjectAccess.allowed;
+                return (
+                  <button
+                    key={sub.name}
+                    type="button"
+                    onClick={() => handleSubjectClick(sub.name)}
+                    className={`p-4 rounded-2xl text-left transition-all flex items-center justify-between gap-3 cursor-pointer border-2 ${
+                      isSubLocked
+                        ? 'bg-slate-50 hover:bg-indigo-50 text-slate-600 border-slate-200'
+                        : 'bg-amber-50/50 hover:bg-amber-100/70 text-slate-900 border-amber-200 hover:border-amber-400 shadow-2xs'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-11 h-11 rounded-2xl bg-white border border-amber-200 flex items-center justify-center text-2xl shrink-0">
+                        {sub.icon}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-sm sm:text-base font-black text-slate-900 truncate">
+                          {sub.name}
+                        </div>
+                        <div className="text-[11px] font-semibold text-slate-600">
+                          4 Difficulty Levels • 40 Questions
+                        </div>
+                      </div>
+                    </div>
+                    {isSubLocked ? (
+                      <span className="text-[10px] px-2.5 py-1 rounded-full font-extrabold bg-indigo-100 text-indigo-700 flex items-center gap-1 shrink-0">
+                        <Lock className="w-3 h-3" /> ₹99
+                      </span>
+                    ) : (
+                      <span className="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-black shrink-0">
+                        Open Quiz &rarr;
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
+      )}
 
       {/* SUBJECT LOADING INDICATOR */}
       {isLoadingSubject && (
@@ -789,7 +831,7 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
           <Loader2 className="w-10 h-10 mx-auto text-amber-600 animate-spin" />
           <div>
             <h3 className="text-lg font-bold text-slate-900">
-              Loading Level {selectedLevel} for {selectedSubject} ({currentStudent.classLevel})...
+              Loading Level {selectedLevel} for {selectedSubject} ({effectiveClass})...
             </h3>
             <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1">
               Selecting 10 unique, age-appropriate questions across 10 diverse formats.
@@ -799,27 +841,27 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
       )}
 
       {/* INLINE SUPPLEMENTARY QUIZ OR PENDING VERIFICATION / ERROR NOTICE */}
-      {!isLoadingSubject && !loadError && isPendingVerificationBlocked && inlineAdditional ? (
+      {quizDrillStage === 'levels' && !isLoadingSubject && !loadError && isPendingVerificationBlocked && inlineAdditional ? (
         <InlineAdditionalSubjectPanel
           resolution={inlineAdditional}
-          board={activeBoard}
-          classLevel={currentStudent.classLevel}
+          board={effectiveBoard}
+          classLevel={effectiveClass}
           medium={selectedMedium}
-          userId={currentStudent.id}
+          userId={currentStudent?.id || 'guest-student'}
           initialMode="quiz"
           onOpenFullWorkspace={
             onOpenAdditionalCurriculum
               ? () =>
                   onOpenAdditionalCurriculum({
-                    board: activeBoard,
-                    classLevel: currentStudent.classLevel,
+                    board: effectiveBoard,
+                    classLevel: effectiveClass,
                     medium: selectedMedium,
                     subjectId: inlineAdditional.additionalSubject.id,
                   })
               : undefined
           }
         />
-      ) : !isLoadingSubject && (loadError || isPendingVerificationBlocked) && (
+      ) : quizDrillStage === 'levels' && !isLoadingSubject && (loadError || isPendingVerificationBlocked) && (
         <div className="bg-amber-50/90 rounded-3xl p-8 border-2 border-amber-200 shadow-xs text-center space-y-4">
           <AlertTriangle className="w-10 h-10 mx-auto text-amber-600" />
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 border border-amber-300 text-amber-950 text-[11px] font-black uppercase tracking-wider">
@@ -827,7 +869,7 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
           </div>
           <h3 className="text-lg font-bold text-slate-900">
             {loadError ||
-              `${activeBoard} · ${selectedMedium} Medium · ${currentStudent.classLevel} · ${selectedSubject}`}
+              `${effectiveBoard} · ${selectedMedium} Medium · ${effectiveClass} · ${selectedSubject}`}
           </h3>
           <p className="text-xs sm:text-sm text-slate-700 max-w-xl mx-auto leading-relaxed">
             {getSyllabusStatusPresentation(activeSyllabusStatus).message}
@@ -838,7 +880,7 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
             (() => {
               const matchedAddSubj = resolveAdditionalSubjectForBlockedEntry(
                 selectedSubject,
-                activeBoard,
+                effectiveBoard,
                 selectedMedium
               );
               if (!matchedAddSubj) return null;
@@ -847,8 +889,8 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
                   type="button"
                   onClick={() =>
                     onOpenAdditionalCurriculum({
-                      board: activeBoard,
-                      classLevel: currentStudent.classLevel,
+                      board: effectiveBoard,
+                      classLevel: effectiveClass,
                       medium: selectedMedium,
                       subjectId: matchedAddSubj.id,
                     })
@@ -873,8 +915,8 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
         </div>
       )}
 
-      {/* VISIBLE 4-LEVEL DASHBOARD ROADMAP (Idle View) */}
-      {!isLoadingSubject && !loadError && !isPendingVerificationBlocked && quizState === 'idle' && (
+      {/* STAGE 2: VISIBLE 4-LEVEL DASHBOARD ROADMAP FOR SELECTED SUBJECT ONLY */}
+      {quizDrillStage === 'levels' && !isLoadingSubject && !loadError && !isPendingVerificationBlocked && quizState === 'idle' && (
         <div className="space-y-6">
           {/* Banner */}
           <div className={`p-6 sm:p-8 rounded-3xl bg-gradient-to-r ${currentSubjectObj?.bgGradient || 'from-amber-500 to-orange-600'} text-white shadow-lg shadow-orange-500/10 flex flex-col md:flex-row md:items-center justify-between gap-4`}>
@@ -882,17 +924,17 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
               <div className="flex items-center gap-2">
                 <span className="text-3xl">{currentSubjectObj?.icon}</span>
                 <span className="text-xs font-extrabold uppercase px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-white border border-white/20">
-                  {currentStudent.classLevel}
+                  {effectiveClass} • {selectedMedium}
                 </span>
                 <span className="text-xs font-bold text-white/90">
                   Total 40 Questions (10 Per Level)
                 </span>
               </div>
               <h2 className="text-2xl sm:text-3xl font-display font-extrabold">
-                {selectedSubject} Mastery Levels
+                {selectedSubject} — 4 Difficulty Levels
               </h2>
               <p className="text-xs sm:text-sm text-white/90 max-w-xl font-medium">
-                Choose a level below. Every level features 10 distinct questions (no repeated formats). Score 60%+ to unlock the next level!
+                Select any of the 4 difficulty levels below (Level 1 Basic, Level 2 Intermediate, Level 3 Advanced, Level 4 Expert Challenge). Every level features 10 distinct questions across 10 formats.
               </p>
             </div>
 
@@ -908,8 +950,8 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
           {/* Search Syllabus Chapters & Quiz Topics Inside Quiz Bank */}
           {(() => {
             const chapterTopics = getRichChaptersForSubject(
-              activeBoard,
-              currentStudent.classLevel,
+              effectiveBoard,
+              effectiveClass,
               selectedSubject,
               selectedMedium
             );
@@ -961,10 +1003,9 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
             );
           })()}
 
-          {/* 4 VISIBLE LEVEL CARDS GRID */}
+          {/* 4 VISIBLE LEVEL CARDS GRID — ALL 4 LEVELS SELECTABLE & PLAYABLE */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {LEVEL_CARDS_META.map((card) => {
-              const isUnlocked = card.level <= maxUnlockedLevel;
               const isCompleted = currentSubjProgress.completedLevels.includes(card.level);
               const bestScore = currentSubjProgress.bestScores[card.level];
               const isSelected = selectedLevel === card.level;
@@ -972,15 +1013,11 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
               return (
                 <div
                   key={card.level}
-                  onClick={() => {
-                    if (isUnlocked) setSelectedLevel(card.level);
-                  }}
+                  onClick={() => setSelectedLevel(card.level)}
                   className={`rounded-3xl p-6 border transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between ${
                     isSelected 
                       ? 'bg-amber-50/50 border-amber-500 ring-2 ring-amber-400 shadow-md' 
-                      : isUnlocked 
-                        ? 'bg-white border-amber-200/90 hover:border-amber-400 shadow-xs' 
-                        : 'bg-slate-50 border-slate-200 opacity-60 cursor-not-allowed'
+                      : 'bg-white border-amber-200/90 hover:border-amber-400 shadow-xs'
                   }`}
                 >
                   <div className="space-y-3">
@@ -1010,15 +1047,10 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
                           <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
                           <span>Passed • Best Score: {bestScore ? `${bestScore}/10` : 'Passed'}</span>
                         </div>
-                      ) : isUnlocked ? (
+                      ) : (
                         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800 border border-blue-200">
                           <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-                          <span>Unlocked • Ready to Play</span>
-                        </div>
-                      ) : (
-                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-200 text-slate-500">
-                          <Lock className="w-3.5 h-3.5" />
-                          <span>Locked • Pass Level {card.level - 1} with 60%+</span>
+                          <span>Ready to Play • Level {card.level}</span>
                         </div>
                       )}
                     </div>
@@ -1030,27 +1062,20 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
                       Timer: {timerSeconds}s / question
                     </span>
 
-                    {isUnlocked ? (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          startQuiz(selectedSubject, card.level);
-                        }}
-                        className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 cursor-pointer ${
-                          isSelected 
-                            ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-xs' 
-                            : 'bg-amber-100 hover:bg-amber-200 text-amber-900'
-                        }`}
-                      >
-                        <Play className="w-3 h-3 fill-current" />
-                        <span>{isCompleted ? 'Play Again' : `Play Level ${card.level}`}</span>
-                      </button>
-                    ) : (
-                      <span className="text-xs font-bold text-slate-400 flex items-center gap-1">
-                        <Lock className="w-3 h-3" />
-                        <span>Locked</span>
-                      </span>
-                    )}
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        startQuiz(selectedSubject, card.level);
+                      }}
+                      className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 cursor-pointer ${
+                        isSelected 
+                          ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-xs' 
+                          : 'bg-amber-100 hover:bg-amber-200 text-amber-900'
+                      }`}
+                    >
+                      <Play className="w-3 h-3 fill-current" />
+                      <span>{isCompleted ? 'Play Again' : `Start Level ${card.level}`}</span>
+                    </button>
                   </div>
                 </div>
               );
@@ -1176,7 +1201,7 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
           <UniversalExamShell
             examTitle={`${selectedSubject} Quiz • Level ${selectedLevel}`}
             subjectName={currentQ.topic || selectedSubject}
-            subtitle={`${getBoardShortLabel(activeBoard)} • ${currentStudent.classLevel}`}
+            subtitle={`${getBoardShortLabel(effectiveBoard)} • ${effectiveClass}`}
             questionNumber={currentIndex + 1}
             totalQuestions={questions.length}
             topicLabel={currentQ.topic}
@@ -1244,7 +1269,7 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
                 {passed ? `Level ${selectedLevel} Mastered, Champion!` : `Keep Practicing, Champion!`}
               </h2>
               <p className="text-sm text-slate-600 font-medium">
-                {selectedSubject} ({currentStudent.classLevel}) • Level {selectedLevel}
+                {selectedSubject} ({effectiveClass}) • Level {selectedLevel}
               </p>
             </div>
 
@@ -1432,14 +1457,14 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
         isOpen={lockedSubjectPrompt.isOpen}
         onClose={() => setLockedSubjectPrompt(prev => ({ ...prev, isOpen: false }))}
         currentStudent={currentStudent}
-        targetClass={currentStudent.classLevel}
-        targetBoard={activeBoard}
+        targetClass={effectiveClass}
+        targetBoard={effectiveBoard}
         featureTitle={lockedSubjectPrompt.subjectName}
         requiredPlan="basic"
         upgradeMessage={lockedSubjectPrompt.reason}
         onSelectUpgradePlan={(plan: 'basic' | 'premium') => {
           setLockedSubjectPrompt(prev => ({ ...prev, isOpen: false }));
-          onOpenMembership?.(plan, currentStudent.classLevel, activeBoard);
+          onOpenMembership?.(plan, effectiveClass, effectiveBoard);
         }}
       />
 
@@ -1451,17 +1476,17 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
           questionId={reportingQuestion.id}
           questionText={reportingQuestion.questionText}
           subject={selectedSubject}
-          classLevel={currentStudent.classLevel}
-          board={activeBoard}
+          classLevel={effectiveClass}
+          board={effectiveBoard}
           selectedAnswer={
             selectedOption !== null && selectedOption >= 0 && reportingQuestion.options[selectedOption]
               ? reportingQuestion.options[selectedOption]
               : undefined
           }
           correctAnswer={reportingQuestion.options[reportingQuestion.correctIndex]}
-          studentId={currentStudent.id}
-          studentName={currentStudent.name}
-          studentEmail={currentStudent.email}
+          studentId={currentStudent?.id || 'guest-student'}
+          studentName={currentStudent?.name || 'Guest Learner'}
+          studentEmail={currentStudent?.email || ''}
         />
       )}
     </div>

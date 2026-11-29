@@ -2280,6 +2280,150 @@ export async function handler(event) {
     });
   }
 
+  // 7d. POST /api/extra-courses/verify-access (Abacus, Vedic Maths, Phonics, AI Learning Academy)
+  if (method === 'POST' && normalizedPath === '/extra-courses/verify-access') {
+    const EXTRA_COURSE_IDS = new Set([
+      'abacus',
+      'vedic-maths',
+      'phonics',
+      'ai-academy',
+      'future-skills',
+      'core-skills-lab',
+      'core-skills-lab-abacus',
+      'core-skills-lab-vedic',
+      'core-skills-lab-phonics',
+    ]);
+    const EXTRA_COURSE_LOCK_MSG = 'Activate your Class Subscription to Unlock Premium Extra Courses!';
+
+    let body = {};
+    try {
+      body = JSON.parse(event.body || '{}');
+    } catch {
+      body = {};
+    }
+    const cleanCourseId = String(body.courseId || '').trim().toLowerCase();
+    if (!cleanCourseId || !EXTRA_COURSE_IDS.has(cleanCourseId)) {
+      return jsonResponse(400, {
+        success: false,
+        allowed: false,
+        status: 'LOCKED',
+        error: 'Invalid or unsupported Premium Extra Course ID.'
+      });
+    }
+
+    const cleanStudentId = String(body.studentId || '').trim();
+    const isGuestOrDemo =
+      !cleanStudentId || cleanStudentId === 'guest' || cleanStudentId.startsWith('demo_');
+    if (isGuestOrDemo) {
+      return jsonResponse(403, {
+        success: false,
+        allowed: false,
+        status: 'LOCKED',
+        courseId: cleanCourseId,
+        effectivePlan: 'free',
+        message: EXTRA_COURSE_LOCK_MSG
+      });
+    }
+
+    const ownerCheck = await verifyNetlifyStudentOwnershipOrAdmin(event, cleanStudentId);
+    if (!ownerCheck.authorized) {
+      return jsonResponse(ownerCheck.statusCode, {
+        success: false,
+        allowed: false,
+        status: 'LOCKED',
+        error: ownerCheck.error || 'Unauthorized access verification request.'
+      });
+    }
+
+    const docData = await getFirestoreDocument('students', cleanStudentId);
+    if (!docData) {
+      return jsonResponse(403, {
+        success: false,
+        allowed: false,
+        status: 'LOCKED',
+        courseId: cleanCourseId,
+        effectivePlan: 'free',
+        message: EXTRA_COURSE_LOCK_MSG
+      });
+    }
+
+    const todayIst = formatIstDateString(new Date());
+    const classSubs = docData.classSubscriptions && typeof docData.classSubscriptions === 'object'
+      ? docData.classSubscriptions
+      : {};
+    let hasActiveClassSub = false;
+    let hasExpiredClassSub = false;
+
+    for (const rec of Object.values(classSubs)) {
+      if (!rec || typeof rec !== 'object') continue;
+      if (rec.plan !== 'premium' && rec.plan !== 'basic') continue;
+      const st = String(rec.status || '').toUpperCase();
+      const exp = rec.expiresAt ? String(rec.expiresAt).slice(0, 10) : '';
+      const expired =
+        st === 'EXPIRED' ||
+        st === 'CANCELLED' ||
+        st === 'LOCKED' ||
+        (exp && exp < todayIst);
+      if (expired) {
+        hasExpiredClassSub = true;
+      } else {
+        hasActiveClassSub = true;
+      }
+    }
+
+    // Legacy top-level plan check when classSubscriptions map is absent
+    if (!hasActiveClassSub && Object.keys(classSubs).length === 0 && docData.plan && docData.plan !== 'free' && docData.activatedClassLevel) {
+      const legacyStatus = String(docData.planStatus || '').toUpperCase();
+      const legacyExp = docData.planExpiresAt ? String(docData.planExpiresAt).slice(0, 10) : '';
+      const legacyExpired =
+        legacyStatus === 'EXPIRED' ||
+        legacyStatus === 'CANCELLED' ||
+        legacyStatus === 'LOCKED' ||
+        (legacyExp && legacyExp < todayIst);
+      if (legacyExpired) {
+        hasExpiredClassSub = true;
+      } else {
+        hasActiveClassSub = true;
+      }
+    }
+
+    const allBundle = docData.categorySubscriptions?.all_classes;
+    if (allBundle && typeof allBundle === 'object') {
+      const bStatus = String(allBundle.status || '').toUpperCase();
+      const bExp = allBundle.expiresAt ? String(allBundle.expiresAt).slice(0, 10) : '';
+      const bundleExpired =
+        bStatus === 'EXPIRED' ||
+        bStatus === 'CANCELLED' ||
+        bStatus === 'LOCKED' ||
+        (bExp && bExp < todayIst);
+      if (bStatus === 'ACTIVE' && !bundleExpired) {
+        hasActiveClassSub = true;
+      } else if (bundleExpired) {
+        hasExpiredClassSub = true;
+      }
+    }
+
+    if (!hasActiveClassSub) {
+      return jsonResponse(403, {
+        success: false,
+        allowed: false,
+        status: hasExpiredClassSub ? 'EXPIRED' : 'LOCKED',
+        courseId: cleanCourseId,
+        effectivePlan: 'free',
+        message: EXTRA_COURSE_LOCK_MSG
+      });
+    }
+
+    return jsonResponse(200, {
+      success: true,
+      allowed: true,
+      status: 'UNLOCKED',
+      courseId: cleanCourseId,
+      effectivePlan: 'premium',
+      message: 'Premium Extra Course unlocked via active Class Subscription.'
+    });
+  }
+
   // 8. GET /api/payments/history (Protected by Verified Admin Auth)
   if (method === 'GET' && normalizedPath === '/payments/history') {
     const authHeader = event.headers?.authorization || event.headers?.Authorization || '';

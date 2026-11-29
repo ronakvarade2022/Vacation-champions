@@ -28,13 +28,17 @@ import {
   ArrowLeft,
   QrCode,
   Camera,
+  Crown,
 } from 'lucide-react';
+import { PremiumExtraCourseBadgeRow } from './PremiumExtraCourseBadges';
 import { UniversalPrintPreviewModal } from './productivity/UniversalPrintPreviewModal';
 import type { UniversalPdfDocument } from '../utils/universalPdfPrintEngine';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 import { SectionLoadingFallback } from './SectionLoadingFallback';
 import { GlobalStudySearchBar, type GlobalSearchJumpTarget } from './StudyLibraryGlobalSearch';
 import { useApp } from '../context/AppContext';
+import { WhatsAppChannelButton } from './WhatsAppChannelButton';
+import { DashboardCardIcon } from './DashboardCardArtwork';
 import type {
   ClassLevel,
   EducationBoard,
@@ -45,8 +49,14 @@ import type {
 import type { InstructionMedium } from '../types/lessonPlanner';
 import { ALL_10_CLASSES } from '../data/classCurriculumConfig';
 import { BOARD_META_LIST } from '../data/boards/boardMeta';
-import { getBoardShortLabel } from '../utils/subscriptionAccess';
-import { getSubjectsForClass } from '../data/classCurriculumConfig';
+import {
+  getBoardShortLabel,
+  hasActiveClassSubscriptionForExtraCourses,
+} from '../utils/subscriptionAccess';
+import { getSubjectMeta, getSubjectsForClass } from '../data/classCurriculumConfig';
+import {
+  getAvailableMediumsForBoard,
+} from '../services/specialContentFirestoreService';
 import { ALL_130_TEACHER_TOOLS, TEACHER_LEARNING_MATERIALS } from '../data/teacherTools/teacherToolsCatalog';
 import { getEffectiveSyllabusForConsumer } from '../services/centralSyllabusService';
 import { auth } from '../services/firebase';
@@ -67,7 +77,7 @@ const TeacherTeachingStudioPanel = lazyWithRetry(() =>
 );
 
 interface TeacherDashboardProps {
-  onNavigateTab: (tab: string, subjectParam?: SubjectName) => void;
+  onNavigateTab: (tab: string, subjectParam?: SubjectName, levelParam?: any, subSectionParam?: string) => void;
   onGlobalSearchJump?: (target: GlobalSearchJumpTarget) => void;
   onOpenAdditionalCurriculum?: (ctx: {
     board?: EducationBoard;
@@ -97,6 +107,57 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   const [selectedClass, setSelectedClass] = useState<ClassLevel>(
     currentStudent?.classLevel || 'Class 5'
   );
+  const availableTeacherMediums = useMemo(
+    () => getAvailableMediumsForBoard(selectedBoard),
+    [selectedBoard]
+  );
+  const [selectedMedium, setSelectedMedium] = useState<InstructionMedium>(
+    () => (currentStudent?.medium as InstructionMedium) || availableTeacherMediums[0] || 'English'
+  );
+  useEffect(() => {
+    if (!availableTeacherMediums.includes(selectedMedium)) {
+      setSelectedMedium(availableTeacherMediums[0] || 'English');
+    }
+  }, [availableTeacherMediums, selectedMedium]);
+  const [showTeacherClassSwitcher, setShowTeacherClassSwitcher] = useState<boolean>(false);
+  const teacherActivatedStorageKey = `msz_teacher_activated_classes_v1_${currentStudent?.id || 'teacher'}`;
+  const [activatedTeachingClasses, setActivatedTeachingClasses] = useState<
+    Array<{ key: string; board: EducationBoard; classLevel: ClassLevel; medium: InstructionMedium }>
+  >(() => {
+    try {
+      const raw = localStorage.getItem(teacherActivatedStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return [
+      {
+        key: `${selectedBoard}__${selectedClass}__${selectedMedium}`,
+        board: selectedBoard,
+        classLevel: selectedClass,
+        medium: selectedMedium,
+      },
+    ];
+  });
+  useEffect(() => {
+    const k = `${selectedBoard}__${selectedClass}__${selectedMedium}`;
+    setActivatedTeachingClasses((prev) => {
+      if (prev.some((item) => item.key === k)) return prev;
+      const next = [
+        ...prev,
+        { key: k, board: selectedBoard, classLevel: selectedClass, medium: selectedMedium },
+      ];
+      try {
+        localStorage.setItem(teacherActivatedStorageKey, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, [selectedBoard, selectedClass, selectedMedium, teacherActivatedStorageKey]);
   const [selectedDivision, setSelectedDivision] = useState<string>('All Divisions');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [portalSearchQuery, setPortalSearchQuery] = useState<string>('');
@@ -568,267 +629,404 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     });
   };
 
-  const [activeOverviewCategory, setActiveOverviewCategory] = useState<
-    | 'all'
-    | 'classroom'
-    | 'lesson-planning'
-    | 'teaching-resources'
-    | 'ai-tools'
-    | 'assignments'
-    | 'assessment'
-    | 'performance'
-    | 'downloads'
-  >('all');
+  type TeacherDrilldownSectionId =
+    | 'my-subjects'
+    | 'grammar-writing'
+    | 'special-programmes'
+    | 'knowledge-skills'
+    | 'homework-assessment'
+    | 'ai-studio'
+    | 'professional-studio'
+    | 'parent-communication'
+    | null;
 
-  const teacherResourceCards = [
-    {
-      id: 'my-classroom',
-      category: 'classroom' as const,
-      categoryLabel: 'My Classroom',
-      title: `Class Roster & Attendance (${filteredStudents.length})`,
-      description:
-        'Mark daily student attendance, view active learning streaks, and inspect individual student progress.',
-      icon: Users,
-      iconBg: 'bg-teal-500 text-slate-950',
-      badge: 'Live Roster',
-      onClick: () => setActiveTeacherTab('roster'),
-    },
-    {
-      id: 'teaching-studio',
-      category: 'classroom' as const,
-      categoryLabel: 'My Classroom',
-      title: 'Daily Teaching Studio & Digital Blackboard',
-      description:
-        'Live chalk/whiteboard drawing canvas, daily teaching timetable, teacher diary & class announcements.',
-      icon: Sparkles,
-      iconBg: 'bg-emerald-400 text-slate-950',
-      badge: 'Blackboard · Diary',
-      onClick: () => setActiveTeacherTab('teaching-studio'),
-    },
-    {
-      id: 'subject-improvement',
-      category: 'teaching-resources' as const,
-      categoryLabel: 'Teaching Resources',
-      title: 'Subject Improvement & Interactive Labs',
-      description:
-        'Chapter slides with narration, interactive SVG diagrams, Grammar/Maths/Science labs & chapter assessments.',
-      icon: BookOpen,
-      iconBg: 'bg-indigo-400 text-slate-950',
-      badge: 'Classes 1–10 Labs',
-      onClick: () => onNavigateTab('subject-improvement'),
-    },
-    {
-      id: 'math-formula-library',
-      category: 'teaching-resources' as const,
-      categoryLabel: 'Teaching Resources',
-      title: 'Mathematics Formula Library (1–10)',
-      description:
-        'Searchable Board/Class formulas, definitions, worked examples, flashcards & A4 sheets.',
-      icon: BookOpen,
-      iconBg: 'bg-sky-400 text-slate-950',
-      badge: 'Math Formulas',
-      onClick: () => onNavigateTab('math-formula-library'),
-    },
-    {
-      id: 'grammar-writing-centres',
-      category: 'teaching-resources' as const,
-      categoryLabel: 'Teaching Resources',
-      title: 'Grammar (13 Topics) & Writing Centre',
-      description:
-        'English, Marathi & Hindi grammar lessons, exercises, essays, letters, stories, notices & speeches.',
-      icon: FileText,
-      iconBg: 'bg-amber-300 text-slate-950',
-      badge: 'EN • MR • HI',
-      onClick: () => onNavigateTab('grammar-centre'),
-    },
-    {
-      id: 'essay-writing-centre',
-      category: 'teaching-resources' as const,
-      categoryLabel: 'Teaching Resources',
-      title: 'Essay, Letter & Writing Centre',
-      description:
-        'Class-tiered writing outlines, format tips & original model compositions across 8 formats.',
-      icon: FileText,
-      iconBg: 'bg-emerald-300 text-slate-950',
-      badge: '8 Formats',
-      onClick: () => onNavigateTab('essay-writing-centre'),
-    },
-    {
-      id: 'daily-learning-corner',
-      category: 'teaching-resources' as const,
-      categoryLabel: 'Teaching Resources',
-      title: 'Daily Learning Corner & 3-Lang Dictionary',
-      description:
-        'Classroom Thought of the Day (Suvichar) & Word Spotlight in English, Marathi, and Hindi.',
-      icon: Sparkles,
-      iconBg: 'bg-teal-300 text-slate-950',
-      badge: 'Daily Corner',
-      onClick: () => onNavigateTab('daily-learning-corner'),
-    },
-    {
-      id: 'lesson-planner',
-      category: 'lesson-planning' as const,
-      categoryLabel: 'Lesson Planning',
-      title: '3-Tab Official Lesson Planner',
-      description:
-        'Annual, Monthly, and Daily lesson plans mapped to official Maharashtra, CBSE, and ICSE textbook chapters.',
-      icon: Calendar,
-      iconBg: 'bg-amber-400 text-slate-950',
-      badge: 'Annual · Monthly · Daily',
-      onClick: () => onNavigateTab('lesson-planner'),
-    },
-    {
-      id: 'teacher-130-tools',
-      category: 'teaching-resources' as const,
-      categoryLabel: 'Teaching Resources',
-      title: '130 Teacher Tools & Pedagogy Guides',
-      description:
-        'All 8 educator toolkits across Waves 1–6: Exam Blueprints, Gradebooks, Live Classroom Timer & Teaching Guides.',
-      icon: Wrench,
-      iconBg: 'bg-amber-400 text-slate-950',
-      badge: '130 Tools',
-      onClick: () => setActiveTeacherTab('tools'),
-    },
-    {
-      id: 'study-library',
-      category: 'teaching-resources' as const,
-      categoryLabel: 'Teaching Resources',
-      title: 'Free Study Library & Textbooks',
-      description:
-        'Official e-textbooks, chapter notes, textbook solutions, short revision sheets, and video lessons.',
-      icon: BookOpen,
-      iconBg: 'bg-teal-400 text-slate-950',
-      badge: 'Classes 1–10',
-      onClick: () => onNavigateTab('study-materials'),
-    },
-    {
-      id: 'additional-curriculum',
-      category: 'teaching-resources' as const,
-      categoryLabel: 'Teaching Resources',
-      title: 'Additional Curriculum Track',
-      description:
-        'GK, Logical Reasoning, Computer Knowledge, and 10 supplementary enrichment tracks for classroom periods.',
-      icon: Layers,
-      iconBg: 'bg-sky-400 text-slate-950',
-      badge: '10 Subjects',
-      onClick: () => {
-        if (onOpenAdditionalCurriculum) {
-          onOpenAdditionalCurriculum({
-            board: selectedBoard,
-            classLevel: selectedClass,
-          });
-        } else {
-          onNavigateTab('additional-curriculum');
-        }
-      },
-    },
-    {
-      id: 'snapsolve-ai-teacher',
-      category: 'ai-tools' as const,
-      categoryLabel: 'AI Teacher Tools',
-      title: 'SnapSolve AI – Scan, Solve & Learn',
-      description:
-        'Upload or photograph multi-page question papers, extract numbered questions in exact order, and print clean answer keys.',
-      icon: Camera,
-      iconBg: 'bg-emerald-400 text-slate-950',
-      badge: 'Scan & Answer Key',
-      onClick: () => onNavigateTab('snapsolve'),
-    },
-    {
-      id: 'teacher-ai-tools',
-      category: 'ai-tools' as const,
-      categoryLabel: 'AI Teacher Tools',
-      title: '40 AI Teacher Productivity Tools',
-      description:
-        'Generate question papers, lesson plans, rubrics, report card remarks, and bilingual worksheets with real Gemini AI.',
-      icon: Sparkles,
-      iconBg: 'bg-indigo-400 text-slate-950',
-      badge: '40 AI Tools',
-      onClick: () => onNavigateTab('ai-tools'),
-    },
-    {
-      id: 'homework-assignments',
-      category: 'assignments' as const,
-      categoryLabel: 'Assignments',
-      title: `Homework & Assignments (${classAssignmentsList.length})`,
-      description:
-        'Dispatch chapter homework to your class, track pending student submissions, and record marks & feedback.',
-      icon: FileText,
-      iconBg: 'bg-teal-400 text-slate-950',
-      badge: `${metrics.pendingGradingCount} To Grade`,
-      onClick: () => setActiveTeacherTab('assignments'),
-    },
-    {
-      id: 'worksheets-hub',
-      category: 'assessment' as const,
-      categoryLabel: 'Assessment',
-      title: 'Online Worksheets Hub',
-      description:
-        'Browse hundreds of auto-graded chapter worksheets across all subjects for classroom and home practice.',
-      icon: CheckSquare,
-      iconBg: 'bg-amber-400 text-slate-950',
-      badge: 'Auto-Graded',
-      onClick: () => onNavigateTab('worksheets'),
-    },
-    {
-      id: 'subject-quizzes',
-      category: 'assessment' as const,
-      categoryLabel: 'Assessment',
-      title: 'Subject Quizzes & 4-Level Drills',
-      description:
-        'Zero-repetition 4-level question bank and TET & CTET (200 Mocks) for continuous assessment.',
-      icon: Award,
-      iconBg: 'bg-sky-400 text-slate-950',
-      badge: '4 Levels + TET/CTET',
-      onClick: () => onNavigateTab('quizzes'),
-    },
-    {
-      id: 'tet-ctet-zone',
-      category: 'assessment' as const,
-      categoryLabel: 'Assessment',
-      title: 'TET & CTET Career Exam Zone',
-      description:
-        '200 full-length mock examinations, Child Development & Pedagogy, and language drills.',
-      icon: GraduationCap,
-      iconBg: 'bg-purple-400 text-slate-950',
-      badge: '200 Mocks',
-      onClick: () => onNavigateTab('tet-ctet'),
-    },
-    {
-      id: 'student-performance',
-      category: 'performance' as const,
-      categoryLabel: 'Student Performance',
-      title: 'Class Mastery & Analytics Summary',
-      description:
-        'Review class average XP, learning consistency rate, completed worksheets, and printable class reports.',
-      icon: Award,
-      iconBg: 'bg-emerald-400 text-slate-950',
-      badge: `${metrics.avgPoints} Avg XP`,
-      onClick: () => setActiveTeacherTab('analytics'),
-    },
-    {
-      id: 'document-print-studio',
-      category: 'downloads' as const,
-      categoryLabel: 'Downloads',
-      title: 'Document, PDF, QR & Print Studio',
-      description:
-        '19 PDF utilities, Word/Excel print sheets, ID Photo Resizer, A4 Print Preview, and Student QR Attendance labels.',
-      icon: Printer,
-      iconBg: 'bg-amber-400 text-slate-950',
-      badge: 'PDF · Print · QR',
-      onClick: () => onNavigateTab('document-studio'),
-    },
+  const [activeTeacherSection, setActiveTeacherSection] = useState<TeacherDrilldownSectionId>(null);
+
+  const teacherPastelThemes = [
+    'bg-sky-50/90 border-sky-200 hover:border-sky-500',
+    'bg-emerald-50/90 border-emerald-200 hover:border-emerald-500',
+    'bg-amber-50/90 border-amber-200 hover:border-amber-500',
+    'bg-purple-50/90 border-purple-200 hover:border-purple-500',
+    'bg-rose-50/90 border-rose-200 hover:border-rose-500',
+    'bg-indigo-50/90 border-indigo-200 hover:border-indigo-500',
+    'bg-teal-50/90 border-teal-200 hover:border-teal-500',
   ];
 
-  const visibleTeacherCards =
-    activeOverviewCategory === 'all'
-      ? teacherResourceCards
-      : teacherResourceCards.filter((c) => c.category === activeOverviewCategory);
+  const extraCourseSub = hasActiveClassSubscriptionForExtraCourses(currentStudent);
+  const isExtraExpired = extraCourseSub.status === 'EXPIRED';
+
+  const teacherSectionDefinitions: Record<
+    Exclude<TeacherDrilldownSectionId, null>,
+    {
+      numberLabel: string;
+      title: string;
+      subtitle: string;
+      icon: string;
+      items: {
+        id: string;
+        icon: string;
+        title: string;
+        description: string;
+        badge: string;
+        pastel: string;
+        isPremiumExtraCourse?: boolean;
+        onClick: () => void;
+      }[];
+    }
+  > = {
+    'my-subjects': {
+      numberLabel: 'Section 1',
+      title: `My Subjects — ${getBoardShortLabel(selectedBoard)} • ${selectedClass} (${selectedMedium} Medium)`,
+      subtitle:
+        'Each prescribed subject appears once for your active teaching class with 4-period lesson plans, blackboard layouts, narration, solutions, and tests',
+      icon: '📘',
+      items: [
+        ...availableSubjects.map((sub, idx) => {
+          const sMeta = getSubjectMeta(sub, selectedBoard);
+          return {
+            id: `teacher-sub-${sub}`,
+            icon: sMeta.icon,
+            title: sub,
+            description: `${sMeta.description} • 4-Period Teacher Guide, Blackboard Layout, Narrated Notes, Solutions & Chapter Tests`,
+            badge: `${selectedClass} • ${selectedMedium}`,
+            pastel: teacherPastelThemes[idx % teacherPastelThemes.length],
+            onClick: () => onNavigateTab('study-materials', sub),
+          };
+        }),
+        {
+          id: 'teacher-textbook-solutions',
+          icon: '📘',
+          title: 'Textbook Chapter-wise Exercise Solutions & Teacher Answer Keys',
+          description: 'Complete solved back-of-chapter textbook exercises for classroom verification and board explanation',
+          badge: 'Solved Exercises',
+          pastel: 'bg-sky-50/90 border-sky-200 hover:border-sky-500',
+          onClick: () => onNavigateTab('study-materials', undefined, undefined, 'textbook_solutions'),
+        },
+        {
+          id: 'teacher-video-lessons',
+          icon: '🎬',
+          title: 'Chapter Video Lessons & Narrated Classroom Slide Decks',
+          description: 'Visual chapter presentations and narrated video lessons ready for smartboard projection',
+          badge: 'Smartboard Ready',
+          pastel: 'bg-amber-50/90 border-amber-200 hover:border-amber-500',
+          onClick: () => onNavigateTab('study-materials', undefined, undefined, 'video_lessons'),
+        },
+        {
+          id: 'teacher-math-formula-library',
+          icon: '📐',
+          title: 'Mathematics Learning & Formula Library (Tables 1–200, Squares, Cubes & Formulas)',
+          description: 'Interactive Tables 1 to 200, Squares 1–100, Cubes 1–100, Roots & Class-wise Formula Sheets',
+          badge: 'Math Library',
+          pastel: 'bg-indigo-50/90 border-indigo-200 hover:border-indigo-500',
+          onClick: () => onNavigateTab('math-formula-library'),
+        },
+        {
+          id: 'teacher-subject-improvement-labs',
+          icon: '🧭',
+          title: 'Subject Improvement & Interactive Science Practical Labs',
+          description: 'Classroom slides with audio narration, labelled SVG science diagrams & virtual practical demonstrations',
+          badge: 'Interactive Labs',
+          pastel: 'bg-emerald-50/90 border-emerald-200 hover:border-emerald-500',
+          onClick: () => onNavigateTab('subject-improvement'),
+        },
+      ],
+    },
+    'grammar-writing': {
+      numberLabel: 'Section 2',
+      title: 'Grammar & Writing Library (English • मराठी • हिन्दी)',
+      subtitle: 'Single-source teaching and practice modules for all 17 grammar topics and 14 writing formats across three languages',
+      icon: '✍️',
+      items: [
+        {
+          id: 'teacher-grammar-series',
+          icon: '🔤',
+          title: 'Complete Grammar Teaching Series (English • मराठी • हिन्दी — All 17 Topics)',
+          description: 'Class-wise progressive grammar rules, examples, exercises & answer explanations with audio narration',
+          badge: '17 Topics • 3 Lang',
+          pastel: 'bg-sky-50/90 border-sky-200 hover:border-sky-500',
+          onClick: () => onNavigateTab('grammar-centre'),
+        },
+        {
+          id: 'teacher-essay-writing-series',
+          icon: '📝',
+          title: 'Complete Essay, Comprehension & Writing Series (All 14 Formats)',
+          description: 'Essays, Letters, Applications, Stories, Picture Composition, Dialogue, Notice, Report, Speech, Diary & Precis',
+          badge: '14 Formats • 3 Lang',
+          pastel: 'bg-emerald-50/90 border-emerald-200 hover:border-emerald-500',
+          onClick: () => onNavigateTab('essay-writing-centre'),
+        },
+      ],
+    },
+    'special-programmes': {
+      numberLabel: 'Section 3',
+      title: 'Special Learning Programmes',
+      subtitle: 'Single-source teaching modules for Scholarship, Abacus, Vedic Mathematics, Phonics, and Logical Reasoning',
+      icon: '🏅',
+      items: [
+        {
+          id: 'teacher-scholarship-prog',
+          icon: '🏆',
+          title: 'Scholarship Programme (MSCE Primary & Upper Primary)',
+          description: 'Paper I & Paper II teaching guides, intelligence test drills & full scholarship mock papers',
+          badge: 'Scholarship',
+          pastel: 'bg-amber-50/90 border-amber-200 hover:border-amber-500',
+          onClick: () => onNavigateTab('scholarship'),
+        },
+        {
+          id: 'teacher-abacus-prog',
+          icon: '🧮',
+          title: 'Abacus — Japanese Soroban Mental Arithmetic Lab',
+          description: '12-step Soroban bead value lessons, Flash Anzan & classroom mental arithmetic drills',
+          badge: 'Soroban Abacus',
+          pastel: 'bg-amber-50/90 border-amber-300 hover:border-amber-500',
+          isPremiumExtraCourse: true,
+          onClick: () => onNavigateTab('core-skills-lab-abacus'),
+        },
+        {
+          id: 'teacher-vedic-maths-prog',
+          icon: '🔢',
+          title: 'Vedic Mathematics — 16 Sutras & High-Speed Calculation',
+          description: 'All 16 Vedic Sutras with classroom step-by-step demonstrations & timed mental drills',
+          badge: '16 Sutras',
+          pastel: 'bg-amber-50/90 border-amber-300 hover:border-amber-500',
+          isPremiumExtraCourse: true,
+          onClick: () => onNavigateTab('core-skills-lab-vedic'),
+        },
+        {
+          id: 'teacher-phonics-prog',
+          icon: '🔤',
+          title: 'Phonics — Sound Blending, Digraphs & Sight Words Lab',
+          description: 'A–Z phonetic sounds, consonant blends, sight words & voice pronunciation guides',
+          badge: 'Audio Phonics',
+          pastel: 'bg-amber-50/90 border-amber-300 hover:border-amber-500',
+          isPremiumExtraCourse: true,
+          onClick: () => onNavigateTab('core-skills-lab-phonics'),
+        },
+        {
+          id: 'teacher-reasoning-prog',
+          icon: '🧠',
+          title: 'Logical Reasoning, Olympiad Aptitude & Brain Sudoku',
+          description: 'Pattern recognition, coding-decoding, number series & daily logic challenges',
+          badge: 'Reasoning & Logic',
+          pastel: 'bg-sky-50/90 border-sky-200 hover:border-sky-500',
+          onClick: () => onNavigateTab('puzzles'),
+        },
+      ],
+    },
+    'knowledge-skills': {
+      numberLabel: 'Section 4',
+      title: 'Knowledge & Skill Development',
+      subtitle: 'Single-source enrichment modules for Current Affairs, Trilingual Dictionary, Suvichar, and Life Skills',
+      icon: '🌍',
+      items: [
+        {
+          id: 'teacher-daily-corner',
+          icon: '📰',
+          title: 'Current Affairs & Daily Learning Corner',
+          description: 'Daily classroom assembly briefing, science updates & 5 daily vocabulary words',
+          badge: 'Daily Corner',
+          pastel: 'bg-amber-50/90 border-amber-200 hover:border-amber-500',
+          onClick: () => onNavigateTab('daily-learning-corner'),
+        },
+        {
+          id: 'teacher-trilingual-dictionary',
+          icon: '📖',
+          title: 'Trilingual Dictionary (English • मराठी • हिन्दी)',
+          description: 'Classroom word lookup with meanings, pronunciation, synonyms, antonyms & usage examples',
+          badge: '3-Lang Dictionary',
+          pastel: 'bg-emerald-50/90 border-emerald-200 hover:border-emerald-500',
+          onClick: () => onNavigateTab('trilingual-dictionary'),
+        },
+        {
+          id: 'teacher-thought-of-the-day',
+          icon: '🌅',
+          title: 'Thought of the Day (1,085+ Trilingual Suvichar)',
+          description: '1,085+ English, Marathi & Hindi daily thoughts with verified personality quotes for morning assembly',
+          badge: '1,085+ Suvichar',
+          pastel: 'bg-purple-50/90 border-purple-200 hover:border-purple-500',
+          onClick: () => onNavigateTab('thought-of-the-day'),
+        },
+        {
+          id: 'teacher-additional-curriculum',
+          icon: '💻',
+          title: 'Additional Curriculum & Life Skills (Computer, Environmental & Financial Literacy)',
+          description: '10 supplementary classroom tracks including IT, Environmental Sustainability & Financial Literacy',
+          badge: '10 Life Skills Tracks',
+          pastel: 'bg-sky-50/90 border-sky-200 hover:border-sky-500',
+          onClick: () => {
+            if (onOpenAdditionalCurriculum) {
+              onOpenAdditionalCurriculum({
+                board: selectedBoard,
+                classLevel: selectedClass,
+                medium: selectedMedium,
+              });
+            } else {
+              onNavigateTab('additional-curriculum');
+            }
+          },
+        },
+      ],
+    },
+    'homework-assessment': {
+      numberLabel: 'Section 5',
+      title: 'Homework & Assessment',
+      subtitle: 'Single-source tools to dispatch homework, assign auto-graded worksheets, and run 4-level subject quizzes',
+      icon: '📝',
+      items: [
+        {
+          id: 'teacher-homework-dispatch',
+          icon: '📬',
+          title: `Classroom Homework & Assignments (${classAssignmentsList.length})`,
+          description: 'Dispatch daily homework to your active class and division, track submissions, and record marks & feedback',
+          badge: `${metrics.pendingGradingCount} To Grade`,
+          pastel: 'bg-rose-50/90 border-rose-200 hover:border-rose-500',
+          onClick: () => {
+            setActiveTeacherSection(null);
+            setActiveTeacherTab('assignments');
+          },
+        },
+        {
+          id: 'teacher-worksheets-hub',
+          icon: '📝',
+          title: 'Online Chapter Worksheets Hub (With Answer Keys)',
+          description: 'Auto-graded chapter-wise practice worksheets across all subjects for classroom and home practice',
+          badge: 'Auto-Graded',
+          pastel: 'bg-amber-50/90 border-amber-200 hover:border-amber-500',
+          onClick: () => onNavigateTab('worksheets'),
+        },
+        {
+          id: 'teacher-subject-quizzes',
+          icon: '🎯',
+          title: 'Subject-wise Quiz — 4 Difficulty Levels (Basic, Intermediate, Advanced, Expert)',
+          description: 'Level 1 (Easy), Level 2 (Medium), Level 3 (Hard) & Level 4 (Expert Challenge) chapter quizzes for live classroom assessment',
+          badge: '4 Difficulty Levels',
+          pastel: 'bg-sky-50/90 border-sky-200 hover:border-sky-500',
+          onClick: () => onNavigateTab('quizzes'),
+        },
+        {
+          id: 'teacher-chapter-tests',
+          icon: '⏱️',
+          title: 'Online Chapter Tests (Instant Evaluation & Answer Keys)',
+          description: 'Timed 10-MCQ chapter tests across all prescribed subjects for unit evaluation',
+          badge: 'Chapter Tests',
+          pastel: 'bg-purple-50/90 border-purple-200 hover:border-purple-500',
+          onClick: () => onNavigateTab('study-materials', undefined, undefined, 'chapter_test'),
+        },
+        {
+          id: 'teacher-model-question-papers',
+          icon: '📄',
+          title: 'Model Question Papers (Sets 1, 2 & Term I with Marking Scheme)',
+          description: '40-mark and 80-mark Model Question Papers with complete step-by-step teacher marking schemes',
+          badge: 'Model Papers',
+          pastel: 'bg-indigo-50/90 border-indigo-200 hover:border-indigo-500',
+          onClick: () => onNavigateTab('study-materials', undefined, undefined, 'model_papers'),
+        },
+        {
+          id: 'teacher-pyq-question-papers',
+          icon: '🗂️',
+          title: 'Previous Year Question Papers (Solved PYQ Archive)',
+          description: 'Past examination papers with solved answers and chapter-wise weightage breakdown',
+          badge: 'Solved PYQs',
+          pastel: 'bg-emerald-50/90 border-emerald-200 hover:border-emerald-500',
+          onClick: () => onNavigateTab('study-materials', undefined, undefined, 'pyq_papers'),
+        },
+      ],
+    },
+    'ai-studio': {
+      numberLabel: 'Section 6',
+      title: 'AI Learning & Teacher Productivity Studio',
+      subtitle: 'Single-source AI question paper scanner and 40 educator productivity generators',
+      icon: '📸',
+      items: [
+        {
+          id: 'teacher-snapsolve-ai',
+          icon: '📸',
+          title: 'SnapSolve AI — Scan Question Papers & Print Teacher Answer Keys',
+          description: 'Upload or photograph textbook problems or question papers and generate step-by-step printable answer keys',
+          badge: 'Answer Key Scanner',
+          pastel: 'bg-sky-50/90 border-sky-200 hover:border-sky-500',
+          onClick: () => onNavigateTab('snapsolve'),
+        },
+        {
+          id: 'teacher-40-ai-tools',
+          icon: '✨',
+          title: '40 AI Teacher Productivity & Question Paper Generators',
+          description: 'Generate unit test papers, bilingual worksheets, evaluation rubrics & report card remarks',
+          badge: '40 AI Generators',
+          pastel: 'bg-indigo-50/90 border-indigo-200 hover:border-indigo-500',
+          onClick: () => onNavigateTab('ai-tools'),
+        },
+      ],
+    },
+    'professional-studio': {
+      numberLabel: 'Section 7',
+      title: 'Professional Studio (Document, PDF, Print & QR)',
+      subtitle: 'Zero-server-cost browser utilities for PDF conversion, A4 classroom charts, and QR certificates',
+      icon: '🖨️',
+      items: [
+        {
+          id: 'teacher-document-pdf-studio',
+          icon: '📄',
+          title: 'Document, PDF, Image & QR Print Studio (19 Utilities)',
+          description: 'Merge/split PDFs, convert images/Word/Excel to PDF, resize ID photos & print QR attendance sheets',
+          badge: '19 PDF Utilities',
+          pastel: 'bg-purple-50/90 border-purple-200 hover:border-purple-500',
+          onClick: () => onNavigateTab('document-studio'),
+        },
+        {
+          id: 'teacher-printable-a4-centre',
+          icon: '🖨️',
+          title: 'Printable A4 Learning Centre',
+          description: 'Print-ready A4 multiplication tables 1–200, Maths formula sheets, SVG Science diagrams & maps',
+          badge: 'A4 Print Ready',
+          pastel: 'bg-amber-50/90 border-amber-200 hover:border-amber-500',
+          onClick: () => onNavigateTab('printable-centre'),
+        },
+        {
+          id: 'teacher-certificates-studio',
+          icon: '🏅',
+          title: 'QR-Verifiable Student Achievement Certificates',
+          description: 'Generate and print official verifiable student merit and course completion certificates',
+          badge: 'QR Certificates',
+          pastel: 'bg-teal-50/90 border-teal-200 hover:border-teal-500',
+          onClick: () => onNavigateTab('certificates'),
+        },
+      ],
+    },
+    'parent-communication': {
+      numberLabel: 'Section 14',
+      title: 'Parent Communication & PTM Printable Notices',
+      subtitle: 'Single-source workspace for Parent-Teacher Meeting (PTM) summary sheets, attendance notices, and homework alerts',
+      icon: '💬',
+      items: [
+        {
+          id: 'ptm-printable-summary',
+          icon: '🖨️',
+          title: `Print A4 Parent-Teacher Meeting (PTM) Class Roster & Progress Report (${filteredStudents.length} Students)`,
+          description: `Generate a print-ready A4 PTM attendance, homework completion & XP report for ${selectedBoard} ${selectedClass} (${selectedDivision})`,
+          badge: 'Print A4 PTM Sheet',
+          pastel: 'bg-teal-50/90 border-teal-200 hover:border-teal-500',
+          onClick: () => handlePrintRoster(),
+        },
+        {
+          id: 'ptm-homework-circular',
+          icon: '📢',
+          title: 'Dispatch Homework & Parent Circular to Active Class',
+          description: 'Send a structured homework notice or parent circular directly to all students in the active class and division',
+          badge: 'Class Circular',
+          pastel: 'bg-amber-50/90 border-amber-200 hover:border-amber-500',
+          onClick: () => setShowNewAssignmentModal(true),
+        },
+      ],
+    },
+  };
 
   return (
     <div className="max-w-7xl mx-auto px-3 sm:px-6 py-6 space-y-6">
-      {/* High-Contrast Deep Navy & Slate Teacher Command Header */}
-      <div className="bg-gradient-to-r from-[#0b1930] via-[#0f2447] to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl border border-slate-700/90 relative overflow-hidden">
+      {activeTeacherTab === 'overview' && activeTeacherSection === null && (
+        <>
+          {/* High-Contrast Deep Navy & Slate Teacher Command Header */}
+          <div className="bg-gradient-to-r from-[#0b1930] via-[#0f2447] to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl border border-slate-700/90 relative overflow-hidden">
         <div className="absolute right-0 top-0 w-80 h-80 bg-teal-500/10 rounded-full blur-3xl pointer-events-none" />
 
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
@@ -864,6 +1062,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <WhatsAppChannelButton variant="primary" testId="teacher-portal-whatsapp-btn" />
             {onSwitchToStudentView && (
               <button
                 type="button"
@@ -886,58 +1085,131 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           </div>
         </div>
 
-        {/* Global Class & Board Filter Strip */}
-        <div className="mt-6 pt-5 border-t border-slate-700/80 grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label className="block text-[11px] font-bold text-slate-200 uppercase tracking-wider mb-1">
-              Select Board
-            </label>
-            <select
-              value={selectedBoard}
-              onChange={(e) => setSelectedBoard(e.target.value as EducationBoard)}
-              className="w-full bg-slate-900/95 border border-slate-600 rounded-xl px-3 py-2.5 text-xs font-bold text-white focus:outline-hidden focus:ring-2 focus:ring-amber-400 cursor-pointer"
+        {/* Active Teaching Class Bar & Multi-Class Activation Switcher (Part 13) */}
+        <div className="mt-6 pt-5 border-t border-slate-700/80 space-y-3">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-3 py-1 rounded-full bg-emerald-400 text-slate-950 text-[11px] font-black uppercase tracking-wider">
+                Active Teaching Class
+              </span>
+              <span className="px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white text-xs font-extrabold">
+                {getBoardShortLabel(selectedBoard)} Board &bull; {selectedClass} &bull; {selectedMedium} Medium &bull; {selectedDivision}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowTeacherClassSwitcher((prev) => !prev)}
+              className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/30 text-amber-300 text-xs font-black cursor-pointer self-start md:self-auto transition-colors"
             >
-              {BOARD_META_LIST.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.fullName} ({b.shortLabel})
-                </option>
-              ))}
-            </select>
+              {showTeacherClassSwitcher
+                ? 'Hide Class & Board Selector'
+                : 'Change Teaching Class / Activate Another Class'}
+            </button>
           </div>
 
-          <div>
-            <label className="block text-[11px] font-bold text-slate-200 uppercase tracking-wider mb-1">
-              Select Class
-            </label>
-            <select
-              value={selectedClass}
-              onChange={(e) => setSelectedClass(e.target.value as ClassLevel)}
-              className="w-full bg-slate-900/95 border border-slate-600 rounded-xl px-3 py-2.5 text-xs font-bold text-white focus:outline-hidden focus:ring-2 focus:ring-amber-400 cursor-pointer"
-            >
-              {ALL_10_CLASSES.map((cls) => (
-                <option key={cls} value={cls}>
-                  {cls}
-                </option>
-              ))}
-            </select>
-          </div>
+          {activatedTeachingClasses.length > 1 && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="text-[11px] font-black uppercase tracking-wider text-teal-300">
+                Your Activated Teaching Classes:
+              </span>
+              {activatedTeachingClasses.map((tc) => {
+                const isCur =
+                  tc.board === selectedBoard &&
+                  tc.classLevel === selectedClass &&
+                  tc.medium === selectedMedium;
+                return (
+                  <button
+                    key={tc.key}
+                    type="button"
+                    onClick={() => {
+                      setSelectedBoard(tc.board);
+                      setSelectedClass(tc.classLevel);
+                      setSelectedMedium(tc.medium);
+                    }}
+                    className={`px-3 py-1 rounded-xl text-xs font-extrabold cursor-pointer border transition-all ${
+                      isCur
+                        ? 'bg-amber-300 text-slate-950 border-white'
+                        : 'bg-white/10 text-white border-white/20 hover:bg-white/20'
+                    }`}
+                  >
+                    {getBoardShortLabel(tc.board)} • {tc.classLevel} ({tc.medium})
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
-          <div>
-            <label className="block text-[11px] font-bold text-slate-200 uppercase tracking-wider mb-1">
-              Division / Section
-            </label>
-            <select
-              value={selectedDivision}
-              onChange={(e) => setSelectedDivision(e.target.value)}
-              className="w-full bg-slate-900/95 border border-slate-600 rounded-xl px-3 py-2.5 text-xs font-bold text-white focus:outline-hidden focus:ring-2 focus:ring-amber-400 cursor-pointer"
-            >
-              {DIVISIONS.map((div) => (
-                <option key={div} value={div}>
-                  {div}
-                </option>
-              ))}
-            </select>
-          </div>
+          {showTeacherClassSwitcher && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 animate-in fade-in duration-150">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-200 uppercase tracking-wider mb-1">
+                  Select Board
+                </label>
+                <select
+                  value={selectedBoard}
+                  onChange={(e) => setSelectedBoard(e.target.value as EducationBoard)}
+                  className="w-full bg-slate-900/95 border border-slate-600 rounded-xl px-3 py-2.5 text-xs font-bold text-white focus:outline-hidden focus:ring-2 focus:ring-amber-400 cursor-pointer"
+                >
+                  {BOARD_META_LIST.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.fullName} ({b.shortLabel})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-200 uppercase tracking-wider mb-1">
+                  Official Medium ({selectedBoard})
+                </label>
+                <select
+                  value={selectedMedium}
+                  onChange={(e) => setSelectedMedium(e.target.value as InstructionMedium)}
+                  className="w-full bg-slate-900/95 border border-slate-600 rounded-xl px-3 py-2.5 text-xs font-bold text-white focus:outline-hidden focus:ring-2 focus:ring-amber-400 cursor-pointer"
+                >
+                  {availableTeacherMediums.map((m) => (
+                    <option key={m} value={m}>
+                      {m} Medium
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-200 uppercase tracking-wider mb-1">
+                  Select Class
+                </label>
+                <select
+                  value={selectedClass}
+                  onChange={(e) => setSelectedClass(e.target.value as ClassLevel)}
+                  className="w-full bg-slate-900/95 border border-slate-600 rounded-xl px-3 py-2.5 text-xs font-bold text-white focus:outline-hidden focus:ring-2 focus:ring-amber-400 cursor-pointer"
+                >
+                  {ALL_10_CLASSES.map((cls) => (
+                    <option key={cls} value={cls}>
+                      {cls}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-200 uppercase tracking-wider mb-1">
+                  Division / Section
+                </label>
+                <select
+                  value={selectedDivision}
+                  onChange={(e) => setSelectedDivision(e.target.value)}
+                  className="w-full bg-slate-900/95 border border-slate-600 rounded-xl px-3 py-2.5 text-xs font-bold text-white focus:outline-hidden focus:ring-2 focus:ring-amber-400 cursor-pointer"
+                >
+                  {DIVISIONS.map((div) => (
+                    <option key={div} value={div}>
+                      {div}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -1117,6 +1389,13 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
               keywords: 'thought of the day suvichar quotes motivational educational moral',
               action: () => onNavigateTab('thought-of-the-day'),
             },
+            {
+              title: 'DAILY ACTIVITY ZONE (Classroom Demo & Group Challenge)',
+              badge: 'Activity Zone',
+              desc: 'Project interactive board-wise activities, run Team A vs Team B challenges & reveal step-by-step solutions',
+              keywords: 'daily activity zone demo group challenge interactive classroom quiz games',
+              action: () => onNavigateTab('daily-activity-zone'),
+            },
           ].filter(
             (m) =>
               m.title.toLowerCase().includes(q) ||
@@ -1268,6 +1547,8 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           );
         })()}
       </div>
+        </>
+      )}
 
       {/* Prominent Back Button when a Teacher Sub-Section is Open */}
       {activeTeacherTab !== 'overview' && (
@@ -1299,106 +1580,328 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         </div>
       )}
 
-      {/* TAB 1: ORGANISED TEACHER WORKSPACE (MAIN CATEGORY CARDS ONLY) */}
+      {/* TAB 1: SINGLE-SOURCE 14-SECTION TEACHER DASHBOARD (ZERO DUPLICATES) */}
       {activeTeacherTab === 'overview' && (
         <div className="space-y-5">
-          {/* 8-Category Organised Teacher Hub */}
-          <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200 shadow-sm space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
-              <div>
-                <h2 className="text-base sm:text-lg font-display font-black text-slate-900 flex items-center gap-2">
-                  <Layers className="w-5 h-5 text-[#0f2447]" />
-                  <span>Teacher Categories &amp; Classroom Modules</span>
-                </h2>
-                <p className="text-xs text-slate-600 font-medium mt-0.5">
-                  Filter by category below or open any module directly. High-contrast cards ensure clear visibility in any classroom lighting.
-                </p>
-              </div>
-              <span className="px-3 py-1 rounded-xl bg-slate-900 text-amber-300 text-xs font-black self-start sm:self-auto">
-                Showing {visibleTeacherCards.length} Module{visibleTeacherCards.length === 1 ? '' : 's'}
-              </span>
-            </div>
+          {activeTeacherSection !== null ? (
+            (() => {
+              const sec = teacherSectionDefinitions[activeTeacherSection];
+              return (
+                <div className="space-y-4 animate-in fade-in duration-200">
+                  {/* Back Button + Breadcrumb Navigation Bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 bg-white border-2 border-slate-200 rounded-2xl px-4 py-3 shadow-xs">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTeacherSection(null)}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-extrabold cursor-pointer transition-colors"
+                    >
+                      <ArrowLeft className="w-4 h-4" />
+                      <span>Back to Teacher Dashboard</span>
+                    </button>
 
-            {/* 8 Logical Teacher Category Pills */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-              {[
-                { id: 'all' as const, label: 'All Categories (13)' },
-                { id: 'classroom' as const, label: '1. My Classroom' },
-                { id: 'lesson-planning' as const, label: '2. Lesson Planning' },
-                { id: 'teaching-resources' as const, label: '3. Teaching Resources' },
-                { id: 'ai-tools' as const, label: '4. AI Teacher Tools' },
-                { id: 'assignments' as const, label: '5. Assignments' },
-                { id: 'assessment' as const, label: '6. Assessment' },
-                { id: 'performance' as const, label: '7. Student Performance' },
-                { id: 'downloads' as const, label: '8. Downloads & Print' },
-              ].map((cat) => {
-                const isSelected = activeOverviewCategory === cat.id;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setActiveOverviewCategory(cat.id)}
-                    className={`shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer border ${
-                      isSelected
-                        ? 'bg-[#0f2447] text-white border-slate-900 shadow-xs'
-                        : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-200'
-                    }`}
-                  >
-                    {cat.label}
-                  </button>
-                );
-              })}
-            </div>
+                    <nav
+                      aria-label="Breadcrumb"
+                      className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm font-black text-slate-800"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setActiveTeacherSection(null)}
+                        className="text-slate-500 hover:text-teal-700 cursor-pointer"
+                      >
+                        Teacher Dashboard
+                      </button>
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                      <span className="text-slate-600">
+                        {getBoardShortLabel(selectedBoard)} • {selectedClass} ({selectedMedium})
+                      </span>
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                      <span className="text-teal-700">
+                        {sec.numberLabel}: {sec.title}
+                      </span>
+                    </nav>
+                  </div>
 
-            {/* High-Contrast Dark Navy / Slate / Charcoal Cards Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {visibleTeacherCards.map((card, idx) => {
-                const Icon = card.icon;
-                const cardSurface =
-                  idx % 2 === 0
-                    ? 'bg-gradient-to-br from-[#0f2447] via-[#132d59] to-slate-900'
-                    : 'bg-gradient-to-br from-slate-900 via-slate-800 to-[#0f2447]';
-                return (
-                  <button
-                    key={card.id}
-                    type="button"
-                    onClick={card.onClick}
-                    className={`p-5 rounded-2xl border border-slate-700 hover:border-amber-400/80 ${cardSurface} text-white shadow-md hover:shadow-lg transition-all text-left cursor-pointer group flex flex-col justify-between gap-4`}
-                  >
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <div
-                          className={`w-10 h-10 rounded-xl ${card.iconBg} flex items-center justify-center font-black shadow-xs shrink-0`}
-                        >
-                          <Icon className="w-5 h-5" />
+                  {/* Full-Screen Dedicated Section Header */}
+                  <div className="bg-gradient-to-r from-[#0b1930] via-[#0f2447] to-slate-900 text-white rounded-3xl p-6 shadow-md border border-slate-700">
+                    <div className="flex items-center gap-3.5">
+                      <DashboardCardIcon id={activeTeacherSection} title={sec.title} size="md" />
+                      <div>
+                        <span className="text-[11px] font-black uppercase tracking-wider text-amber-300">
+                          {sec.numberLabel} • Active Teaching Class: {selectedBoard} Board • {selectedClass} ({selectedMedium} Medium)
+                        </span>
+                        <h2 className="text-xl sm:text-2xl font-display font-black mt-0.5">
+                          {sec.title}
+                        </h2>
+                        <p className="text-xs sm:text-sm text-slate-200 mt-1">{sec.subtitle}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Single-Source Horizontal Rectangular Pastel Cards Grid */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    {sec.items.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={item.onClick}
+                        className={`group p-4 sm:p-5 rounded-2xl border-2 ${item.pastel} text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md flex items-center justify-between gap-4 cursor-pointer`}
+                      >
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          <DashboardCardIcon
+                            id={item.id}
+                            title={item.title}
+                            size="md"
+                            isExtraCourse={Boolean(item.isPremiumExtraCourse)}
+                            unlocked={item.isPremiumExtraCourse ? extraCourseSub.unlocked : undefined}
+                          />
+                          <div className="min-w-0">
+                            {item.isPremiumExtraCourse && (
+                              <div className="mb-1">
+                                <PremiumExtraCourseBadgeRow
+                                  unlocked={extraCourseSub.unlocked}
+                                  isExpired={isExtraExpired}
+                                  compact
+                                />
+                              </div>
+                            )}
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="text-sm sm:text-base font-black text-slate-900 group-hover:text-indigo-800 leading-snug">
+                                {item.title}
+                              </h3>
+                              <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-black text-slate-700 shrink-0">
+                                {item.badge}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-600 font-medium mt-1 line-clamp-2 leading-relaxed">
+                              {item.description}
+                            </p>
+                          </div>
                         </div>
-                        <span className="px-2.5 py-1 rounded-lg bg-white/10 border border-white/15 text-amber-300 text-[10px] font-black uppercase tracking-wider">
-                          {card.categoryLabel}
+                        <div className="shrink-0 flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-extrabold text-indigo-700 group-hover:bg-indigo-600 group-hover:text-white group-hover:border-indigo-600 transition-colors">
+                          <span className="hidden sm:inline">Open</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()
+          ) : (
+            <div className="space-y-5">
+              {/* DAILY ACTIVITY ZONE — Shared Classroom Demonstration & Group Challenge Launcher */}
+              <div className="rounded-3xl bg-gradient-to-r from-[#0b1930] via-[#0f2952] to-teal-900 text-white p-5 sm:p-6 shadow-md border border-teal-400/30">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                    <DashboardCardIcon id="daily-activity" title="DAILY ACTIVITY ZONE" size="md" />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="px-2.5 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[10px] font-black uppercase tracking-wider">
+                          Classroom Demo &amp; Team Challenge
+                        </span>
+                        <span className="text-[11px] font-bold text-teal-200">
+                          {selectedBoard} · {selectedClass} · {selectedMedium} Medium
                         </span>
                       </div>
+                      <h2 className="text-lg sm:text-xl font-display font-black tracking-tight mt-1">
+                        DAILY ACTIVITY ZONE
+                      </h2>
+                      <p className="text-xs sm:text-sm text-slate-200 mt-0.5 leading-relaxed">
+                        Browse the Master Activity Bank by Board, Class, Subject &amp; Type. Present full-screen classroom demos or run Team A vs Team B group challenges.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('daily-activity-zone')}
+                    className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-amber-300 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm shadow-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <span>Open DAILY ACTIVITY ZONE</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
 
-                      <div className="space-y-1.5">
-                        <h3 className="text-sm sm:text-base font-display font-black text-white group-hover:text-amber-300 transition-colors">
-                          {card.title}
+              {/* PART 12 & PART 14: 14 APPROVED TEACHER DASHBOARD SECTIONS (SINGLE-SOURCE HORIZONTAL RECTANGULAR PASTEL CARDS) */}
+            <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200 shadow-sm space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3.5">
+                <div>
+                  <span className="text-[11px] font-black uppercase tracking-wider text-teal-700">
+                    Complete Digital Classroom • Single-Source Teacher Architecture (14 Sections)
+                  </span>
+                  <h2 className="text-base sm:text-lg font-display font-black text-slate-900">
+                    Approved 14-Section Teacher Dashboard — {getBoardShortLabel(selectedBoard)} • {selectedClass} ({selectedMedium} Medium)
+                  </h2>
+                </div>
+                <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-extrabold self-start sm:self-auto">
+                  1–7 Common Academic + 8–14 Teacher Command
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {[
+                  {
+                    num: '1',
+                    icon: '📘',
+                    title: 'My Subjects (Digital Classroom Chapters & Teacher Guides)',
+                    desc: `Open all ${availableSubjects.length} subjects for ${selectedBoard} ${selectedClass} (${selectedMedium}), Math Formula Library & Interactive Science Labs`,
+                    badge: `${availableSubjects.length} Subjects`,
+                    pastel: 'bg-sky-50/90 border-sky-200 hover:border-sky-500',
+                    onClick: () => setActiveTeacherSection('my-subjects'),
+                  },
+                  {
+                    num: '2',
+                    icon: '✍️',
+                    title: 'Grammar & Writing Library (English • मराठी • हिन्दी)',
+                    desc: '17 grammar topics & 14 writing formats with teacher rubrics, model compositions & narration',
+                    badge: 'Grammar + Writing',
+                    pastel: 'bg-emerald-50/90 border-emerald-200 hover:border-emerald-500',
+                    onClick: () => setActiveTeacherSection('grammar-writing'),
+                  },
+                  {
+                    num: '3',
+                    icon: '🏅',
+                    title: 'Special Learning Programmes',
+                    desc: 'Scholarship (Std 4 & 7), Soroban Abacus, Vedic Mathematics, Audio Phonics & Logical Reasoning',
+                    badge: '5 Programmes',
+                    pastel: 'bg-amber-50/90 border-amber-200 hover:border-amber-500',
+                    onClick: () => setActiveTeacherSection('special-programmes'),
+                  },
+                  {
+                    num: '4',
+                    icon: '🌍',
+                    title: 'Knowledge & Skill Development',
+                    desc: 'Current Affairs, Trilingual Dictionary (EN/MR/HI), Thought of the Day (1,085+ Suvichar) & Life Skills Track',
+                    badge: '4 Skill Hubs',
+                    pastel: 'bg-purple-50/90 border-purple-200 hover:border-purple-500',
+                    onClick: () => setActiveTeacherSection('knowledge-skills'),
+                  },
+                  {
+                    num: '5',
+                    icon: '📝',
+                    title: 'Homework & Assessment',
+                    desc: `Dispatch & grade homework (${classAssignmentsList.length}), auto-graded chapter worksheets & 4-level subject quizzes`,
+                    badge: `${metrics.pendingGradingCount} To Grade`,
+                    pastel: 'bg-rose-50/90 border-rose-200 hover:border-rose-500',
+                    onClick: () => setActiveTeacherSection('homework-assessment'),
+                  },
+                  {
+                    num: '6',
+                    icon: '📸',
+                    title: 'AI Learning & Teacher Productivity Studio',
+                    desc: 'SnapSolve AI question paper & answer-key scanner + 40 AI Teacher Paper/Worksheet/Rubric generators',
+                    badge: 'SnapSolve + 40 AI Tools',
+                    pastel: 'bg-indigo-50/90 border-indigo-200 hover:border-indigo-500',
+                    onClick: () => setActiveTeacherSection('ai-studio'),
+                  },
+                  {
+                    num: '7',
+                    icon: '🖨️',
+                    title: 'Professional Studio (Document, PDF, Print & QR)',
+                    desc: '19 browser PDF utilities, Printable A4 Learning Centre (Tables 1–200, Diagrams) & QR Certificates',
+                    badge: 'PDF • Print • QR',
+                    pastel: 'bg-teal-50/90 border-teal-200 hover:border-teal-500',
+                    onClick: () => setActiveTeacherSection('professional-studio'),
+                  },
+                  {
+                    num: '8',
+                    icon: '🧰',
+                    title: 'Teaching Resource Centre & Digital Blackboard',
+                    desc: 'Live digital chalk/whiteboard drawing canvas, daily period timetable, teacher diary & classroom aids',
+                    badge: 'Live Blackboard',
+                    pastel: 'bg-sky-50/90 border-sky-200 hover:border-sky-500',
+                    onClick: () => setActiveTeacherTab('teaching-studio'),
+                  },
+                  {
+                    num: '9',
+                    icon: '📅',
+                    title: 'Lesson Planner (Annual, Monthly & Daily)',
+                    desc: 'Official 3-Tab Lesson Planner mapped to Maharashtra, CBSE & ICSE chapters with PDF export',
+                    badge: 'Annual • Monthly • Daily',
+                    pastel: 'bg-amber-50/90 border-amber-200 hover:border-amber-500',
+                    onClick: () => onNavigateTab('lesson-planner'),
+                  },
+                  {
+                    num: '10',
+                    icon: '🎓',
+                    title: 'TET & CTET Preparation',
+                    desc: '200 full-length MAHA TET & CTET Paper 1 and Paper 2 mock exams, Child Development & Pedagogy notes',
+                    badge: '200 Full Mocks',
+                    pastel: 'bg-purple-50/90 border-purple-200 hover:border-purple-500',
+                    onClick: () => onNavigateTab('tet-ctet'),
+                  },
+                  {
+                    num: '11',
+                    icon: '📚',
+                    title: 'Teacher Professional Development & 130 Teacher Tools',
+                    desc: 'All 130 Teacher Tools across 8 educator toolkits + NEP 2020 / NCF-SE pedagogy guides & rubrics',
+                    badge: '130 Tools + Guides',
+                    pastel: 'bg-emerald-50/90 border-emerald-200 hover:border-emerald-500',
+                    onClick: () => setActiveTeacherTab('tools'),
+                  },
+                  {
+                    num: '12',
+                    icon: '👥',
+                    title: 'My Classes & Attendance',
+                    desc: `Manage ${selectedBoard} ${selectedClass} (${selectedDivision}) student roster (${filteredStudents.length} students) & mark daily attendance`,
+                    badge: `${filteredStudents.length} Students`,
+                    pastel: 'bg-indigo-50/90 border-indigo-200 hover:border-indigo-500',
+                    onClick: () => setActiveTeacherTab('roster'),
+                  },
+                  {
+                    num: '13',
+                    icon: '📊',
+                    title: 'Student Evaluation & Reports',
+                    desc: 'Inspect student subject mastery, learning streaks, quiz scores & print A4 class performance reports',
+                    badge: `${metrics.avgPoints} Avg XP`,
+                    pastel: 'bg-rose-50/90 border-rose-200 hover:border-rose-500',
+                    onClick: () => setActiveTeacherTab('analytics'),
+                  },
+                  {
+                    num: '14',
+                    icon: '💬',
+                    title: 'Parent Communication & Class Notices',
+                    desc: 'Print A4 Parent-Teacher Meeting (PTM) summary sheets and dispatch homework/parent circulars',
+                    badge: 'PTM & Notices',
+                    pastel: 'bg-teal-50/90 border-teal-200 hover:border-teal-500',
+                    onClick: () => setActiveTeacherSection('parent-communication'),
+                  },
+                ].map((sec) => (
+                  <button
+                    key={sec.num}
+                    type="button"
+                    onClick={sec.onClick}
+                    className={`group p-4 rounded-2xl border-2 ${sec.pastel} text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md flex items-center justify-between gap-3.5 cursor-pointer`}
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <DashboardCardIcon id={sec.title} title={sec.title} size="sm" />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[10px] font-black uppercase tracking-wider text-indigo-800">
+                            Section {sec.num}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-black text-slate-700">
+                            {sec.badge}
+                          </span>
+                        </div>
+                        <h3 className="text-sm sm:text-base font-black text-slate-900 group-hover:text-indigo-800 leading-snug mt-0.5">
+                          {sec.title}
                         </h3>
-                        <p className="text-xs text-slate-200 leading-relaxed font-medium">
-                          {card.description}
+                        <p className="text-xs text-slate-600 font-medium mt-0.5 line-clamp-2 leading-relaxed">
+                          {sec.desc}
                         </p>
                       </div>
                     </div>
-
-                    <div className="pt-3 border-t border-slate-700/80 flex items-center justify-between text-xs font-extrabold">
-                      <span className="text-teal-300">{card.badge}</span>
-                      <span className="inline-flex items-center gap-1 text-white group-hover:text-amber-300">
-                        <span>Open Module</span>
-                        <ChevronRight className="w-4 h-4" />
-                      </span>
+                    <div className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-extrabold text-indigo-700 group-hover:bg-indigo-600 group-hover:text-white group-hover:border-indigo-600 transition-colors">
+                      <span className="hidden sm:inline">Open</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
                     </div>
                   </button>
-                );
-              })}
+                ))}
+              </div>
             </div>
-          </div>
+            </div>
+          )}
         </div>
       )}
 

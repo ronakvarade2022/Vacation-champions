@@ -14,6 +14,7 @@ import {
   SubjectName,
   TextbookExerciseSolutionItem,
 } from '../../types';
+import { analyzeClass1To8ChapterTopic } from './icseClass1To8StudyMaterialEngine';
 
 export interface CompleteSubjectChapterPackage {
   detailedExplanation: string[];
@@ -117,8 +118,15 @@ function analyzeChapterTopic(
   subject: SubjectName,
   classNum: number,
   chapterNumber: number,
-  rawTitle: string
+  rawTitle: string,
+  board?: EducationBoard
 ): DomainTopicSpec {
+  if (board === 'ICSE' && classNum >= 1 && classNum <= 8) {
+    const icseSpec = analyzeClass1To8ChapterTopic(subject, classNum, chapterNumber, rawTitle);
+    if (icseSpec) {
+      return icseSpec;
+    }
+  }
   const clean = rawTitle
     .replace(/^(Chapter|Unit|Module|Art|पाठ|घटक)\s*[0-9१२३४५६७८९०]+\s*:\s*/i, '')
     .trim();
@@ -712,7 +720,7 @@ export function buildSubjectChapterCompletePackage(params: {
     .replace(/^(Chapter|Unit|Module|Art|पाठ|घटक)\s*[0-9१२३४५६७८९०]+\s*:\s*/i, '')
     .trim();
   const category = getSubjectCategory(subject);
-  const spec = analyzeChapterTopic(category, subject, classNum, chapterNumber, chapterTitle);
+  const spec = analyzeChapterTopic(category, subject, classNum, chapterNumber, chapterTitle, board);
 
   const exLabel =
     category === 'marathi_lang'

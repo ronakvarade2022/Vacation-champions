@@ -7,7 +7,13 @@ import {
   resolvePlanSku
 } from '../data/planCatalog';
 import { getLocalSessionHeaders, notifyIfSessionInvalidatedResponse } from './deviceSessionService';
-import { buildBoardClassKey, normalizeBoardValue } from '../utils/subscriptionAccess';
+import { auth } from './firebase';
+import {
+  PREMIUM_EXTRA_COURSE_ACTIVATE_MESSAGE,
+  buildBoardClassKey,
+  normalizeBoardValue,
+  type PremiumExtraCourseId
+} from '../utils/subscriptionAccess';
 
 export interface RazorpayConfigResponse {
   success: boolean;
@@ -1041,3 +1047,98 @@ export async function launchRazorpayCheckout(options: {
     });
   }
 }
+
+export interface ExtraCourseVerificationResult {
+  verifiedByServer: boolean;
+  allowed: boolean;
+  status: 'UNLOCKED' | 'LOCKED' | 'EXPIRED';
+  message: string;
+  httpStatus?: number;
+}
+
+/**
+ * Verifies Premium Extra Course entitlement against the trusted backend API.
+ * Fails closed when unauthorized, unpaid, expired, cancelled, or tampered in browser storage.
+ */
+export async function verifyExtraCourseAccessApi(
+  student: StudentProfile | null | undefined,
+  courseId: PremiumExtraCourseId | 'core-skills-lab' | 'future-skills'
+): Promise<ExtraCourseVerificationResult> {
+  if (!student?.id) {
+    return {
+      verifiedByServer: true,
+      allowed: false,
+      status: 'LOCKED',
+      message: PREMIUM_EXTRA_COURSE_ACTIVATE_MESSAGE,
+      httpStatus: 403
+    };
+  }
+
+  try {
+    const idToken = await auth.currentUser?.getIdToken().catch(() => undefined);
+    if (!idToken) {
+      return {
+        verifiedByServer: true,
+        allowed: false,
+        status: 'LOCKED',
+        message: PREMIUM_EXTRA_COURSE_ACTIVATE_MESSAGE,
+        httpStatus: 401
+      };
+    }
+
+    const { res } = await fetchPaymentApi(
+      '/extra-courses/verify-access',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`
+        },
+        body: JSON.stringify({
+          studentId: student.id,
+          courseId
+        })
+      },
+      10000
+    );
+
+    const data = await res.json().catch(() => null);
+    if (res.ok && data?.allowed === true) {
+      return {
+        verifiedByServer: true,
+        allowed: true,
+        status: 'UNLOCKED',
+        message: data?.message || 'Unlocked via active Class Subscription.',
+        httpStatus: res.status
+      };
+    }
+
+    if (res.status === 401 || res.status === 403 || data?.allowed === false) {
+      const status: 'LOCKED' | 'EXPIRED' =
+        data?.status === 'EXPIRED' ? 'EXPIRED' : 'LOCKED';
+      return {
+        verifiedByServer: true,
+        allowed: false,
+        status,
+        message: data?.message || PREMIUM_EXTRA_COURSE_ACTIVATE_MESSAGE,
+        httpStatus: res.status
+      };
+    }
+
+    return {
+      verifiedByServer: false,
+      allowed: false,
+      status: 'LOCKED',
+      message: PREMIUM_EXTRA_COURSE_ACTIVATE_MESSAGE,
+      httpStatus: res.status
+    };
+  } catch {
+    return {
+      verifiedByServer: false,
+      allowed: false,
+      status: 'LOCKED',
+      message: PREMIUM_EXTRA_COURSE_ACTIVATE_MESSAGE
+    };
+  }
+}
+

@@ -7,13 +7,15 @@ import {
 } from '../../types';
 import type { InstructionMedium } from '../../types/lessonPlanner';
 import { getSubjectMeta } from '../classCurriculumConfig';
+import { getStudyMaterialForChapter } from '../notes/studyMaterialsData';
 import { isVerifiedSyllabusPipelineEnabled } from '../verifiedSyllabus/syllabusFeatureFlags';
 import { getRichChaptersForSubject } from '../worksheets/builders/chapterCatalog';
+import { getChapterPracticeTest } from './chapterTestsData';
 
 /**
  * Board-Aligned Model Question Papers & Previous Year Question Papers (PYQs)
  * Supports Maharashtra State Board (MSBSHSE / SSC), CBSE (NCERT / NCF-SE), and ICSE (CISCE)
- * for Classes 1 to 10 across all subjects — 100% client-rendered with zero PDF storage overhead.
+ * for Classes 1 to 10 across all subjects — 100% subject-specific & chapter-specific questions.
  */
 
 function getClassNum(classLevel: ClassLevel): number {
@@ -41,20 +43,61 @@ function getBoardPortalInfo(board: EducationBoard): { url: string; name: string 
 
 function buildPaperSections(
   board: EducationBoard,
+  classLevel: ClassLevel,
   cNum: number,
   subject: SubjectName,
   chapters: string[],
   isPyq: boolean,
-  yearLabel: string
+  yearLabel: string,
+  paperOffset: number,
+  medium?: InstructionMedium
 ): { totalMarks: number; durationLabel: string; patternLabel: string; sections: ExamPaperSection[] } {
-  const ch1 = chapters[0] ?? '';
-  const ch2 = chapters[1] ?? ch1;
-  const ch3 = chapters[2] ?? ch1;
-  const ch4 = chapters[chapters.length - 1] ?? ch2;
+  const totalCh = Math.max(1, chapters.length);
+  const pickChNum = (offset: number) => ((paperOffset + offset) % totalCh) + 1;
+
+  const chNum1 = pickChNum(0);
+  const chNum2 = pickChNum(1);
+  const chNum3 = pickChNum(2);
+  const chNum4 = pickChNum(Math.max(3, totalCh - 1));
+
+  const chMat1 = getStudyMaterialForChapter(board, classLevel, subject, chNum1, medium);
+  const chMat2 = getStudyMaterialForChapter(board, classLevel, subject, chNum2, medium);
+  const chMat3 = getStudyMaterialForChapter(board, classLevel, subject, chNum3, medium);
+  const chMat4 = getStudyMaterialForChapter(board, classLevel, subject, chNum4, medium);
+
+  const chTest1 = getChapterPracticeTest(
+    board,
+    classLevel,
+    subject,
+    chNum1,
+    chMat1?.chapterTitle || chapters[chNum1 - 1],
+    medium
+  );
+  const chTest2 = getChapterPracticeTest(
+    board,
+    classLevel,
+    subject,
+    chNum2,
+    chMat2?.chapterTitle || chapters[chNum2 - 1],
+    medium
+  );
+  const chTest3 = getChapterPracticeTest(
+    board,
+    classLevel,
+    subject,
+    chNum3,
+    chMat3?.chapterTitle || chapters[chNum3 - 1],
+    medium
+  );
 
   const isBoardExamClass = cNum >= 9;
   const totalMarks = isBoardExamClass
-    ? board === 'Maharashtra' && (subject === 'Mathematics – Algebra' || subject === 'Mathematics – Geometry' || subject === 'Physics' || subject === 'Chemistry' || subject === 'Biology')
+    ? board === 'Maharashtra' &&
+      (subject === 'Mathematics – Algebra' ||
+        subject === 'Mathematics – Geometry' ||
+        subject === 'Physics' ||
+        subject === 'Chemistry' ||
+        subject === 'Biology')
       ? 40
       : 80
     : cNum >= 5
@@ -79,89 +122,173 @@ function buildPaperSections(
 
   const tag = isPyq ? `[PYQ ${yearLabel}]` : `[Model Paper ${yearLabel}]`;
 
+  // Pull real subject/chapter MCQs
+  const qList1 = chTest1?.questions || [];
+  const qList2 = chTest2?.questions || qList1;
+  const qList3 = chTest3?.questions || qList1;
+
+  const mcq1 = qList1[paperOffset % Math.max(1, qList1.length)];
+  const mcq2 = qList2[(paperOffset + 1) % Math.max(1, qList2.length)] || mcq1;
+  const mcq3 = qList3[(paperOffset + 2) % Math.max(1, qList3.length)] || mcq1;
+
+  const formatMcqPrompt = (q: typeof mcq1) =>
+    q
+      ? `${q.question}\n(A) ${q.options[0]}   (B) ${q.options[1]}   (C) ${q.options[2]}   (D) ${q.options[3]}`
+      : `State the fundamental principle studied in ${subject}.`;
+  const formatMcqAnswer = (q: typeof mcq1) =>
+    q
+      ? `Correct Option: (${['A', 'B', 'C', 'D'][q.correctIndex]}) ${q.options[q.correctIndex]}\nExplanation: ${q.explanation}`
+      : `Refer to official ${board} ${classLevel} ${subject} textbook notes.`;
+
+  // Pull real definitions & QA bank items from chapters
+  const def1 = chMat1?.keyDefinitions?.[0];
+  const def2 = chMat2?.keyDefinitions?.[0] || chMat1?.keyDefinitions?.[1];
+
+  const qaList1 = chMat1?.qaBank || [];
+  const qaList2 = chMat2?.qaBank || [];
+  const qaList3 = chMat3?.qaBank || [];
+  const qaList4 = chMat4?.qaBank || [];
+
+  const findQa = (list: typeof qaList1, formats: string[], fallbackIdx: number) =>
+    list.find((item) => formats.includes(item.format)) || list[fallbackIdx % Math.max(1, list.length)];
+
+  const fillOrTfQa = findQa(qaList1, ['fill_blanks', 'true_false', 'very_short'], 0);
+  const shortQa1 = findQa(qaList2, ['short_answer', 'very_short'], 1);
+  const giveReasonQa = findQa(qaList3, ['give_reason', 'short_answer'], 2);
+  const distinguishQa = findQa(qaList4, ['distinguish', 'short_answer'], 3);
+  const longQa1 = findQa(qaList3, ['long_answer'], 4);
+  const longQa2 = findQa(qaList4, ['long_answer'], 5);
+
+  const solvedEx1 = chMat1?.solvedExamples?.[0] || chMat2?.solvedExamples?.[0];
+  const tbSol1 = chMat2?.textbookExerciseSolutions?.[0] || chMat3?.textbookExerciseSolutions?.[0];
+
   const sections: ExamPaperSection[] = [
     {
-      sectionTitle: 'Section A — Objective & Very Short Answer Questions',
-      sectionInstructions: 'All questions are compulsory. Select or write exact one-line answers.',
+      sectionTitle: 'Section A — Objective, Multiple Choice & Very Short Answer Questions',
+      sectionInstructions: 'All questions are compulsory. Choose the correct option or write exact answers.',
       totalSectionMarks: 10,
       questions: [
         {
           qNo: 'Q.1 (A)',
-          question: `${tag} State the fundamental principle or definition studied in "${ch1}" (${subject}).`,
+          question: `${tag} [Ch ${chNum1}: ${chMat1?.chapterTitle || chapters[chNum1 - 1]}] ${formatMcqPrompt(mcq1)}`,
           marks: 2,
-          modelAnswer: `Core Definition: "${ch1}" establishes the primary rules, properties, and standard units/terms required to solve ${board} Class ${cNum} ${subject} problems accurately.`,
+          modelAnswer: formatMcqAnswer(mcq1),
         },
         {
           qNo: 'Q.1 (B)',
-          question: `${tag} Fill in the blank & Verify: Systematic application of rules from "${ch2}" eliminates operational errors. State True or False with one line of justification.`,
+          question: `${tag} [Ch ${chNum2}: ${chMat2?.chapterTitle || chapters[chNum2 - 1]}] ${formatMcqPrompt(mcq2)}`,
           marks: 2,
-          modelAnswer: `True — Applying exact textbook rules and units from "${ch2}" ensures verifiable results.`,
+          modelAnswer: formatMcqAnswer(mcq2),
         },
         {
           qNo: 'Q.1 (C)',
-          question: `${tag} Match the syllabus concepts from "${ch1}" and "${ch3}" with their core functions in ${subject}.`,
+          question: `${tag} [Ch ${chNum3}: ${chMat3?.chapterTitle || chapters[chNum3 - 1]}] ${formatMcqPrompt(mcq3)}`,
           marks: 3,
-          modelAnswer: `1. ${ch1} → Foundational Rules & Definitions; 2. ${ch3} → Applied Reasoning & Problem Verification.`,
+          modelAnswer: formatMcqAnswer(mcq3),
         },
         {
           qNo: 'Q.1 (D)',
-          question: `${tag} Choose the correct option (MCQ): Which approach earns full credit in ${board} ${classNumLabel(cNum)} assessments? (a) Formula + Steps + Units (b) Only guess (c) Skipping units (d) Incomplete steps.`,
+          question: fillOrTfQa
+            ? `${tag} [Ch ${chNum1}] ${fillOrTfQa.question}`
+            : `${tag} [Ch ${chNum1}] Define the term "${def1?.term || chMat1?.chapterTitle}" and state its significance in ${subject}.`,
           marks: 3,
-          modelAnswer: `Correct Option: (a) Formula + Steps + Units. Board marking schemes award explicit credit for formulas, substitution, and units.`,
+          modelAnswer: fillOrTfQa
+            ? fillOrTfQa.answer
+            : `${def1?.term || chMat1?.chapterTitle}: ${def1?.meaning || chMat1?.chapterSummary}`,
         },
       ],
     },
     {
-      sectionTitle: 'Section B — Short Answer & Give-Reason Questions',
-      sectionInstructions: 'Attempt any three questions. Write 2–3 clear bullet points for each.',
+      sectionTitle: 'Section B — Short Answer, Conceptual & Textbook Exercise Questions',
+      sectionInstructions: 'Attempt all three questions with clear points, formulas/rules, or examples.',
       totalSectionMarks: 12,
       questions: [
         {
           qNo: 'Q.2 (i)',
-          question: `${tag} State any two distinguishing features or laws covered in "${ch2}".`,
+          question: shortQa1
+            ? `${tag} [Ch ${chNum2}: ${chMat2?.chapterTitle}] ${shortQa1.question}`
+            : `${tag} [Ch ${chNum2}] Explain "${def2?.term || chMat2?.chapterTitle}" with a suitable Class ${cNum} ${subject} example.`,
           marks: 4,
-          modelAnswer: `1. Foundational Rule: "${ch2}" connects base definitions directly to quantitative or descriptive outcomes.\n2. Practical Check: Always validate final conclusions against stated textbook preconditions.`,
+          modelAnswer: shortQa1
+            ? shortQa1.answer
+            : `${def2?.term || chMat2?.chapterTitle}: ${def2?.meaning || chMat2?.overview}`,
         },
         {
           qNo: 'Q.2 (ii)',
-          question: `${tag} Give Reason / Justify: Why is step-by-step representation essential when solving questions from "${ch3}"?`,
+          question: giveReasonQa
+            ? `${tag} [Ch ${chNum3}: ${chMat3?.chapterTitle}] ${giveReasonQa.question}`
+            : tbSol1
+            ? `${tag} [Ch ${chNum2} Textbook Exercise] ${tbSol1.question}`
+            : `${tag} [Ch ${chNum3}] State the key rules and practical takeaway of "${chMat3?.chapterTitle}".`,
           marks: 4,
-          modelAnswer: `Step-wise reasoning isolates variables clearly, satisfies ${board} rubric standards, and enables easy error-checking during revision.`,
+          modelAnswer: giveReasonQa
+            ? giveReasonQa.answer
+            : tbSol1
+            ? `${tbSol1.answer}\n${tbSol1.stepByStepExplanation || ''}`.trim()
+            : chMat3?.keyPoints?.slice(0, 3).join('\n') || chMat3?.chapterSummary || '',
         },
         {
           qNo: 'Q.2 (iii)',
-          question: `${tag} Distinguish between the core concepts of "${ch1}" and "${ch4}" (two clear points).`,
+          question: distinguishQa
+            ? `${tag} [Ch ${chNum4}: ${chMat4?.chapterTitle}] ${distinguishQa.question}`
+            : solvedEx1
+            ? `${tag} [Ch ${chNum1} Solved Application] ${solvedEx1.prompt}`
+            : `${tag} [Ch ${chNum4}] Write two important concepts from "${chMat4?.chapterTitle}".`,
           marks: 4,
-          modelAnswer: `1. Scope: "${ch1}" introduces foundational principles, whereas "${ch4}" integrates advanced multi-step application.\n2. Exam Role: "${ch1}" tests direct conceptual recall; "${ch4}" tests higher-order synthesis.`,
+          modelAnswer: distinguishQa
+            ? distinguishQa.answer
+            : solvedEx1
+            ? solvedEx1.solution
+            : chMat4?.keyPoints?.slice(0, 2).join('\n') || chMat4?.chapterSummary || '',
         },
       ],
     },
     {
-      sectionTitle: 'Section C — Long Answer, Numerical & Competency Application',
-      sectionInstructions: `Attempt structured long questions showing complete steps / explanations (${totalMarks - 22} Marks).`,
+      sectionTitle: 'Section C — Long Answer, Worked Problem & Competency Application',
+      sectionInstructions: `Attempt structured long questions showing complete steps, derivations, or explanations (${totalMarks - 22} Marks).`,
       totalSectionMarks: Math.max(18, totalMarks - 22),
       questions: [
         {
           qNo: 'Q.3',
-          question: `${tag} Solve and explain a comprehensive application problem integrating "${ch3}" and "${ch4}" for Class ${cNum} ${subject}.`,
+          question:
+            solvedEx1 && (!distinguishQa || longQa1)
+              ? `${tag} [Ch ${chNum1}: ${chMat1?.chapterTitle}] ${solvedEx1.prompt}${
+                  longQa1 ? `\nAlso answer: ${longQa1.question}` : ''
+                }`
+              : longQa1
+              ? `${tag} [Ch ${chNum3}: ${chMat3?.chapterTitle}] ${longQa1.question}`
+              : `${tag} [Ch ${chNum3}] Explain in detail the main topics and laws studied in "${chMat3?.chapterTitle}".`,
           marks: Math.round((totalMarks - 22) * 0.5),
-          modelAnswer: `Step 1: State Given data / passage context from "${ch3}".\nStep 2: Write governing theorem, chemical/grammar rule, or mathematical formula.\nStep 3: Perform careful substitution and structured analysis.\nStep 4: State final verified conclusion with appropriate units.`,
+          modelAnswer:
+            solvedEx1 && (!distinguishQa || longQa1)
+              ? `${solvedEx1.solution}${longQa1 ? `\n\nDetailed Explanation:\n${longQa1.answer}` : ''}`
+              : longQa1
+              ? longQa1.answer
+              : (chMat3?.detailedExplanation || []).join('\n\n'),
         },
         {
           qNo: 'Q.4',
-          question: `${tag} [Case-Study / Board HOTS Question] Analyse a real-world scenario aligned with ${board} ${subject} ("${ch2}" & "${ch4}") and provide a 4-point structured explanation.`,
+          question: longQa2
+            ? `${tag} [Ch ${chNum4}: ${chMat4?.chapterTitle}] ${longQa2.question}`
+            : tbSol1
+            ? `${tag} [Ch ${chNum2}: ${chMat2?.chapterTitle}] ${tbSol1.question}`
+            : `${tag} [Ch ${chNum4}] Provide a comprehensive explanation and summary of "${chMat4?.chapterTitle}".`,
           marks: totalMarks - 22 - Math.round((totalMarks - 22) * 0.5),
-          modelAnswer: `1. Concept Identification: Identify key principle from "${ch2}".\n2. Analytical Deduction: Connect cause and effect using Class ${cNum} ${subject} rules.\n3. Supporting Evidence: Quote standard formula, reaction, constitutional fact, or syntax rule.\n4. Conclusion: Summarise the real-world relevance concisely.`,
+          modelAnswer: longQa2
+            ? longQa2.answer
+            : tbSol1
+            ? `${tbSol1.answer}\n${tbSol1.stepByStepExplanation || ''}`.trim()
+            : `${chMat4?.chapterSummary || ''}\n\nKey Formulas / Rules:\n${(
+                chMat4?.formulasAndRules || []
+              )
+                .slice(0, 3)
+                .join('\n')}`,
         },
       ],
     },
   ];
 
   return { totalMarks, durationLabel, patternLabel, sections };
-}
-
-function classNumLabel(cNum: number): string {
-  return `Class ${cNum}`;
 }
 
 /**
@@ -190,13 +317,23 @@ export function getExamPapersForSubject(
   const portal = getBoardPortalInfo(board);
 
   const modelConfigs = [
-    { suffix: 'SET1', term: 'Model Paper Set 1 (Full Syllabus 2025–26)', descYear: '2025–26' },
-    { suffix: 'SET2', term: 'Model Paper Set 2 (Competency & HOTS Practice)', descYear: '2025–26 Set B' },
-    { suffix: 'TERM1', term: 'Term I / Unit Assessment Sample Paper', descYear: 'Term I Sample' },
+    { suffix: 'SET1', term: 'Model Paper Set 1 (Full Syllabus 2025–26)', descYear: '2025–26', offset: 0 },
+    { suffix: 'SET2', term: 'Model Paper Set 2 (Competency & HOTS Practice)', descYear: '2025–26 Set B', offset: 2 },
+    { suffix: 'TERM1', term: 'Term I / Unit Assessment Sample Paper', descYear: 'Term I Sample', offset: 1 },
   ];
 
   const modelPapers: StudyLibraryExamPaper[] = modelConfigs.map((cfg) => {
-    const built = buildPaperSections(board, cNum, subject, chapters, false, cfg.descYear);
+    const built = buildPaperSections(
+      board,
+      classLevel,
+      cNum,
+      subject,
+      chapters,
+      false,
+      cfg.descYear,
+      cfg.offset,
+      medium
+    );
     return {
       id: `MP-${board.toUpperCase()}-C${cNum}-${subjMeta.shortCode}-${cfg.suffix}`,
       paperType: 'model_paper',
@@ -220,8 +357,18 @@ export function getExamPapersForSubject(
   });
 
   const pyqYears = cNum >= 5 ? ['2025', '2024', '2023', '2022'] : ['2025', '2024', '2023'];
-  const pyqPapers: StudyLibraryExamPaper[] = pyqYears.map((yr) => {
-    const built = buildPaperSections(board, cNum, subject, chapters, true, yr);
+  const pyqPapers: StudyLibraryExamPaper[] = pyqYears.map((yr, idx) => {
+    const built = buildPaperSections(
+      board,
+      classLevel,
+      cNum,
+      subject,
+      chapters,
+      true,
+      yr,
+      idx + 1,
+      medium
+    );
     const examLabel =
       cNum === 10
         ? board === 'Maharashtra'
@@ -255,3 +402,4 @@ export function getExamPapersForSubject(
 
   return { modelPapers, pyqPapers };
 }
+

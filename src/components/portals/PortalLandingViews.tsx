@@ -8,6 +8,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { PortalRegisterRole } from '../AuthModal';
+import { WhatsAppChannelButton } from '../WhatsAppChannelButton';
+import { DashboardCardIcon } from '../DashboardCardArtwork';
 
 export interface PortalLandingViewProps {
   portalRole: PortalRegisterRole;
@@ -536,9 +538,7 @@ export const PortalLandingViews: React.FC<PortalLandingViewProps> = ({
         <div className="bg-white rounded-3xl border-2 border-slate-200 shadow-lg overflow-hidden">
           <div className={`bg-gradient-to-r ${portal.headerGradient} text-white p-6 sm:p-8`}>
             <div className="flex items-center gap-4">
-              <div className="w-16 h-16 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center text-4xl shrink-0">
-                {selectedCategory.icon}
-              </div>
+              <DashboardCardIcon id={selectedCategory.id} title={selectedCategory.title} size="lg" />
               <div>
                 <span className="px-2.5 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[11px] font-black uppercase tracking-wider">
                   {portal.portalName} • {selectedCategory.badge}
@@ -653,9 +653,7 @@ export const PortalLandingViews: React.FC<PortalLandingViewProps> = ({
       <section className={`rounded-3xl bg-gradient-to-r ${portal.headerGradient} text-white p-5 sm:p-7 shadow-lg`}>
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="flex items-start sm:items-center gap-3.5">
-            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/15 border-2 border-white/30 flex items-center justify-center text-3xl shrink-0 shadow-inner">
-              {portal.icon}
-            </div>
+            <DashboardCardIcon id={portal.role} title={portal.portalName} size="md" />
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="px-2.5 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[11px] font-black uppercase tracking-wider">
@@ -676,6 +674,7 @@ export const PortalLandingViews: React.FC<PortalLandingViewProps> = ({
 
           {/* Dedicated Portal Login & Register Actions */}
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <WhatsAppChannelButton variant="primary" testId="portal-landing-whatsapp-btn" />
             {isSignedInAsThisPortal && onOpenActiveDashboard ? (
               <button
                 type="button"
@@ -733,9 +732,7 @@ export const PortalLandingViews: React.FC<PortalLandingViewProps> = ({
             >
               <div>
                 <div className="flex items-center justify-between gap-2 mb-3">
-                  <div className="w-13 h-13 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-center text-2xl shadow-2xs group-hover:scale-105 transition-transform">
-                    {cat.icon}
-                  </div>
+                  <DashboardCardIcon id={cat.id} title={cat.title} size="md" />
                   <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[10px] font-black">
                     {cat.badge}
                   </span>

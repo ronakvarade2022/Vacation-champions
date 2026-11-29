@@ -19,6 +19,7 @@ import {
   applyStageFReconciliationOverlays,
   STAGE_F_NEW_VERIFIED_ENTRIES_MAP,
 } from './stageFVerifiedEntries';
+import { STAGE_G_ICSE_CLASSES_1_TO_8_MAP } from './stageGIcseClasses1To8VerifiedEntries';
 
 export type CentralVerificationStatus =
   | 'VERIFIED'
@@ -602,6 +603,29 @@ function buildCentralSyllabusRecords(): Record<string, CentralSyllabusEntry> {
             verificationNote: stageFNewVerified.verificationNote,
             chapters: stageFNewVerified.chapters,
             mediumVariants: stageFNewVerified.mediumVariants,
+          };
+          continue;
+        }
+
+        const stageGNewVerified = STAGE_G_ICSE_CLASSES_1_TO_8_MAP[entryId];
+        if (stageGNewVerified) {
+          map[entryId] = {
+            entryId,
+            board,
+            classLevel,
+            classNumber,
+            subject,
+            shortCode: subjMeta.shortCode,
+            track: 'OFFICIAL_BOARD_TEXTBOOK',
+            verificationStatus: stageGNewVerified.verificationStatus,
+            textbookTitle: stageGNewVerified.textbookTitle,
+            publisher: stageGNewVerified.publisher,
+            academicYearEdition: stageGNewVerified.academicYearEdition,
+            applicableMediums: stageGNewVerified.applicableMediums,
+            officialSourceUrl: stageGNewVerified.officialSourceUrl,
+            verificationNote: stageGNewVerified.verificationNote,
+            chapters: stageGNewVerified.chapters,
+            mediumVariants: stageGNewVerified.mediumVariants,
           };
           continue;
         }

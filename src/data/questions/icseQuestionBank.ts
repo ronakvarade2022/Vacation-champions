@@ -1,5 +1,6 @@
 import { ClassLevel, QuizLevel, SubjectName } from '../../types';
 import { ICSE_CURRICULUM_BY_CLASS } from '../boards/icseCurriculumConfig';
+import { analyzeClass1To8ChapterTopic } from '../notes/icseClass1To8StudyMaterialEngine';
 import { getPart1SubjectQuestions, RawQuizSpec } from './subject40BankPart1';
 import { getPart2SubjectQuestions } from './subject40BankPart2';
 import { getPart3SubjectQuestions } from './subject40BankPart3';
@@ -1103,6 +1104,215 @@ function makeGenericIcseSpecs(
   }));
 }
 
+function rotateOptionsWithCorrect(
+  correctOption: string,
+  distractors: [string, string, string],
+  targetCorrectIdx: number
+): { options: [string, string, string, string]; correctIndex: number } {
+  const safeCorrect = correctOption.trim();
+  const cleanDistractors = distractors.map((d, i) => {
+    const trimmed = d.trim();
+    return trimmed === safeCorrect ? `${trimmed} (Alternative ${i + 1})` : trimmed;
+  });
+  const opts: string[] = [];
+  let dIdx = 0;
+  const idx = ((targetCorrectIdx % 4) + 4) % 4;
+  for (let slot = 0; slot < 4; slot++) {
+    if (slot === idx) {
+      opts.push(safeCorrect);
+    } else {
+      opts.push(cleanDistractors[dIdx++]);
+    }
+  }
+  return {
+    options: [opts[0], opts[1], opts[2], opts[3]],
+    correctIndex: idx,
+  };
+}
+
+function buildIcseClass1To8ChapterAlignedQuizSpecs(
+  classLevel: ClassLevel,
+  subject: SubjectName,
+  level: QuizLevel
+): RawQuizSpec[] | null {
+  const c = clsNum(classLevel);
+  if (c < 1 || c > 8 || subject === 'Mathematics') {
+    return null;
+  }
+
+  const chapters = ICSE_CURRICULUM_BY_CLASS[classLevel]?.chaptersBySubject?.[subject] || [];
+  if (chapters.length === 0) {
+    return null;
+  }
+
+  const tag = CISCE_STAGE_TAG[c];
+  const isHindi = subject === 'Hindi';
+  const specs: RawQuizSpec[] = [];
+
+  for (let idx = 0; idx < 10; idx++) {
+    const chIdx = (idx + (level - 1) * 2) % chapters.length;
+    const chNum = chIdx + 1;
+    const rawChapterTitle = chapters[chIdx];
+    const mainChapterName = rawChapterTitle.split(/\s*[–—-]\s*/)[0].trim();
+    const otherChapterName =
+      chapters[(chIdx + 3) % chapters.length].split(/\s*[–—-]\s*/)[0].trim();
+    const topicSpec = analyzeClass1To8ChapterTopic(subject, c, chNum, rawChapterTitle);
+    if (!topicSpec) {
+      return null;
+    }
+
+    const targetIdx = (idx + level - 1) % 4;
+
+    if (level === 1) {
+      // Level 1: Foundational Terminology & Core Concepts from the chapter
+      const chosenTerm =
+        idx % 3 === 0 ? topicSpec.term1 : idx % 3 === 1 ? topicSpec.term2 : topicSpec.term3;
+      const altTermA = idx % 3 === 0 ? topicSpec.term2 : topicSpec.term1;
+      const altTermB = idx % 3 === 2 ? topicSpec.term2 : topicSpec.term3;
+
+      const qText = isHindi
+        ? `[${tag} • ${classLevel} ${subject} • पाठ ${chNum}: ${mainChapterName}] "${chosenTerm.term}" का सही अर्थ या मुख्य बिंदु चुनिए:`
+        : `[${tag} • ${classLevel} ${subject} • Ch ${chNum}: ${mainChapterName}] Which statement accurately defines or describes "${chosenTerm.term}"?`;
+
+      const { options, correctIndex } = rotateOptionsWithCorrect(
+        chosenTerm.meaning,
+        [
+          isHindi
+            ? `यह "${otherChapterName}" से संबंधित एक विपरीत नियम है जिसका इस पाठ से संबंध नहीं है।`
+            : `It refers only to an unrelated concept from "${otherChapterName}" with no role in "${mainChapterName}".`,
+          isHindi
+            ? `यह केवल ${altTermA.term} का उल्टा रूप है जिसमें कोई नियम लागू नहीं होता।`
+            : `It represents the exact opposite of ${altTermA.term} and ignores ${altTermB.term}.`,
+          isHindi
+            ? `इस पाठ में "${chosenTerm.term}" का कोई व्यावहारिक या पाठ्यपुस्तकीय उपयोग नहीं है।`
+            : `It is an obsolete term that does not apply to ${classLevel} ${subject}.`,
+        ],
+        targetIdx
+      );
+
+      specs.push({
+        text: qText,
+        options,
+        correctIndex,
+        explanation: isHindi
+          ? `पाठ "${mainChapterName}" के अनुसार: ${chosenTerm.term} — ${chosenTerm.meaning}`
+          : `In ${classLevel} ${subject} ("${mainChapterName}"), ${chosenTerm.term}: ${chosenTerm.meaning}`,
+        topic: mainChapterName,
+      });
+    } else if (level === 2) {
+      // Level 2: Governing Rules, Formulas, Principles & Structural Sequence
+      const qText = isHindi
+        ? `[${tag} • ${classLevel} ${subject} • स्तर 2 • पाठ ${chNum}: ${mainChapterName}] इस पाठ का मुख्य नियम या सिद्धांत क्या है?`
+        : `[${tag} • ${classLevel} ${subject} • Level 2 • Ch ${chNum}: ${mainChapterName}] Identify the governing rule or principle studied in "${mainChapterName}":`;
+
+      const ruleAnswer =
+        idx % 2 === 0 ? topicSpec.equationOrRule : topicSpec.coreLawOrPrinciple;
+
+      const { options, correctIndex } = rotateOptionsWithCorrect(
+        ruleAnswer,
+        [
+          isHindi
+            ? `इस पाठ में किसी व्याकरणिक या साहित्यिक नियम का पालन नहीं किया जाता।`
+            : `Quantities and concepts in "${mainChapterName}" operate randomly without any governing rule or law.`,
+          isHindi
+            ? `${topicSpec.diffLeft} और ${topicSpec.diffRight} सदैव एक ही अर्थ और रूप रखते हैं।`
+            : `${topicSpec.diffLeft} and ${topicSpec.diffRight} are completely identical in definition and function.`,
+          isHindi
+            ? `केवल "${otherChapterName}" के नियम ही इस पाठ पर बिना परिवर्तन लागू होते हैं।`
+            : `No observation, verification, or standard unit applies to "${mainChapterName}".`,
+        ],
+        targetIdx
+      );
+
+      specs.push({
+        text: qText,
+        options,
+        correctIndex,
+        explanation: isHindi
+          ? `"${mainChapterName}" का प्रमुख नियम: ${ruleAnswer}`
+          : `Governing Rule for "${mainChapterName}": ${ruleAnswer}`,
+        topic: mainChapterName,
+      });
+    } else if (level === 3) {
+      // Level 3: Comparative Analysis & Distinguish Between
+      const diffPoint = topicSpec.diffPoints[idx % 3];
+      const qText = isHindi
+        ? `[${tag} • ${classLevel} ${subject} • स्तर 3 • पाठ ${chNum}: ${mainChapterName}] "${topicSpec.diffLeft}" और "${topicSpec.diffRight}" के बीच सही अंतर चुनिए:`
+        : `[${tag} • ${classLevel} ${subject} • Level 3 • Ch ${chNum}: ${mainChapterName}] Which point correctly distinguishes between "${topicSpec.diffLeft}" and "${topicSpec.diffRight}"?`;
+
+      const { options, correctIndex } = rotateOptionsWithCorrect(
+        diffPoint,
+        [
+          isHindi
+            ? `${topicSpec.diffLeft} और ${topicSpec.diffRight} में कोई अंतर नहीं है; दोनों पूर्णतः समान हैं।`
+            : `${topicSpec.diffLeft} and ${topicSpec.diffRight} have the exact same definition, structure, and example.`,
+          isHindi
+            ? `${topicSpec.diffLeft} का प्रयोग कभी नहीं होता, केवल ${topicSpec.diffRight} ही मान्य है।`
+            : `Neither ${topicSpec.diffLeft} nor ${topicSpec.diffRight} is related to ${subject}.`,
+          isHindi
+            ? `दोनों का संबंध केवल "${otherChapterName}" के बाहरी उदाहरणों से है।`
+            : `${topicSpec.diffLeft} only exists in ${otherChapterName} and never contrasts with ${topicSpec.diffRight}.`,
+        ],
+        targetIdx
+      );
+
+      specs.push({
+        text: qText,
+        options,
+        correctIndex,
+        explanation: isHindi
+          ? `सही तुलना (${topicSpec.diffLeft} बनाम ${topicSpec.diffRight}): ${diffPoint}`
+          : `Comparative Distinction (${topicSpec.diffLeft} vs. ${topicSpec.diffRight}): ${diffPoint}`,
+        topic: mainChapterName,
+      });
+    } else {
+      // Level 4: Analytical Reasoning, Applied Mechanisms & Diagram/Concept Structure
+      const useReason = idx % 2 === 0;
+      const firstReasonLine = topicSpec.reasonAnswer
+        .split('\n')[0]
+        .replace(/^[0-9१२३४]+\.\s*/, '')
+        .trim();
+      const qText = useReason
+        ? `[${tag} • ${classLevel} ${subject} • Level 4 • Ch ${chNum}: ${mainChapterName}] ${topicSpec.reasonQuestion}`
+        : isHindi
+        ? `[${tag} • ${classLevel} ${subject} • स्तर 4 • पाठ ${chNum}: ${mainChapterName}] "${topicSpec.diagramTitle}" एवं अनुप्रयोग के संदर्भ में कौन-सा कथन सत्य है?`
+        : `[${tag} • ${classLevel} ${subject} • Level 4 • Ch ${chNum}: ${mainChapterName}] In the context of "${topicSpec.diagramTitle}", which applied principle holds true?`;
+
+      const correctText = useReason
+        ? firstReasonLine
+        : topicSpec.secondaryLawOrPrinciple;
+
+      const { options, correctIndex } = rotateOptionsWithCorrect(
+        correctText,
+        [
+          isHindi
+            ? `इसका "${mainChapterName}" के मूल सिद्धांत से कोई कारण-कार्य संबंध नहीं है।`
+            : `It occurs without any scientific, historical, or grammatical cause in "${mainChapterName}".`,
+          isHindi
+            ? `यह प्रक्रिया केवल "${otherChapterName}" में बिना किसी नियम के होती है।`
+            : `It violates ${topicSpec.term1.term} and reverses the rule of ${topicSpec.term2.term}.`,
+          isHindi
+            ? `इसमें ${topicSpec.term1.term} और ${topicSpec.term3.term} दोनों अमान्य हो जाते हैं।`
+            : `None of the components (${topicSpec.diagramLabels.slice(0, 2).join(', ')}) participate in "${mainChapterName}".`,
+        ],
+        targetIdx
+      );
+
+      specs.push({
+        text: qText,
+        options,
+        correctIndex,
+        explanation: useReason
+          ? topicSpec.reasonAnswer
+          : `${topicSpec.secondaryLawOrPrinciple} (${topicSpec.diagramTitle})`,
+        topic: mainChapterName,
+      });
+    }
+  }
+
+  return specs;
+}
+
 export function getIcseSubjectQuestions(
   classLevel: ClassLevel,
   subject: SubjectName,
@@ -1111,6 +1321,12 @@ export function getIcseSubjectQuestions(
   const c = clsNum(classLevel);
   if (subject === 'Mathematics') {
     return makeIcseMathSpecs(c, level);
+  }
+  if (c >= 1 && c <= 8) {
+    const classCalibrated = buildIcseClass1To8ChapterAlignedQuizSpecs(classLevel, subject, level);
+    if (classCalibrated && classCalibrated.length === 10) {
+      return classCalibrated;
+    }
   }
   if (
     subject === 'Physics' ||

@@ -109,6 +109,7 @@ export const Header: React.FC<HeaderProps> = ({
     activeMenuId || 'special-learning'
   );
   const [isShareAppOpen, setIsShareAppOpen] = useState(false);
+  const [showPortalSwitcher, setShowPortalSwitcher] = useState(false);
 
   const navContainerRef = useRef<HTMLDivElement | null>(null);
   const hoverCloseTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -130,6 +131,7 @@ export const Header: React.FC<HeaderProps> = ({
         setShowProfileDropdown(false);
         setShowNotifications(false);
         setShowClassSwitcher(false);
+        setShowPortalSwitcher(false);
       }
     };
     const handleClickOutside = (e: MouseEvent) => {
@@ -146,14 +148,17 @@ export const Header: React.FC<HeaderProps> = ({
   }, []);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
-  const showStudentNavMenus =
-    Boolean(currentStudent && currentStudent.accountRole !== 'teacher') &&
-    activeRole === 'student' &&
+  // Single-source dashboard isolation: do not render duplicate top nav menu strips
+  const showStudentNavMenus = false;
+
+  const isDedicatedSubpage =
+    currentTab !== 'dashboard' &&
     currentTab !== 'public-home' &&
+    currentTab !== 'portal-landing' &&
     currentTab !== 'parent-zone' &&
     currentTab !== 'school-college-zone' &&
     currentTab !== 'coaching-zone' &&
-    currentTab !== 'portal-landing';
+    currentTab !== 'admin';
 
   const handleRoleChange = (role: UserRole) => {
     const res = switchRole(role);
@@ -195,14 +200,51 @@ export const Header: React.FC<HeaderProps> = ({
   const isParentActive = activeRole === 'parent' || currentTab === 'parent-zone' || (currentTab === 'portal-landing' && activeLandingPortal === 'parent');
   const isSchoolActive = activeRole === 'school_admin' || currentTab === 'school-college-zone' || (currentTab === 'portal-landing' && activeLandingPortal === 'school_admin');
   const isCoachingActive = activeRole === 'institute_admin' || currentTab === 'coaching-zone' || (currentTab === 'portal-landing' && activeLandingPortal === 'institute_admin');
-  const isAdminActive = Boolean(currentUser?.role === 'admin' && activeRole === 'admin');
+  const isAdminActive = Boolean((currentUser?.role === 'admin' && activeRole === 'admin') || currentTab === 'admin');
   const isUserLoggedIn = Boolean(currentStudent || currentUser);
+
+  const activePortalMeta = isAdminActive
+    ? {
+        label: 'Admin Command Portal',
+        badgeClass: 'bg-amber-500 text-slate-950 border-amber-300',
+        subtitle: 'Authorised Platform Administration & Records Management',
+      }
+    : isTeacherAccount || (currentTab === 'portal-landing' && activeLandingPortal === 'teacher')
+    ? {
+        label: 'Teacher & Educator Portal',
+        badgeClass: 'bg-emerald-600 text-white border-emerald-400',
+        subtitle: `${getBoardShortLabel(activeBoard)} Board · ${currentStudent?.classLevel || 'Class 5'} · Complete Digital Classroom`,
+      }
+    : isParentActive
+    ? {
+        label: 'Parent Portal',
+        badgeClass: 'bg-rose-600 text-white border-rose-400',
+        subtitle: 'Child Academic Progress, Attendance & Homework Monitoring',
+      }
+    : isSchoolActive
+    ? {
+        label: 'School & College Portal',
+        badgeClass: 'bg-sky-600 text-white border-sky-400',
+        subtitle: 'Institutional Academic & Classroom Administration',
+      }
+    : isCoachingActive
+    ? {
+        label: 'Coaching Institute Portal',
+        badgeClass: 'bg-amber-500 text-slate-950 border-amber-300',
+        subtitle: 'Batch Management, Test Series & Student Analytics',
+      }
+    : {
+        label: 'Student Portal',
+        badgeClass: 'bg-indigo-600 text-white border-indigo-400',
+        subtitle: `${getBoardShortLabel(activeBoard)} Board · ${currentStudent?.classLevel || 'Class 5'} (${currentStudent?.medium || 'English'} Medium)`,
+      };
 
   const handleTopLogoutClick = async () => {
     setOpenDropdownMenu(null);
     setShowProfileDropdown(false);
     setShowNotifications(false);
     setShowClassSwitcher(false);
+    setShowPortalSwitcher(false);
     setMobileMenuOpen(false);
     await logout();
     setCurrentTab('public-home');
@@ -211,6 +253,7 @@ export const Header: React.FC<HeaderProps> = ({
   const triggerPortalClick = (role: Exclude<PortalRole, 'admin'>) => {
     setOpenDropdownMenu(null);
     setMobileMenuOpen(false);
+    setShowPortalSwitcher(false);
     if (onOpenPortalLanding) {
       onOpenPortalLanding(role);
       return;
@@ -228,98 +271,74 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs w-full">
-      {/* Top 5 Education Portals + Admin Bar (Desktop, Smart TV & Mobile 360px safe) */}
+      {/* Isolated Active Portal Identity Top Bar (No Cross-Portal Links Displayed in Student/Active Portal Header) */}
       <div className="bg-slate-900 text-white border-b border-slate-800">
-        <div className={`${containerWidthClass} px-2.5 sm:px-6 lg:px-8 py-1.5 xl:py-2 flex items-center justify-between gap-2`}>
-          <span className="hidden xl:inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-300 truncate">
-            <BookOpenCheck className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span>5 Independent Education Portals · Classes 1–10 · Teachers · Parents · Schools · Coaching</span>
-          </span>
-
-          <div
-            role="navigation"
-            aria-label="5 Education Portals Access"
-            className="flex items-center gap-1.5 overflow-x-auto pb-0.5 w-full xl:w-auto xl:justify-end"
-          >
-            <button
-              type="button"
-              onClick={() => triggerPortalClick('student')}
-              className={`min-h-[32px] px-2.5 sm:px-3 py-1 rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                isStudentAccount || (currentTab === 'portal-landing' && activeLandingPortal === 'student')
-                  ? 'bg-indigo-600 text-white border-indigo-400 shadow-xs'
-                  : 'bg-white/10 hover:bg-indigo-600/80 text-white border-white/15'
-              }`}
+        <div className={`${containerWidthClass} px-2.5 sm:px-6 lg:px-8 py-1.5 flex items-center justify-between gap-2`}>
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className={`px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold border inline-flex items-center gap-1.5 shrink-0 ${activePortalMeta.badgeClass}`}
             >
-              <GraduationCap className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-              <span>Student</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => triggerPortalClick('teacher')}
-              className={`min-h-[32px] px-2.5 sm:px-3 py-1 rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                isTeacherAccount || (currentTab === 'portal-landing' && activeLandingPortal === 'teacher')
-                  ? 'bg-emerald-600 text-white border-emerald-400 shadow-xs'
-                  : 'bg-white/10 hover:bg-emerald-600/80 text-white border-white/15'
-              }`}
-            >
-              <Users className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-              <span>Teacher</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => triggerPortalClick('parent')}
-              className={`min-h-[32px] px-2.5 sm:px-3 py-1 rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                isParentActive
-                  ? 'bg-rose-600 text-white border-rose-400 shadow-xs'
-                  : 'bg-white/10 hover:bg-rose-600/80 text-white border-white/15'
-              }`}
-            >
-              <span>Parent</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => triggerPortalClick('school_admin')}
-              className={`min-h-[32px] px-2.5 sm:px-3 py-1 rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                isSchoolActive
-                  ? 'bg-sky-600 text-white border-sky-400 shadow-xs'
-                  : 'bg-white/10 hover:bg-sky-600/80 text-white border-white/15'
-              }`}
-            >
-              <span>School &amp; College</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => triggerPortalClick('institute_admin')}
-              className={`min-h-[32px] px-2.5 sm:px-3 py-1 rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                isCoachingActive
-                  ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-xs'
-                  : 'bg-white/10 hover:bg-amber-500/80 hover:text-slate-950 text-white border-white/15'
-              }`}
-            >
-              <span>Coaching Institute</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setOpenDropdownMenu(null);
-                setMobileMenuOpen(false);
-                onOpenPanel('admin', 'login');
-              }}
-              className={`min-h-[32px] px-2 sm:px-2.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                isAdminActive
-                  ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-xs'
-                  : 'bg-white/5 hover:bg-white/15 text-slate-300 border-white/10'
-              }`}
-            >
-              <ShieldCheck className={`w-3 h-3 shrink-0 ${isAdminActive ? 'text-slate-950' : 'text-amber-300'}`} />
-              <span>Admin</span>
-            </button>
+              <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+              <span>{activePortalMeta.label}</span>
+            </span>
+            <span className="text-[11px] font-semibold text-slate-300 truncate">
+              {activePortalMeta.subtitle}
+            </span>
           </div>
+
+          {/* Only allow portal switching when unauthenticated on top-level landing view, hidden inside a closed popover so cross-portal links never appear in the Student Portal header */}
+          {!isUserLoggedIn && !isDedicatedSubpage && (
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowPortalSwitcher((prev) => !prev)}
+                className="min-h-[28px] px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 border border-white/15 text-[11px] font-extrabold flex items-center gap-1 cursor-pointer"
+              >
+                <span>Switch Role</span>
+                <ChevronDown className="w-3 h-3" />
+              </button>
+              {showPortalSwitcher && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setShowPortalSwitcher(false)}
+                  />
+                  <div className="absolute right-0 mt-1.5 w-52 rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl p-1.5 z-50 space-y-1">
+                    {(
+                      [
+                        { id: 'student' as const, title: 'Student Portal' },
+                        { id: 'teacher' as const, title: 'Teacher Portal' },
+                        { id: 'parent' as const, title: 'Parent Portal' },
+                        { id: 'school_admin' as const, title: 'School & College Portal' },
+                        { id: 'institute_admin' as const, title: 'Coaching Institute Portal' },
+                      ] as const
+                    ).map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => triggerPortalClick(p.id)}
+                        className="w-full px-3 py-2 rounded-xl text-left text-xs font-bold text-white hover:bg-white/15 cursor-pointer flex items-center justify-between"
+                      >
+                        <span>{p.title}</span>
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowPortalSwitcher(false);
+                        onOpenPanel('admin', 'login');
+                      }}
+                      className="w-full px-3 py-2 rounded-xl text-left text-xs font-bold text-amber-300 hover:bg-white/15 cursor-pointer flex items-center justify-between border-t border-slate-800"
+                    >
+                      <span>Admin Access</span>
+                      <ShieldCheck className="w-3.5 h-3.5 text-amber-300" />
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -386,8 +405,9 @@ export const Header: React.FC<HeaderProps> = ({
               <span>Home</span>
             </button>
           )}
-          {/* Signed-in Active Board & Class Switcher Pill (Student & Teacher Learning Portals Only) */}
-          {showStudentNavMenus &&
+          {/* Signed-in Active Board & Class Switcher Pill (Student & Teacher Learning Portals on Dashboard) */}
+          {!isDedicatedSubpage &&
+            isStudentAccount &&
             currentStudent &&
             (() => {
               const accessiblePairs = getAccessibleBoardClassesList(currentStudent);
@@ -645,8 +665,8 @@ export const Header: React.FC<HeaderProps> = ({
               );
             })()}
 
-          {/* Always-visible Upgrade Plan Button right near Active Class Menu (Shows All Student & Teacher Plans) */}
-          {(() => {
+          {/* Upgrade Plan Button (Top-level Dashboard / Landing only, hidden on dedicated subpages) */}
+          {!isDedicatedSubpage && (() => {
             const pInfo = currentStudent
               ? getStudentPlanInfo(
                   currentStudent,
@@ -898,25 +918,29 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           )}
 
-          {/* Always-visible Share My App (WhatsApp Card) & App Install Buttons in Top Sticky Header */}
-          <button
-            type="button"
-            onClick={() => setIsShareAppOpen(true)}
-            data-testid="header-share-app-btn"
-            title="Share MyStudyZone App with Students on WhatsApp"
-            style={{
-              backgroundColor: '#128C7E',
-              backgroundImage: 'linear-gradient(to right, #25D366, #128C7E)',
-              color: '#ffffff',
-            }}
-            className="min-h-[36px] sm:min-h-[40px] px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-[#128C7E] bg-gradient-to-r from-[#25D366] to-[#128C7E] hover:brightness-105 text-white font-extrabold text-[11px] sm:text-xs shadow-xs border border-emerald-500 flex items-center justify-center gap-1.5 cursor-pointer transition-all shrink-0 whitespace-nowrap"
-          >
-            <Share2 className="w-3.5 h-3.5 shrink-0 text-white" />
-            <span className="hidden sm:inline text-white">Share App</span>
-            <span className="sm:hidden text-white">Share</span>
-          </button>
+          {/* Share My App & App Install Buttons (Dashboard / Landing only, hidden on dedicated subpages) */}
+          {!isDedicatedSubpage && (
+            <>
+              <button
+                type="button"
+                onClick={() => setIsShareAppOpen(true)}
+                data-testid="header-share-app-btn"
+                title="Share MyStudyZone App with Students on WhatsApp"
+                style={{
+                  backgroundColor: '#128C7E',
+                  backgroundImage: 'linear-gradient(to right, #25D366, #128C7E)',
+                  color: '#ffffff',
+                }}
+                className="min-h-[36px] sm:min-h-[40px] px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-[#128C7E] bg-gradient-to-r from-[#25D366] to-[#128C7E] hover:brightness-105 text-white font-extrabold text-[11px] sm:text-xs shadow-xs border border-emerald-500 flex items-center justify-center gap-1.5 cursor-pointer transition-all shrink-0 whitespace-nowrap"
+              >
+                <Share2 className="w-3.5 h-3.5 shrink-0 text-white" />
+                <span className="hidden sm:inline text-white">Share App</span>
+                <span className="sm:hidden text-white">Share</span>
+              </button>
 
-          <PWAInstallButton variant="header" />
+              <PWAInstallButton variant="header" />
+            </>
+          )}
 
           <ShareMyAppModal
             isOpen={isShareAppOpen}

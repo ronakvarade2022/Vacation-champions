@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { AuthModalTab, PortalRegisterRole } from './AuthModal';
 import { PWAInstallButton } from './PWAInstallButton';
+import { WhatsAppChannelButton } from './WhatsAppChannelButton';
 
 export interface PublicLandingHomepageProps {
   onOpenPortal: (role: PortalRegisterRole) => void;
@@ -615,6 +616,9 @@ export function PublicLandingHomepage({
                   Learn Today... Lead Tomorrow...
                 </p>
                 <div className="mt-2.5 w-44 sm:w-56 h-1.5 mx-auto sm:mx-0 rounded-full bg-gradient-to-r from-amber-400 via-orange-500 to-transparent" />
+                <div className="mt-3 flex justify-center sm:justify-start">
+                  <WhatsAppChannelButton variant="primary" testId="homepage-hero-whatsapp-btn" />
+                </div>
               </div>
             </div>
 
@@ -962,15 +966,18 @@ export function PublicLandingHomepage({
               </div>
             </div>
 
-            {/* Golden Ribbon Banner: Together for a Brighter Future */}
-            <button
-              type="button"
-              onClick={() => onOpenPortal('student')}
-              className="px-6 sm:px-8 py-2.5 sm:py-3 rounded-2xl bg-gradient-to-b from-[#fde047] via-[#facc15] to-[#eab308] hover:from-[#fef08a] hover:to-[#ca8a04] text-[#0f296b] font-black italic text-base sm:text-lg leading-tight shadow-[0_6px_20px_rgba(250,204,21,0.45)] border-2 border-yellow-200 transform -rotate-1 hover:rotate-0 transition-transform shrink-0 cursor-pointer text-center"
-            >
-              <div>Together for a</div>
-              <div>Brighter Future</div>
-            </button>
+            {/* Official WhatsApp Channel & Golden Ribbon Banner */}
+            <div className="flex flex-col sm:flex-row items-center gap-3 shrink-0">
+              <WhatsAppChannelButton variant="footer" testId="homepage-footer-whatsapp-btn" />
+              <button
+                type="button"
+                onClick={() => onOpenPortal('student')}
+                className="px-6 sm:px-8 py-2.5 sm:py-3 rounded-2xl bg-gradient-to-b from-[#fde047] via-[#facc15] to-[#eab308] hover:from-[#fef08a] hover:to-[#ca8a04] text-[#0f296b] font-black italic text-base sm:text-lg leading-tight shadow-[0_6px_20px_rgba(250,204,21,0.45)] border-2 border-yellow-200 transform -rotate-1 hover:rotate-0 transition-transform shrink-0 cursor-pointer text-center"
+              >
+                <div>Together for a</div>
+                <div>Brighter Future</div>
+              </button>
+            </div>
           </div>
         </footer>
       </div>

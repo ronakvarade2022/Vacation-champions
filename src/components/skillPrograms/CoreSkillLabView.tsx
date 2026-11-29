@@ -15,9 +15,24 @@ import {
   Volume2,
   Zap,
   Printer,
+  Crown,
+  Lock,
+  Star,
 } from 'lucide-react';
 import { UniversalPrintPreviewModal } from '../productivity/UniversalPrintPreviewModal';
 import type { UniversalPdfDocument } from '../../utils/universalPdfPrintEngine';
+import type { StudentProfile } from '../../types';
+import { auth } from '../../services/firebase';
+import { verifyExtraCourseAccessApi } from '../../services/paymentService';
+import {
+  PREMIUM_EXTRA_COURSES,
+  hasActiveClassSubscriptionForExtraCourses,
+} from '../../utils/subscriptionAccess';
+import {
+  PremiumExtraCourseBadgeRow,
+  PremiumExtraCourseLockCard,
+} from '../PremiumExtraCourseBadges';
+import { UploadedExtraCourseIcon } from '../DashboardCardArtwork';
 import {
   ABACUS_CURRICULUM_LESSONS,
   ALL_16_VEDIC_SUTRAS,
@@ -43,6 +58,9 @@ export type CoreSkillProgramId = 'vedic-maths' | 'abacus' | 'phonics';
 export interface CoreSkillLabViewProps {
   initialProgram?: CoreSkillProgramId;
   userId?: string;
+  student?: StudentProfile | null;
+  onOpenMembership?: () => void;
+  onOpenAuth?: () => void;
   onBackHome: () => void;
 }
 
@@ -71,11 +89,79 @@ const setRodsFromNumber = (num: number): RodState[] => {
 export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
   initialProgram = 'vedic-maths',
   userId,
+  student,
+  onOpenMembership,
+  onOpenAuth,
   onBackHome,
 }) => {
   const [activeProgram, setActiveProgram] = useState<CoreSkillProgramId>(initialProgram);
   const [progress, setProgress] = useState<CoreSkillProgressRecord>(() =>
     loadCoreSkillProgress(userId)
+  );
+
+  // Verified Class Subscription entitlement for Abacus, Vedic Mathematics & Phonics
+  const classSubStatus = hasActiveClassSubscriptionForExtraCourses(student);
+  const activatedCategorySignature = (student?.activatedCategoryKeys || []).join(',');
+  const [serverAccessState, setServerAccessState] = useState<{
+    loading: boolean;
+    verifiedByServer: boolean;
+    allowed: boolean;
+    status: 'UNLOCKED' | 'LOCKED' | 'EXPIRED';
+  }>({
+    loading: Boolean(student?.id && classSubStatus.unlocked),
+    verifiedByServer: false,
+    allowed: false,
+    status: classSubStatus.status === 'EXPIRED' ? 'EXPIRED' : 'LOCKED',
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!student?.id || !classSubStatus.unlocked) {
+      setServerAccessState({
+        loading: false,
+        verifiedByServer: true,
+        allowed: false,
+        status: classSubStatus.status === 'EXPIRED' ? 'EXPIRED' : 'LOCKED',
+      });
+      return;
+    }
+
+    setServerAccessState((prev) => ({
+      ...prev,
+      loading: true,
+      allowed: false,
+    }));
+
+    verifyExtraCourseAccessApi(student, activeProgram).then((res) => {
+      if (cancelled) return;
+      setServerAccessState({
+        loading: false,
+        verifiedByServer: res.verifiedByServer,
+        allowed: res.allowed,
+        status: res.status,
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    student?.id,
+    student?.plan,
+    student?.planExpiresAt,
+    activatedCategorySignature,
+    activeProgram,
+    classSubStatus.unlocked,
+    classSubStatus.status,
+  ]);
+
+  const isExpired =
+    classSubStatus.status === 'EXPIRED' || serverAccessState.status === 'EXPIRED';
+  const isUnlocked = Boolean(
+    classSubStatus.unlocked &&
+      serverAccessState.verifiedByServer &&
+      serverAccessState.allowed &&
+      auth.currentUser
   );
 
   useEffect(() => {
@@ -87,6 +173,7 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
   }, [userId]);
 
   const updateProgress = (updater: (prev: CoreSkillProgressRecord) => CoreSkillProgressRecord) => {
+    if (!isUnlocked) return;
     setProgress((prev) => {
       const next = updater(prev);
       saveCoreSkillProgress(next, userId);
@@ -419,19 +506,59 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
     ABACUS_CURRICULUM_LESSONS.find((l) => l.id === selectedAbacusLessonId) ||
     ABACUS_CURRICULUM_LESSONS[0];
 
+  const activeCourseMeta = PREMIUM_EXTRA_COURSES[activeProgram];
+  const preservedProgressSummary = useMemo(() => {
+    if (activeProgram === 'vedic-maths') {
+      const done = progress.vedicCompletedChapters.length;
+      if (done > 0 || progress.vedicBestSpeedScore > 0) {
+        return `${done} Vedic chapters completed · Best Speed Score: ${progress.vedicBestSpeedScore} pts`;
+      }
+      return null;
+    }
+    if (activeProgram === 'abacus') {
+      const done = progress.abacusCompletedLessons.length;
+      if (done > 0 || progress.abacusBestFlashScore > 0) {
+        return `${done} Abacus steps completed · Flash Anzan Best: ${progress.abacusBestFlashScore} pts`;
+      }
+      return null;
+    }
+    const done = progress.phonicsCompletedLevels.length;
+    if (done > 0 || progress.phonicsBestScore > 0) {
+      return `${done} Phonics levels completed · Phonics Best: ${progress.phonicsBestScore} pts`;
+    }
+    return null;
+  }, [activeProgram, progress]);
+
+  useEffect(() => {
+    if (!isUnlocked) {
+      setSpeedRunning(false);
+      setFlashPhase('idle');
+      setPrintSkillDoc(null);
+      speechService.stop();
+    }
+  }, [isUnlocked]);
+
   return (
     <div className="max-w-7xl mx-auto px-3 sm:px-6 py-6 space-y-6">
       {/* Header */}
       <div className="bg-slate-900 text-white rounded-2xl p-6 sm:p-7 border border-slate-800 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={onBackHome}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={onBackHome}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Back</span>
+            </button>
+
+            <PremiumExtraCourseBadgeRow
+              unlocked={isUnlocked}
+              isExpired={isExpired}
+              darkSurface
+            />
+          </div>
 
           <div className="text-xs text-slate-300 tabular-nums">
             Vedic Best: {progress.vedicBestSpeedScore} pts · Flash Anzan Best:{' '}
@@ -439,16 +566,20 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
           </div>
         </div>
 
-        <div className="space-y-1.5">
-          <p className="text-xs font-medium text-amber-300">
-            Interactive Core Skill Studio · Vedic Maths · Soroban Abacus · Phonics Fluency
-          </p>
-          <h1 className="text-2xl sm:text-3xl font-display font-bold tracking-tight">
-            Vedic Maths, Abacus &amp; Phonics Interactive Lab
-          </h1>
-          <p className="text-sm text-slate-300 max-w-3xl">
-            Master all 16 Vedic Maths Sutras with timed speed drills, manipulate a live 7-rod Soroban Abacus with Flash Anzan, and blend English phonemes with spoken audio.
-          </p>
+        <div className="flex items-center gap-4">
+          <UploadedExtraCourseIcon courseId={activeCourseMeta.id} unlocked={isUnlocked} size="md" />
+          <div className="space-y-1.5 min-w-0">
+            <p className="text-xs font-medium text-amber-300 inline-flex items-center gap-1.5">
+              <Crown className="w-3.5 h-3.5 text-amber-300 fill-amber-300" />
+              <span>Premium Extra Courses · 🧮 Abacus · 🔢 Vedic Mathematics · 🔤 Phonics</span>
+            </p>
+            <h1 className="text-2xl sm:text-3xl font-display font-bold tracking-tight">
+              {activeCourseMeta.icon} {activeCourseMeta.title} — Premium Extra Course Lab
+            </h1>
+            <p className="text-sm text-slate-300 max-w-3xl">
+              Master all 16 Vedic Maths Sutras with timed speed drills, manipulate a live 7-rod Soroban Abacus with Flash Anzan, and blend English phonemes with spoken audio.
+            </p>
+          </div>
         </div>
 
         {/* Program Switcher */}
@@ -456,44 +587,126 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
           <button
             type="button"
             onClick={() => setActiveProgram('vedic-maths')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap transition-colors ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2.5 cursor-pointer whitespace-nowrap transition-colors ${
               activeProgram === 'vedic-maths'
                 ? 'bg-amber-400 text-slate-950'
                 : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
             }`}
           >
-            <Zap className="w-4 h-4" />
-            <span>Vedic Maths (16 Sutras &amp; Speed Lab)</span>
+            <UploadedExtraCourseIcon courseId="vedic-maths" unlocked={isUnlocked} size="xs" />
+            <span>🔢 Vedic Mathematics</span>
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                isUnlocked
+                  ? activeProgram === 'vedic-maths'
+                    ? 'bg-emerald-900 text-emerald-100'
+                    : 'bg-emerald-500/20 text-emerald-300'
+                  : activeProgram === 'vedic-maths'
+                    ? 'bg-slate-900 text-amber-300'
+                    : 'bg-slate-950 text-amber-300'
+              }`}
+            >
+              {isUnlocked ? (
+                <>
+                  <Star className="w-2.5 h-2.5 fill-current" />
+                  <span>UNLOCKED ⭐</span>
+                </>
+              ) : (
+                <>
+                  <Lock className="w-2.5 h-2.5" />
+                  <span>LOCKED 🔒</span>
+                </>
+              )}
+            </span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveProgram('abacus')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap transition-colors ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2.5 cursor-pointer whitespace-nowrap transition-colors ${
               activeProgram === 'abacus'
                 ? 'bg-amber-400 text-slate-950'
                 : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
             }`}
           >
-            <Calculator className="w-4 h-4" />
-            <span>Abacus Soroban (7-Rod + Flash Anzan)</span>
+            <UploadedExtraCourseIcon courseId="abacus" unlocked={isUnlocked} size="xs" />
+            <span>🧮 Abacus</span>
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                isUnlocked
+                  ? activeProgram === 'abacus'
+                    ? 'bg-emerald-900 text-emerald-100'
+                    : 'bg-emerald-500/20 text-emerald-300'
+                  : activeProgram === 'abacus'
+                    ? 'bg-slate-900 text-amber-300'
+                    : 'bg-slate-950 text-amber-300'
+              }`}
+            >
+              {isUnlocked ? (
+                <>
+                  <Star className="w-2.5 h-2.5 fill-current" />
+                  <span>UNLOCKED ⭐</span>
+                </>
+              ) : (
+                <>
+                  <Lock className="w-2.5 h-2.5" />
+                  <span>LOCKED 🔒</span>
+                </>
+              )}
+            </span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveProgram('phonics')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap transition-colors ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2.5 cursor-pointer whitespace-nowrap transition-colors ${
               activeProgram === 'phonics'
                 ? 'bg-amber-400 text-slate-950'
                 : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
             }`}
           >
-            <Volume2 className="w-4 h-4" />
-            <span>Phonics Studio (4 Levels &amp; Word Builder)</span>
+            <UploadedExtraCourseIcon courseId="phonics" unlocked={isUnlocked} size="xs" />
+            <span>🔤 Phonics</span>
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                isUnlocked
+                  ? activeProgram === 'phonics'
+                    ? 'bg-emerald-900 text-emerald-100'
+                    : 'bg-emerald-500/20 text-emerald-300'
+                  : activeProgram === 'phonics'
+                    ? 'bg-slate-900 text-amber-300'
+                    : 'bg-slate-950 text-amber-300'
+              }`}
+            >
+              {isUnlocked ? (
+                <>
+                  <Star className="w-2.5 h-2.5 fill-current" />
+                  <span>UNLOCKED ⭐</span>
+                </>
+              ) : (
+                <>
+                  <Lock className="w-2.5 h-2.5" />
+                  <span>LOCKED 🔒</span>
+                </>
+              )}
+            </span>
           </button>
         </div>
       </div>
 
+      {!isUnlocked ? (
+        <PremiumExtraCourseLockCard
+          course={activeCourseMeta}
+          isExpired={isExpired}
+          isAuthenticated={Boolean(student)}
+          verifying={serverAccessState.loading}
+          preservedProgressSummary={preservedProgressSummary}
+          onOpenMembership={onOpenMembership || onBackHome}
+          onOpenAuth={onOpenAuth}
+          onBackHome={onBackHome}
+        />
+      ) : (
+        <>
       {/* ================= TAB 1: VEDIC MATHS ================= */}
       {activeProgram === 'vedic-maths' && (
         <div className="space-y-5">
@@ -2061,6 +2274,8 @@ export const CoreSkillLabView: React.FC<CoreSkillLabViewProps> = ({
           document={printSkillDoc}
           onClose={() => setPrintSkillDoc(null)}
         />
+      )}
+        </>
       )}
     </div>
   );

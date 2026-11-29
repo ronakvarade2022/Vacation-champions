@@ -807,6 +807,100 @@
         "updatedAt": { "type": "string" }
       },
       "required": ["id", "assignmentId", "teacherUid", "studentId", "studentUid", "studentName", "board", "classLevel", "subject", "status", "studentSubmissionNote", "submittedAt", "maxScore", "updatedAt"]
+    },
+    "DailyActivityBankItem": {
+      "title": "DailyActivityBankItem",
+      "description": "Central verified interactive Master Activity Bank record shared across Student, Teacher, and Admin portals.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "signatureHash": { "type": "string" },
+        "board": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "applicableBoards": { "type": "array", "items": { "type": "string" } },
+        "classLevel": { "type": "string" },
+        "medium": { "type": "string", "enum": ["English", "Marathi", "Hindi", "Semi-English"] },
+        "applicableMediums": { "type": "array", "items": { "type": "string" } },
+        "subject": { "type": "string" },
+        "domainGroup": { "type": "string" },
+        "chapterOrTopic": { "type": "string" },
+        "difficulty": { "type": "string", "enum": ["Easy", "Medium", "Challenging"] },
+        "activityType": { "type": "string" },
+        "title": { "type": "string" },
+        "prompt": { "type": "string" },
+        "interactivePayload": { "type": "object" },
+        "correctAnswer": { "description": "Number, string, array, or map stored natively." },
+        "explanation": { "type": "string" },
+        "starsReward": { "type": "number" },
+        "verificationStatus": { "type": "string", "enum": ["VERIFIED", "PENDING", "REJECTED"] },
+        "source": { "type": "string", "enum": ["CURATED", "ADMIN", "AI_GENERATED"] },
+        "usageCount": { "type": "number" },
+        "completionStats": { "type": "object" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "signatureHash", "board", "classLevel", "medium", "subject", "difficulty", "activityType", "title", "prompt", "interactivePayload", "explanation", "verificationStatus", "source", "createdAt", "updatedAt"]
+    },
+    "StudentDailyActivitySet": {
+      "title": "StudentDailyActivitySet",
+      "description": "Per-student daily 20-item mixed interactive activity set keyed by YYYY-MM-DD.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "studentId": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "board": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "classLevel": { "type": "string" },
+        "medium": { "type": "string" },
+        "activityIds": { "type": "array", "items": { "type": "string" } },
+        "completedIds": { "type": "array", "items": { "type": "string" } },
+        "resultsMap": { "type": "object" },
+        "totalCount": { "type": "number" },
+        "starsEarned": { "type": "number" },
+        "difficultySummary": { "type": "object" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "studentId", "dateKey", "board", "classLevel", "medium", "activityIds", "completedIds", "totalCount", "starsEarned", "createdAt", "updatedAt"]
+    },
+    "StudentDailyActivityAttempt": {
+      "title": "StudentDailyActivityAttempt",
+      "description": "Completed interactive activity log entry under /students/{studentId}/daily_activity_attempts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "activityId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "subject": { "type": "string" },
+        "difficulty": { "type": "string" },
+        "activityType": { "type": "string" },
+        "isCorrect": { "type": "boolean" },
+        "starsEarned": { "type": "number" },
+        "attemptsTaken": { "type": "number" },
+        "completedAt": { "type": "string" }
+      },
+      "required": ["id", "activityId", "studentId", "dateKey", "subject", "difficulty", "activityType", "isCorrect", "starsEarned", "completedAt"]
+    },
+    "TeacherDailyActivitySession": {
+      "title": "TeacherDailyActivitySession",
+      "description": "Isolated classroom demonstration / group challenge playlist created by a verified Teacher.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "title": { "type": "string" },
+        "board": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "classLevel": { "type": "string" },
+        "medium": { "type": "string" },
+        "subjectFilter": { "type": "string" },
+        "activityIds": { "type": "array", "items": { "type": "string" } },
+        "mode": { "type": "string", "enum": ["demonstration", "group_challenge"] },
+        "teamAScore": { "type": "number" },
+        "teamBScore": { "type": "number" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "teacherId", "title", "board", "classLevel", "medium", "activityIds", "mode", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -969,6 +1063,22 @@
     "/homework_submissions/{submissionId}": {
       "schema": { "$ref": "#/entities/HomeworkSubmission" },
       "description": "Student homework submissions and teacher grading/feedback records."
+    },
+    "/daily_activity_bank/{activityId}": {
+      "schema": { "$ref": "#/entities/DailyActivityBankItem" },
+      "description": "Central verified Master Activity Bank shared across Student, Teacher, and Admin portals."
+    },
+    "/students/{studentId}/daily_activity_sets/{dateKey}": {
+      "schema": { "$ref": "#/entities/StudentDailyActivitySet" },
+      "description": "Per-student Daily Activity Zone 20-item set and progress keyed by YYYY-MM-DD."
+    },
+    "/students/{studentId}/daily_activity_attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/StudentDailyActivityAttempt" },
+      "description": "Student completed Daily Activity attempts history."
+    },
+    "/students/{studentId}/teacher_daily_activities/{sessionId}": {
+      "schema": { "$ref": "#/entities/TeacherDailyActivitySession" },
+      "description": "Isolated Teacher classroom demonstration and group challenge playlists."
     }
   }
 }

@@ -1,6 +1,7 @@
 import { ClassLevel, EducationBoard, SubjectName } from '../../types';
 import { InstructionMedium } from '../../types/lessonPlanner';
 import { ALL_10_CLASSES, getSubjectsForClass } from '../classCurriculumConfig';
+import { getStageGLegacyVerifiedEntry } from '../verifiedSyllabus/stageGIcseClasses1To8VerifiedEntries';
 
 export type SyllabusVerificationStatus = 'PASS' | 'PENDING';
 
@@ -2924,6 +2925,16 @@ export function getVerifiedSubjectSyllabus(
       classLevel,
       subject,
       ...found,
+    };
+  }
+
+  const stageGFound = getStageGLegacyVerifiedEntry(key);
+  if (stageGFound) {
+    return {
+      board,
+      classLevel,
+      subject,
+      ...stageGFound,
     };
   }
 

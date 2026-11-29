@@ -35,6 +35,8 @@ import {
 } from 'lucide-react';
 import { speechService, type SpeechParagraphState, type StoryLanguage } from '../services/speechService';
 import { ChapterPresentationPlayer, SubjectVisualDiagramCard } from './ChapterPresentationAndVisuals';
+import { DigitalClassroomChapterPanel } from './DigitalClassroomChapterPanel';
+import { LessonAudioNarratorBar } from './LessonAudioNarratorBar';
 import { StudyLibrarySpecialHubs } from './StudyLibrarySpecialHubs';
 import {
   QuickStudyZoneIconBar,
@@ -122,6 +124,7 @@ import {
 
 export type StudyLibrarySectionTab =
   | 'textbooks'
+  | 'chapter_explanation'
   | 'chapter_notes'
   | 'textbook_solutions'
   | 'class_notebook'
@@ -134,6 +137,7 @@ export type StudyLibrarySectionTab =
   | 'model_papers'
   | 'pyq_papers'
   | 'video_lessons'
+  | 'digital_classroom'
   | 'math_hub'
   | 'science_diagrams'
   | 'english_grammar'
@@ -217,6 +221,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState<boolean>(false);
   const [showChapterPresentation, setShowChapterPresentation] = useState<boolean>(false);
+  const [showClassSwitcher, setShowClassSwitcher] = useState<boolean>(false);
   const [pendingChapterNumber, setPendingChapterNumber] = useState<number | null>(null);
   const [dynamicAdminItems, setDynamicAdminItems] = useState<
     SpecialContentDocument<StudyLibraryDynamicItemPayload>[]
@@ -225,6 +230,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
   useEffect(() => {
     if (initialSectionTab) {
       setActiveSectionTab(initialSectionTab);
+      setDrillStage('content');
     }
   }, [initialSectionTab]);
 
@@ -278,7 +284,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
   const [paperSearchQuery, setPaperSearchQuery] = useState<string>('');
   const [revealedPaperAnswers, setRevealedPaperAnswers] = useState<Record<string, boolean>>({});
   const [drillStage, setDrillStage] = useState<'subjects' | 'chapters' | 'content'>(
-    initialSubject ? 'chapters' : 'subjects'
+    initialSectionTab || initialChapterNumber ? 'content' : initialSubject ? 'chapters' : 'subjects'
   );
 
   useEffect(() => {
@@ -316,6 +322,15 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
       setSelectedSubject(subjects[0] || 'English');
     }
   }, [subjects, selectedSubject]);
+
+  useEffect(() => {
+    if (initialSubject && subjects.includes(initialSubject)) {
+      setSelectedSubject(initialSubject);
+      if (!initialSectionTab && !initialChapterNumber) {
+        setDrillStage('chapters');
+      }
+    }
+  }, [initialSubject, subjects, initialSectionTab, initialChapterNumber]);
 
   const effectiveMedium = selectedMedium as InstructionMedium;
 
@@ -821,116 +836,141 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
             </div>
           </section>
 
-          {/* Compact Board, Medium & Class Selector Card */}
-          <section className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
-              {/* Board Selector */}
-              <div className="lg:col-span-7 space-y-1.5">
-                <label className="block text-[11px] font-black uppercase tracking-wider text-slate-600">
-                  Education Board
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {BOARD_META_LIST.map((b) => {
-                    const isSelected = selectedBoard === b.id;
-                    return (
-                      <button
-                        key={b.id}
-                        type="button"
-                        onClick={() => setSelectedBoard(b.id)}
-                        className={`px-3 py-2.5 rounded-xl border-2 text-left text-xs font-extrabold transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                          isSelected
-                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-indigo-300'
-                        }`}
-                      >
-                        <span className="flex items-center gap-1.5 truncate">
-                          <span>{b.icon}</span>
-                          <span className="truncate">{b.shortLabel}</span>
-                        </span>
-                        {isSelected && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Medium Selector */}
-              <div className="lg:col-span-5 space-y-1.5">
-                <label className="block text-[11px] font-black uppercase tracking-wider text-slate-600">
-                  Instruction Medium
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {availableMediums.map((med) => {
-                    const isSelected = selectedMedium === med;
-                    return (
-                      <button
-                        key={med}
-                        type="button"
-                        onClick={() => {
-                          setSelectedMedium(med);
-                          updateStudentMedium(med as InstructionMedium);
-                        }}
-                        className={`px-3 py-2 rounded-xl border-2 text-xs font-extrabold transition-all cursor-pointer ${
-                          isSelected
-                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-emerald-300'
-                        }`}
-                      >
-                        {med}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            {/* Standard (Class 1 to Class 10) */}
-            <div className="pt-3 border-t border-slate-100 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-black uppercase tracking-wider text-slate-600">
-                  Select Standard (Class 1 to Class 10)
+          {/* Active-Class Banner with Change Class / Activate Another Class Toggle (Part 13) */}
+          <section className="bg-white rounded-3xl border-2 border-indigo-200 p-4 sm:p-5 shadow-xs space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-black uppercase tracking-wider">
+                  Active Classroom Profile
                 </span>
-                <span className="text-xs font-extrabold text-indigo-700">
-                  {selectedBoard} • {selectedClass}
+                <span className="text-sm sm:text-base font-black text-slate-900">
+                  {selectedBoard} Board &bull; {selectedClass} &bull;{' '}
+                  <span className="text-indigo-700">{selectedMedium} Medium</span>
                 </span>
               </div>
-              <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5">
-                {ALL_10_CLASSES_META.map((meta) => {
-                  const isSelected = selectedClass === meta.classLevel;
-                  return (
-                    <button
-                      key={meta.classLevel}
-                      type="button"
-                      onClick={() => setSelectedClass(meta.classLevel)}
-                      className={`py-2 px-1.5 rounded-xl border-2 text-center text-xs font-black transition-all cursor-pointer ${
-                        isSelected
-                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                          : 'bg-slate-50 text-slate-800 border-slate-200 hover:border-indigo-300'
-                      }`}
-                    >
-                      {meta.shortLabel}
-                    </button>
-                  );
-                })}
-              </div>
+              <button
+                type="button"
+                onClick={() => setShowClassSwitcher((prev) => !prev)}
+                className="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 text-xs font-black cursor-pointer self-start md:self-auto transition-colors"
+              >
+                {showClassSwitcher
+                  ? 'Hide Class & Board Selector'
+                  : 'Change Class / Medium / Activate Another Class'}
+              </button>
             </div>
+
+            {showClassSwitcher && (
+              <div className="pt-3 border-t border-slate-200 space-y-4 animate-in fade-in duration-150">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+                  {/* Board Selector */}
+                  <div className="lg:col-span-7 space-y-1.5">
+                    <label className="block text-[11px] font-black uppercase tracking-wider text-slate-600">
+                      Education Board
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      {BOARD_META_LIST.map((b) => {
+                        const isSelected = selectedBoard === b.id;
+                        return (
+                          <button
+                            key={b.id}
+                            type="button"
+                            onClick={() => setSelectedBoard(b.id)}
+                            className={`px-3 py-2.5 rounded-xl border-2 text-left text-xs font-extrabold transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                              isSelected
+                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-indigo-300'
+                            }`}
+                          >
+                            <span className="flex items-center gap-1.5 truncate">
+                              <span>{b.icon}</span>
+                              <span className="truncate">{b.shortLabel}</span>
+                            </span>
+                            {isSelected && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Medium Selector */}
+                  <div className="lg:col-span-5 space-y-1.5">
+                    <label className="block text-[11px] font-black uppercase tracking-wider text-slate-600">
+                      Instruction Medium ({selectedBoard} Official Mediums)
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {availableMediums.map((med) => {
+                        const isSelected = selectedMedium === med;
+                        return (
+                          <button
+                            key={med}
+                            type="button"
+                            onClick={() => {
+                              setSelectedMedium(med);
+                              updateStudentMedium(med as InstructionMedium);
+                            }}
+                            className={`px-3 py-2 rounded-xl border-2 text-xs font-extrabold transition-all cursor-pointer ${
+                              isSelected
+                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-emerald-300'
+                            }`}
+                          >
+                            {med}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Standard (Class 1 to Class 10) */}
+                <div className="pt-3 border-t border-slate-100 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-slate-600">
+                      Select Standard (Class 1 to Class 10)
+                    </span>
+                    <span className="text-xs font-extrabold text-indigo-700">
+                      {selectedBoard} • {selectedClass}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5">
+                    {ALL_10_CLASSES_META.map((meta) => {
+                      const isSelected = selectedClass === meta.classLevel;
+                      return (
+                        <button
+                          key={meta.classLevel}
+                          type="button"
+                          onClick={() => setSelectedClass(meta.classLevel)}
+                          className={`py-2 px-1.5 rounded-xl border-2 text-center text-xs font-black transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                              : 'bg-slate-50 text-slate-800 border-slate-200 hover:border-indigo-300'
+                          }`}
+                        >
+                          {meta.shortLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
           </section>
 
-          {/* Clean Subject Cards Grid */}
+          {/* Clean Horizontal Rectangular Pastel Subject Cards Grid (Part 14) */}
           <section className="space-y-3">
             <div className="flex items-center justify-between px-1">
               <div>
                 <h2 className="text-lg sm:text-xl font-black text-slate-900">
-                  Select a Subject ({subjects.length} Subjects)
+                  My Subjects — {selectedBoard} • {selectedClass} ({selectedMedium} Medium) ({subjects.length} Subjects)
                 </h2>
                 <p className="text-xs text-slate-500 font-medium">
-                  Click any subject card below to open its chapter list
+                  Click any horizontal subject card below to open its full digital classroom chapters
                 </p>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
-              {subjects.map((sub) => {
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {subjects.map((sub, idx) => {
                 const sMeta = getSubjectMeta(sub, selectedBoard);
                 const subChapters = getStudyMaterialChaptersIndex(
                   selectedBoard,
@@ -938,6 +978,15 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                   sub,
                   effectiveMedium
                 );
+                const pastelThemes = [
+                  'bg-sky-50/80 border-sky-200 hover:border-sky-400',
+                  'bg-emerald-50/80 border-emerald-200 hover:border-emerald-400',
+                  'bg-amber-50/80 border-amber-200 hover:border-amber-400',
+                  'bg-purple-50/80 border-purple-200 hover:border-purple-400',
+                  'bg-rose-50/80 border-rose-200 hover:border-rose-400',
+                  'bg-indigo-50/80 border-indigo-200 hover:border-indigo-400',
+                ];
+                const cardTheme = pastelThemes[idx % pastelThemes.length];
                 return (
                   <button
                     key={sub}
@@ -947,27 +996,29 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                       setDrillStage('chapters');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className="group p-5 rounded-3xl bg-white border-2 border-slate-200 hover:border-indigo-500 text-left transition-all duration-200 hover:-translate-y-1 hover:shadow-xl flex flex-col justify-between gap-4 cursor-pointer"
+                    className={`group p-4 sm:p-5 rounded-2xl border-2 ${cardTheme} text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md flex items-center justify-between gap-4 cursor-pointer`}
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="w-13 h-13 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-2xl shrink-0 group-hover:scale-105 transition-transform">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div className="w-12 h-12 rounded-2xl bg-white border border-slate-200/80 flex items-center justify-center text-2xl shrink-0 shadow-2xs group-hover:scale-105 transition-transform">
                         {sMeta.icon}
                       </div>
-                      <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-black">
-                        {subChapters.length > 0 ? `${subChapters.length} Chapters` : 'Study Pack'}
-                      </span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-base sm:text-lg font-black text-slate-900 group-hover:text-indigo-800 truncate">
+                            {sub}
+                          </h3>
+                          <span className="px-2 py-0.5 rounded-full bg-white text-emerald-800 border border-emerald-200 text-[10px] font-black shrink-0">
+                            {subChapters.length > 0 ? `${subChapters.length} Chapters` : 'Study Pack'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600 font-medium mt-0.5 line-clamp-1">
+                          Complete digital classroom: notes, visuals, narration, textbook solutions, worksheets &amp; tests
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <h3 className="text-base sm:text-lg font-black text-slate-900 group-hover:text-indigo-700 leading-snug">
-                        {sub}
-                      </h3>
-                      <p className="text-xs text-slate-500 font-medium mt-1">
-                        Chapter notes, textbook solutions, exercises &amp; tests
-                      </p>
-                    </div>
-                    <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs font-extrabold text-indigo-700">
-                      <span>Open Chapters</span>
-                      <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                    <div className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-extrabold text-indigo-700 group-hover:bg-indigo-600 group-hover:text-white group-hover:border-indigo-600 transition-colors">
+                      <span className="hidden sm:inline">Explore</span>
+                      <ArrowRight className="w-4 h-4" />
                     </div>
                   </button>
                 );
@@ -1071,6 +1122,15 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
               >
                 🗂️ Previous Year Papers ({examPapersBundle.pyqPapers.length})
               </button>
+              {onNavigateTab && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('quizzes', selectedSubject)}
+                  className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black border border-amber-200 cursor-pointer transition-colors"
+                >
+                  🎯 Subject-wise Quiz (4 Difficulty Levels)
+                </button>
+              )}
             </div>
           </section>
 
@@ -1085,7 +1145,13 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                     type="button"
                     onClick={() => {
                       setSelectedChapterIdx(realIdx >= 0 ? realIdx : 0);
-                      setActiveSectionTab('chapter_notes');
+                      if (
+                        activeSectionTab === 'textbooks' ||
+                        activeSectionTab === 'model_papers' ||
+                        activeSectionTab === 'pyq_papers'
+                      ) {
+                        setActiveSectionTab('chapter_explanation');
+                      }
                       setDrillStage('content');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
@@ -1202,142 +1268,24 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
               mediumLabel={`${selectedMedium} Medium`}
             />
 
-            {/* SECOND ROW — ONLY THE SELECTED MATERIAL SECTION'S SUBSECTIONS (HORIZONTAL, STRICTLY BELOW ROW 1) */}
+            {/* SECOND ROW — ONLY THE SELECTED MATERIAL SECTION'S SUBSECTIONS (NO OTHER SUBJECTS OR OTHER CHAPTERS LISTED) */}
+            {(activeSectionTab === 'qa_bank' ||
+              activeSectionTab === 'model_papers' ||
+              activeSectionTab === 'pyq_papers' ||
+              isSpecialHubTab) && (
             <div className="bg-sky-50/60 border-b-2 border-slate-200 px-3.5 sm:px-4 py-3 space-y-2">
-              {/* Subsections for Textbooks & Worksheets (or Inline Supplementary Subject): Subject Horizontal Row */}
-              {(activeSectionTab === 'textbooks' ||
-                activeSectionTab === 'worksheets_ref' ||
-                (Boolean(inlineAdditional) && chapters.length === 0 && !isSpecialHubTab)) && (
-                <>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-black uppercase tracking-wider text-[#0f2952]">
-                      {activeSectionTab === 'textbooks'
-                        ? `Subject Textbooks (${boardClassTextbooks.length} Official Books)`
-                        : inlineAdditional && chapters.length === 0
-                        ? `Class Subjects (${subjects.length} Subjects · Supplementary Modules Active)`
-                        : `Subject Worksheets (${subjects.length} Subjects)`}
-                    </span>
-                    <span className="text-[11px] font-bold text-slate-600">
-                      Selected: {selectedSubject}
-                    </span>
-                  </div>
-                  <div
-                    role="tablist"
-                    aria-label="Subject Subsections"
-                    className="flex items-center gap-2 overflow-x-auto pb-1"
-                  >
-                    {subjects.map((sub) => {
-                      const sMeta = getSubjectMeta(sub, selectedBoard);
-                      const isSel = selectedSubject === sub;
-                      return (
-                        <button
-                          key={sub}
-                          type="button"
-                          role="tab"
-                          aria-selected={isSel}
-                          onClick={() => setSelectedSubject(sub)}
-                          className={`shrink-0 whitespace-nowrap px-3 py-2 rounded-xl border-2 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all ${
-                            isSel
-                              ? 'bg-gradient-to-r from-[#fef3c7] to-[#fde68a] text-[#0f2952] border-[#0f2952] shadow-xs'
-                              : 'bg-white text-slate-700 border-slate-200 hover:bg-sky-50'
-                          }`}
-                        >
-                          <span>{sMeta.icon}</span>
-                          <span>{sub}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-
-              {/* Subsections for Chapter-Based Tabs (Notes, Textbook Solutions, Class Notebook, Word Meanings, Practice Qs, Short Revision, Chapter Test, Video Lessons): Horizontal Chapters Row */}
-              {!(Boolean(inlineAdditional) && chapters.length === 0) &&
-                (activeSectionTab === 'chapter_notes' ||
-                  activeSectionTab === 'textbook_solutions' ||
-                  activeSectionTab === 'class_notebook' ||
-                  activeSectionTab === 'word_meanings' ||
-                  activeSectionTab === 'practice_questions' ||
-                  activeSectionTab === 'short_revision' ||
-                  activeSectionTab === 'chapter_test' ||
-                  activeSectionTab === 'video_lessons') && (
-                <>
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <span className="text-[11px] font-black uppercase tracking-wider text-[#0f2952]">
-                      Chapters in Textbook Sequence ({filteredChapters.length} of {chapters.length} Units)
-                    </span>
-                    <div className="relative min-w-[210px]">
-                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Filter chapters..."
-                        className="w-full pl-8 pr-3 py-1 rounded-xl border border-slate-300 bg-white text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                      />
-                    </div>
-                  </div>
-                  <div
-                    role="tablist"
-                    aria-label="Chapter Subsections"
-                    className="flex items-stretch gap-2 overflow-x-auto pb-1.5"
-                  >
-                    {filteredChapters.map((ch) => {
-                      const realIdx = chapters.findIndex((c) => c.id === ch.id);
-                      const isSelected = realIdx === selectedChapterIdx;
-                      return (
-                        <button
-                          key={ch.id}
-                          type="button"
-                          role="tab"
-                          aria-selected={isSelected}
-                          onClick={() => setSelectedChapterIdx(realIdx >= 0 ? realIdx : 0)}
-                          className={`shrink-0 max-w-[250px] px-3 py-2 rounded-xl border-2 text-left text-xs transition-all cursor-pointer flex items-center gap-2 ${
-                            isSelected
-                              ? 'bg-gradient-to-r from-[#fef3c7] to-[#fde68a] text-[#0f2952] border-[#0f2952] shadow-xs font-black'
-                              : 'bg-white text-slate-700 border-slate-200 hover:bg-sky-50 font-semibold'
-                          }`}
-                        >
-                          <span className="tabular-nums font-mono text-[11px] opacity-85 shrink-0">
-                            Ch {String(ch.chapterNumber).padStart(2, '0')}
-                          </span>
-                          <span className="truncate">{ch.chapterTitle}</span>
-                          <CheckCircle2
-                            className={`w-3.5 h-3.5 shrink-0 ${
-                              isSelected ? 'text-[#0f2952]' : 'text-emerald-600'
-                            }`}
-                          />
-                        </button>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-
-              {/* Subsections for Q&A Bank: Horizontal 9 Format Subsections + Compact Chapter Selector */}
+              {/* Subsections for Q&A Bank: Horizontal 9 Format Subsections for the Selected Chapter Only */}
               {!(Boolean(inlineAdditional) && chapters.length === 0) && activeSectionTab === 'qa_bank' && (
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-black uppercase tracking-wider text-[#0f2952]">
-                      Q&amp;A Formats (Select Format Below)
+                      Q&amp;A Formats for Selected Chapter (Select Format Below)
                     </span>
-                    <div className="flex items-center gap-2">
-                      <label htmlFor="qa-chapter-select" className="text-[11px] font-bold text-slate-600">
-                        Chapter:
-                      </label>
-                      <select
-                        id="qa-chapter-select"
-                        value={selectedChapterIdx}
-                        onChange={(e) => setSelectedChapterIdx(Number(e.target.value))}
-                        className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 max-w-[230px]"
-                      >
-                        {chapters.map((ch, idx) => (
-                          <option key={ch.id} value={idx}>
-                            Ch {String(ch.chapterNumber).padStart(2, '0')}: {ch.chapterTitle}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    {activeChapter && (
+                      <span className="text-[11px] font-bold text-slate-700">
+                        Ch {String(activeChapter.chapterNumber).padStart(2, '0')}: {activeChapter.chapterTitle}
+                      </span>
+                    )}
                   </div>
                   <div
                     role="tablist"
@@ -1503,6 +1451,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                 </>
               )}
             </div>
+            )}
 
         {/* SELECTED TAB CONTENT STAGE — DISPLAYED IMMEDIATELY BELOW THE SELECTED TAB */}
         <div className="p-5 sm:p-7">
@@ -1600,7 +1549,8 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                   >
                     Next Chapter &rarr;
                   </button>
-                  {(activeSectionTab === 'chapter_notes' ||
+                  {(activeSectionTab === 'chapter_explanation' ||
+                    activeSectionTab === 'chapter_notes' ||
                     activeSectionTab === 'textbook_solutions' ||
                     activeSectionTab === 'class_notebook' ||
                     activeSectionTab === 'word_meanings' ||
@@ -1611,7 +1561,10 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                       type="button"
                       onClick={() =>
                         printChapterStudySheetA4({
-                          mode: activeSectionTab,
+                          mode:
+                            activeSectionTab === 'chapter_explanation'
+                              ? 'chapter_notes'
+                              : activeSectionTab,
                           board: selectedBoard,
                           classLevel: selectedClass,
                           subject: selectedSubject,
@@ -1644,12 +1597,12 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                 </div>
               </div>
 
-              {/* SECTION 9: 9 CLICKABLE CHAPTER RESOURCE CARDS + SEARCH WITHIN CHAPTER */}
+              {/* SECTION 9: SEARCH WITHIN CHAPTER & 8-STEP CHAPTER COMPLETION WORKFLOW TRACKER */}
               <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <span className="text-[11px] font-black uppercase tracking-wider text-[#0f2952]">
-                      Chapter {activeChapter.chapterNumber} Learning Resources — Click Any Card to Open
+                      Chapter {activeChapter.chapterNumber} Completion Workflow &amp; In-Chapter Search
                     </span>
                   </div>
                   <div className="relative min-w-[230px]">
@@ -1664,137 +1617,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-2">
-                  {[
-                    {
-                      tab: 'chapter_notes' as StudyLibrarySectionTab,
-                      num: 1,
-                      title: 'Chapter Notes',
-                      badge: `${(activeChapter.topicWiseExplanations || []).length + 9} Sections`,
-                      emoji: '📄',
-                      step: 'read_notes' as ChapterWorkflowStepId,
-                    },
-                    {
-                      tab: 'textbook_solutions' as StudyLibrarySectionTab,
-                      num: 2,
-                      title: 'Textbook Exercise Solutions',
-                      badge: `${(activeChapter.textbookExerciseSolutions || []).length} Solved`,
-                      emoji: '📘',
-                      step: 'textbook_solutions' as ChapterWorkflowStepId,
-                    },
-                    {
-                      tab: 'class_notebook' as StudyLibrarySectionTab,
-                      num: 3,
-                      title: 'Complete Your Class Notes',
-                      badge: `${(activeChapter.classNotebookExercises || []).length} Notebook Ex`,
-                      emoji: '📓',
-                      step: 'complete_class_notes' as ChapterWorkflowStepId,
-                    },
-                    {
-                      tab: 'qa_bank' as StudyLibrarySectionTab,
-                      num: 4,
-                      title: 'Important Questions & Answers',
-                      badge: `${(activeChapter.qaBank || []).length} Q&As`,
-                      emoji: '✍️',
-                      step: 'important_concepts' as ChapterWorkflowStepId,
-                    },
-                    {
-                      tab: 'word_meanings' as StudyLibrarySectionTab,
-                      num: 5,
-                      title: 'Word Meanings & Definitions',
-                      badge: `${
-                        (activeChapter.difficultWordsAndMeanings || []).length +
-                        (activeChapter.keyDefinitions || []).length
-                      } Terms`,
-                      emoji: '🔤',
-                      step: 'study_chapter' as ChapterWorkflowStepId,
-                    },
-                    {
-                      tab: 'practice_questions' as StudyLibrarySectionTab,
-                      num: 6,
-                      title: 'Practice Questions',
-                      badge: `${(activeChapter.additionalPracticeQuestions || []).length} Practice`,
-                      emoji: '🎯',
-                      step: 'additional_practice' as ChapterWorkflowStepId,
-                    },
-                    {
-                      tab: 'short_revision' as StudyLibrarySectionTab,
-                      num: 7,
-                      title: 'Chapter Revision',
-                      badge: '1-Page Sheet',
-                      emoji: '🎓',
-                      step: 'chapter_revision' as ChapterWorkflowStepId,
-                    },
-                    {
-                      tab: 'worksheets_ref' as StudyLibrarySectionTab,
-                      num: 8,
-                      title: 'Existing Worksheets',
-                      badge: 'Interactive',
-                      emoji: '📝',
-                      step: 'additional_practice' as ChapterWorkflowStepId,
-                    },
-                    {
-                      tab: 'chapter_test' as StudyLibrarySectionTab,
-                      num: 9,
-                      title: 'Existing MCQs',
-                      badge: `${activeChapterTest?.questions.length || 10} MCQs`,
-                      emoji: '❓',
-                      step: 'check_answer_key' as ChapterWorkflowStepId,
-                    },
-                  ].map((card) => {
-                    const isCardActive = activeSectionTab === card.tab;
-                    const isStepDone = Boolean(
-                      workflowProgressMap[activeChapter.id]?.[card.step]
-                    );
-                    return (
-                      <button
-                        key={card.tab}
-                        type="button"
-                        onClick={() => {
-                          setActiveSectionTab(card.tab);
-                          const nextWf = toggleChapterWorkflowStep(
-                            activeChapter.id,
-                            card.step,
-                            true
-                          );
-                          setWorkflowProgressMap(nextWf);
-                        }}
-                        className={`p-2.5 rounded-xl border-2 text-left transition-all cursor-pointer flex flex-col justify-between gap-1.5 ${
-                          isCardActive
-                            ? 'bg-[#0f2952] text-white border-amber-400 shadow-xs'
-                            : 'bg-white hover:bg-indigo-50/70 text-slate-900 border-slate-200'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="text-sm">{card.emoji}</span>
-                          <span
-                            className={`text-[10px] font-black px-1.5 py-0.5 rounded-full ${
-                              isCardActive
-                                ? 'bg-amber-400 text-slate-950'
-                                : isStepDone
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            {isStepDone ? '✓ Done' : `#${card.num}`}
-                          </span>
-                        </div>
-                        <span className="text-[11px] font-extrabold leading-tight line-clamp-2">
-                          {card.title}
-                        </span>
-                        <span
-                          className={`text-[10px] font-semibold ${
-                            isCardActive ? 'text-amber-200' : 'text-indigo-700'
-                          }`}
-                        >
-                          {card.badge}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* SECTION 10: 8-STEP CHAPTER COMPLETION WORKFLOW TRACKER */}
+                {/* 8-STEP CHAPTER COMPLETION WORKFLOW TRACKER */}
                 <div className="pt-2 border-t border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <span className="text-[10px] font-black uppercase tracking-wider text-slate-600">
                     8-Step Chapter Completion Sequence (Click any step to mark Completed / Pending):
@@ -2034,6 +1857,17 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                                     type="button"
                                     onClick={() => {
                                       setSelectedChapterIdx(idx);
+                                      setActiveSectionTab('chapter_explanation');
+                                    }}
+                                    className="shrink-0 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-950 text-[11px] font-extrabold cursor-pointer flex items-center gap-1"
+                                  >
+                                    <span>📖</span>
+                                    <span>Explanation</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedChapterIdx(idx);
                                       setActiveSectionTab('chapter_notes');
                                     }}
                                     className="shrink-0 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-950 text-[11px] font-extrabold cursor-pointer flex items-center gap-1"
@@ -2147,83 +1981,22 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                       </div>
                     </div>
                   )}
-
-                  {/* Full Class Textbook Directory */}
-                  <div className="space-y-3">
-                    <h3 className="text-sm font-black text-slate-900">
-                      All Official Textbooks for {selectedBoard} Board · {selectedClass} (
-                      {boardClassTextbooks.length} Books)
-                    </h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {boardClassTextbooks.map((tb) => {
-                        const sMeta = getSubjectMeta(tb.subject, selectedBoard);
-                        const isCurrentSub = tb.subject === selectedSubject;
-                        return (
-                          <div
-                            key={tb.id}
-                            className={`p-4 rounded-xl border space-y-2.5 transition-colors ${
-                              isCurrentSub
-                                ? 'bg-indigo-50/70 border-indigo-300'
-                                : 'bg-slate-50 border-slate-200'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
-                                <span>{sMeta.icon}</span>
-                                <span>{tb.subject}</span>
-                              </span>
-                              <span className="text-[11px] font-semibold text-slate-500">
-                                {tb.totalChapters} Chapters
-                              </span>
-                            </div>
-                            <p className="text-xs font-bold text-slate-800 leading-snug">
-                              {tb.bookTitle}
-                            </p>
-                            <p className="text-[11px] text-slate-500">
-                              Mediums: {tb.mediums.join(' / ')}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-2 pt-1">
-                              <a
-                                href={tb.officialReadUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold flex items-center gap-1"
-                              >
-                                <span>Official e-Book</span>
-                                <ExternalLink className="w-3 h-3" />
-                              </a>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSelectedSubject(tb.subject);
-                                  setActiveSectionTab('chapter_notes');
-                                }}
-                                className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-indigo-50 border border-slate-300 text-indigo-700 text-[11px] font-bold cursor-pointer"
-                              >
-                                Read Chapter Notes
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
                 </div>
               )}
 
-              {/* TAB B: COMPLETE CHAPTER-WISE STUDY NOTES (SECTIONS A TO L) */}
-              {activeSectionTab === 'chapter_notes' && (() => {
+              {/* TAB 2A: ISOLATED CHAPTER EXPLANATION (SECTIONS A TO D + AUDIO & SLIDE PRESENTATION ONLY) */}
+              {activeSectionTab === 'chapter_explanation' && (() => {
                 const sq = inChapterSearchQuery.trim().toLowerCase();
                 const matchesSearch = (text: string) => !sq || text.toLowerCase().includes(sq);
                 return (
                   <div className="space-y-6">
-                    {/* Chapter Notes Audio Player Bar */}
+                    {/* Chapter Explanation Audio Player Bar */}
                     <div className="rounded-xl bg-indigo-50/90 border border-indigo-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <Volume2 className="w-4 h-4 text-indigo-700 shrink-0" />
                         <div className="min-w-0">
                           <p className="text-xs font-black text-indigo-950 truncate">
-                            Listen to Chapter Notes Audio ({selectedMedium})
+                            Listen to Chapter Explanation Audio ({selectedMedium})
                           </p>
                           <p className="text-[11px] text-indigo-700 truncate">
                             {notesAudioState?.error
@@ -2232,7 +2005,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                               ? `Playing (${notesAudioState.progressPercent}%) • ${notesAudioState.voiceName || 'Active Voice'}`
                               : notesAudioState?.isPaused
                               ? 'Audio paused — tap Resume to continue'
-                              : 'Play clear narration of Chapter Introduction, Explanation, Summary & Key Points'}
+                              : 'Play clear narration of Chapter Introduction, Explanation, Summary & Topic Breakdown'}
                           </p>
                         </div>
                       </div>
@@ -2255,7 +2028,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                           ) : (
                             <>
                               <Volume2 className="w-3.5 h-3.5" />
-                              <span>Listen Notes</span>
+                              <span>Listen Explanation</span>
                             </>
                           )}
                         </button>
@@ -2353,6 +2126,14 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                           <h3 className="text-sm font-black text-slate-900">
                             D. Topic-Wise Explanations
                           </h3>
+                          <LessonAudioNarratorBar
+                            lessonTitle={`${activeChapter.chapterTitle} — Topic-Wise Explanations`}
+                            narrationParagraphs={activeChapter.topicWiseExplanations.map(
+                              (t) => `${t.topicTitle}. ${t.explanation}. Key Takeaway: ${t.keyTakeaway}`
+                            )}
+                            languageOrMedium={selectedMedium}
+                            compact
+                          />
                           <div className="grid grid-cols-1 gap-3">
                             {activeChapter.topicWiseExplanations
                               .filter(
@@ -2382,13 +2163,22 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                           </div>
                         </section>
                       )}
+                  </div>
+                );
+              })()}
 
+              {/* TAB 2B: ISOLATED STUDY NOTES (IMPORTANT CONCEPTS, DEFINITIONS, SOLVED EXAMPLES, FORMULAS & DIAGRAMS ONLY) */}
+              {activeSectionTab === 'chapter_notes' && (() => {
+                const sq = inChapterSearchQuery.trim().toLowerCase();
+                const matchesSearch = (text: string) => !sq || text.toLowerCase().includes(sq);
+                return (
+                  <div className="space-y-6">
                     {/* E & F. Important Concepts & Important Facts */}
                     {Array.isArray(activeChapter.keyPoints) &&
                       activeChapter.keyPoints.some(matchesSearch) && (
-                      <section className="space-y-2.5 pt-4 border-t border-slate-100">
+                      <section className="space-y-2.5">
                         <h3 className="text-sm font-black text-slate-900">
-                          E &amp; F. Important Concepts &amp; Syllabus Facts
+                          Important Concepts &amp; Syllabus Facts
                         </h3>
                         <ul className="space-y-2 text-sm text-slate-700 leading-relaxed">
                           {activeChapter.keyPoints.filter(matchesSearch).map((pt, i) => (
@@ -2410,8 +2200,16 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                       ) && (
                         <section className="space-y-2.5 pt-4 border-t border-slate-100">
                           <h3 className="text-sm font-black text-slate-900">
-                            G. Key Definitions &amp; Terminology
+                            Key Definitions &amp; Terminology
                           </h3>
+                          <LessonAudioNarratorBar
+                            lessonTitle={`${activeChapter.chapterTitle} — Key Definitions`}
+                            narrationParagraphs={activeChapter.keyDefinitions.map(
+                              (d) => `${d.term}: ${d.meaning}`
+                            )}
+                            languageOrMedium={selectedMedium}
+                            compact
+                          />
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             {activeChapter.keyDefinitions
                               .filter((d) => matchesSearch(d.term) || matchesSearch(d.meaning))
@@ -2437,8 +2235,16 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                     ) && (
                       <section className="space-y-3 pt-4 border-t border-slate-100">
                         <h3 className="text-sm font-black text-slate-900">
-                          H. Solved Walkthrough Examples
+                          Solved Walkthrough Examples
                         </h3>
+                        <LessonAudioNarratorBar
+                          lessonTitle={`${activeChapter.chapterTitle} — Solved Examples`}
+                          narrationParagraphs={activeChapter.solvedExamples.map(
+                            (ex, idx) => `Example ${idx + 1}: ${ex.prompt}. Solution: ${ex.solution}`
+                          )}
+                          languageOrMedium={selectedMedium}
+                          compact
+                        />
                         <div className="space-y-3">
                           {activeChapter.solvedExamples
                             .filter((ex) => matchesSearch(ex.prompt) || matchesSearch(ex.solution))
@@ -2480,60 +2286,19 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                       </section>
                     )}
 
-                    {/* I. Difficult Words & Meanings */}
-                    {activeChapter.difficultWordsAndMeanings &&
-                      activeChapter.difficultWordsAndMeanings.some(
-                        (w) =>
-                          matchesSearch(w.word) ||
-                          matchesSearch(w.meaning) ||
-                          matchesSearch(w.usageExample)
-                      ) && (
-                        <section className="space-y-2.5 pt-4 border-t border-slate-100">
-                          <div className="flex items-center justify-between gap-2">
-                            <h3 className="text-sm font-black text-slate-900">
-                              I. Difficult Words &amp; Meanings
-                            </h3>
-                            <button
-                              type="button"
-                              onClick={() => setActiveSectionTab('word_meanings')}
-                              className="text-xs font-bold text-indigo-700 hover:underline cursor-pointer"
-                            >
-                              Open Full Vocabulary Tab &rarr;
-                            </button>
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            {activeChapter.difficultWordsAndMeanings
-                              .filter(
-                                (w) =>
-                                  matchesSearch(w.word) ||
-                                  matchesSearch(w.meaning) ||
-                                  matchesSearch(w.usageExample)
-                              )
-                              .map((wm, i) => (
-                                <div
-                                  key={i}
-                                  className="p-3.5 rounded-xl bg-amber-50/40 border border-amber-200/80 space-y-1"
-                                >
-                                  <p className="text-xs font-black text-slate-900">{wm.word}</p>
-                                  <p className="text-xs text-slate-700">
-                                    <strong>Meaning:</strong> {wm.meaning}
-                                  </p>
-                                  <p className="text-[11px] text-slate-600 italic">
-                                    <strong>Usage:</strong> {wm.usageExample}
-                                  </p>
-                                </div>
-                              ))}
-                          </div>
-                        </section>
-                      )}
-
                     {/* J. Formulas, Grammar Rules & Scientific Laws */}
                     {Array.isArray(activeChapter.formulasAndRules) &&
                       activeChapter.formulasAndRules.some(matchesSearch) && (
                       <section className="space-y-2.5 pt-4 border-t border-slate-100">
                         <h3 className="text-sm font-black text-slate-900">
-                          J. Key Formulas, Grammar Rules &amp; Scientific Laws
+                          Key Formulas, Grammar Rules &amp; Scientific Laws
                         </h3>
+                        <LessonAudioNarratorBar
+                          lessonTitle={`${activeChapter.chapterTitle} — Formulas, Rules & Laws`}
+                          narrationParagraphs={activeChapter.formulasAndRules}
+                          languageOrMedium={selectedMedium}
+                          compact
+                        />
                         <div className="grid grid-cols-1 gap-2.5">
                           {activeChapter.formulasAndRules.filter(matchesSearch).map((rule, i) => (
                             <div
@@ -2557,8 +2322,19 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                       ) && (
                         <section className="space-y-3 pt-4 border-t border-slate-100">
                           <h3 className="text-sm font-black text-slate-900">
-                            K. Diagrams, Maps &amp; Illustrations Guide
+                            Diagrams, Maps &amp; Illustrations Guide
                           </h3>
+                          <LessonAudioNarratorBar
+                            lessonTitle={`${activeChapter.chapterTitle} — Visual Diagrams & Maps`}
+                            narrationParagraphs={activeChapter.diagramsAndVisuals.map(
+                              (d) =>
+                                `${d.title} (${d.category}): ${d.description}. Key Labels: ${(
+                                  d.labels || []
+                                ).join(', ')}`
+                            )}
+                            languageOrMedium={selectedMedium}
+                            compact
+                          />
                           <SubjectVisualDiagramCard
                             subject={selectedSubject}
                             chapterTitle={activeChapter.chapterTitle}
@@ -2608,78 +2384,22 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                           </div>
                         </section>
                       )}
-
-                    {/* L. Important Points for Revision */}
-                    {Array.isArray(activeChapter.shortRevisionNotes?.quickRevisionPoints) &&
-                      activeChapter.shortRevisionNotes.quickRevisionPoints.some(matchesSearch) && (
-                        <section className="space-y-2.5 pt-4 border-t border-slate-100">
-                          <h3 className="text-sm font-black text-slate-900">
-                            L. Important Points for Quick Revision
-                          </h3>
-                          <ul className="space-y-2">
-                            {activeChapter.shortRevisionNotes.quickRevisionPoints
-                              .filter(matchesSearch)
-                              .map((pt, idx) => (
-                                <li
-                                  key={idx}
-                                  className="p-3 rounded-xl bg-emerald-50/50 border border-emerald-200 text-xs sm:text-sm text-slate-800 flex items-start gap-2.5"
-                                >
-                                  <span className="font-mono text-xs font-black text-emerald-700 mt-0.5">
-                                    #{idx + 1}
-                                  </span>
-                                  <span>{pt}</span>
-                                </li>
-                              ))}
-                          </ul>
-                        </section>
-                      )}
-
-                    {/* Next Action Callout */}
-                    <div className="p-4 rounded-2xl bg-[#0f2952] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="space-y-0.5">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-amber-300">
-                          Step 1 Complete? Move to Step 2 &amp; Step 3
-                        </span>
-                        <p className="text-xs sm:text-sm font-bold text-white">
-                          Review Complete Textbook Exercise Solutions or Complete Your Class Notes in your physical school notebook.
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const updated = toggleChapterWorkflowStep(
-                              activeChapter.id,
-                              'study_chapter',
-                              true
-                            );
-                            setWorkflowProgressMap(updated);
-                            setActiveSectionTab('textbook_solutions');
-                          }}
-                          className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer"
-                        >
-                          📘 Textbook Exercise Solutions
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const updated = toggleChapterWorkflowStep(
-                              activeChapter.id,
-                              'study_chapter',
-                              true
-                            );
-                            setWorkflowProgressMap(updated);
-                            setActiveSectionTab('class_notebook');
-                          }}
-                          className="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/20 text-xs font-bold cursor-pointer"
-                        >
-                          📓 Complete Your Class Notes
-                        </button>
-                      </div>
-                    </div>
                   </div>
                 );
               })()}
+
+              {/* TAB 13: ISOLATED DIGITAL CLASSROOM INTERACTIVE SUITE */}
+              {activeSectionTab === 'digital_classroom' && (
+                <DigitalClassroomChapterPanel
+                  board={selectedBoard}
+                  classLevel={selectedClass}
+                  subject={selectedSubject}
+                  medium={selectedMedium}
+                  chapter={activeChapter}
+                  isTeacherMode={currentStudent?.accountRole === 'teacher'}
+                  onOpenFullWorksheets={() => onNavigateTab('worksheets', selectedSubject)}
+                />
+              )}
 
               {/* TAB B2: COMPLETE TEXTBOOK EXERCISE SOLUTIONS */}
               {activeSectionTab === 'textbook_solutions' && (() => {
@@ -4074,58 +3794,6 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                   />
                 </div>
               )}
-
-              {/* Footer Next Actions */}
-              <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs text-slate-500 font-medium">
-                  Completed "{activeChapter.chapterTitle}"? Practice next:
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {activeSectionTab !== 'short_revision' && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveSectionTab('short_revision')}
-                      className="px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-bold cursor-pointer"
-                    >
-                      1-Page Revision Sheet
-                    </button>
-                  )}
-                  {activeSectionTab !== 'chapter_test' && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveSectionTab('chapter_test')}
-                      className="px-3.5 py-2 rounded-xl bg-emerald-100 hover:bg-emerald-200 text-emerald-950 text-xs font-bold cursor-pointer"
-                    >
-                      Take Chapter Test (10 MCQs)
-                    </button>
-                  )}
-                  {activeSectionTab !== 'video_lessons' && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveSectionTab('video_lessons')}
-                      className="px-3.5 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-950 text-xs font-bold cursor-pointer"
-                    >
-                      Watch Video Lesson
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => onNavigateTab('quizzes', selectedSubject)}
-                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <span>Start {selectedSubject} Quiz</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onNavigateTab('worksheets', selectedSubject)}
-                    className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <span>Open Worksheets</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
             </article>
           ) : isSpecialHubTab ? (
             <StudyLibrarySpecialHubs
@@ -4222,53 +3890,6 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
       </section>
         );
       })()}
-
-      {/* Compact Local Bookmarks & Recently Viewed Bar (Below Content — 0 Firestore Reads/Writes) */}
-      {(bookmarks.length > 0 || recentItems.length > 0) && (
-        <section className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs grid grid-cols-1 md:grid-cols-2 gap-4">
-          {bookmarks.length > 0 && (
-            <div className="space-y-2">
-              <h3 className="text-xs font-black text-slate-800 flex items-center gap-1.5">
-                <Bookmark className="w-3.5 h-3.5 text-amber-500" />
-                <span>Saved Bookmarks on This Device ({bookmarks.length})</span>
-              </h3>
-              <div className="flex flex-wrap gap-1.5">
-                {bookmarks.slice(0, 6).map((bm) => (
-                  <button
-                    key={bm.id}
-                    type="button"
-                    onClick={() => handleOpenSavedChapterItem(bm)}
-                    className="px-2.5 py-1.5 rounded-lg bg-amber-50/80 hover:bg-amber-100 border border-amber-200 text-[11px] font-semibold text-slate-800 cursor-pointer"
-                  >
-                    {bm.board} · {bm.classLevel} · {bm.subject} — {bm.title}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {recentItems.length > 0 && (
-            <div className="space-y-2">
-              <h3 className="text-xs font-black text-slate-600 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-slate-400" />
-                <span>Recently Viewed Chapters</span>
-              </h3>
-              <div className="flex flex-wrap gap-1.5">
-                {recentItems.slice(0, 6).map((rc) => (
-                  <button
-                    key={rc.id}
-                    type="button"
-                    onClick={() => handleOpenSavedChapterItem(rc)}
-                    className="px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-[11px] text-slate-700 cursor-pointer"
-                  >
-                    {rc.board} · {rc.classLevel} · {rc.subject} — {rc.title}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </section>
-      )}
         </div>
       )}
     </div>

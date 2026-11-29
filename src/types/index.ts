@@ -4,6 +4,7 @@ import type {
   CategorySubscriptionRecord,
 } from '../data/planCatalog';
 export type { CategoryId, PlanSkuId, CategorySubscriptionRecord };
+export type { InstructionMedium } from './lessonPlanner';
 
 export type EducationBoard = 'Maharashtra' | 'CBSE' | 'ICSE';
 

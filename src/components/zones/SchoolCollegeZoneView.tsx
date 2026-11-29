@@ -4,6 +4,8 @@ import { INSTITUTION_ACADEMIC_MATERIALS, type InstitutionAcademicMaterial } from
 import { downloadTextAsPdf } from '../../utils/realFileExports';
 import { UniversalPrintPreviewModal } from '../productivity/UniversalPrintPreviewModal';
 import type { UniversalPdfDocument } from '../../utils/universalPdfPrintEngine';
+import { WhatsAppChannelButton } from '../WhatsAppChannelButton';
+import { DashboardCardIcon } from '../DashboardCardArtwork';
 import {
   ArrowLeft,
   ArrowRight,
@@ -332,6 +334,7 @@ export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
           </button>
 
           <div className="flex flex-wrap items-center gap-2">
+            <WhatsAppChannelButton variant="primary" testId="school-portal-whatsapp-btn" />
             {activeInstitution && (
               <span className="px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/30 text-amber-200 text-xs font-bold">
                 Status: {activeInstitution.verificationStatus || 'PENDING_VERIFICATION'}
@@ -776,15 +779,18 @@ export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
                   key={mat.id}
                   type="button"
                   onClick={() => setSelectedMaterial(mat)}
-                  className={`w-full p-3 rounded-xl border text-left cursor-pointer space-y-1 ${
+                  className={`group w-full p-3 rounded-xl border text-left cursor-pointer flex items-center gap-3 ${
                     selectedMaterial.id === mat.id
                       ? 'bg-sky-50 border-sky-400 shadow-2xs'
                       : 'bg-white hover:bg-slate-50 border-slate-200'
                   }`}
                 >
-                  <span className="text-[10px] font-black text-sky-800 uppercase">{mat.tier}</span>
-                  <div className="text-xs font-black text-slate-900">{mat.title}</div>
-                  <div className="text-[10px] text-slate-500">{mat.streamOrSubject}</div>
+                  <DashboardCardIcon id={mat.id} title={mat.title} subject={mat.streamOrSubject} size="xs" />
+                  <div className="min-w-0">
+                    <span className="text-[10px] font-black text-sky-800 uppercase block">{mat.tier}</span>
+                    <div className="text-xs font-black text-slate-900 leading-snug">{mat.title}</div>
+                    <div className="text-[10px] text-slate-500 truncate">{mat.streamOrSubject}</div>
+                  </div>
                 </button>
               ))}
             </div>
@@ -1017,32 +1023,44 @@ export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
       {/* CAMPUS OVERVIEW TAB */}
       {isSchoolAdminAuthorized && activeInstitution && zoneTab === 'overview' && (
         <div className="space-y-5">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-1">
-              <span className="text-[11px] font-bold text-slate-500 uppercase">Enrolled Students</span>
-              <div className="text-2xl font-black text-slate-900">{instStudents.length}</div>
-            </div>
-            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-1">
-              <span className="text-[11px] font-bold text-slate-500 uppercase">Faculty &amp; Teachers</span>
-              <div className="text-2xl font-black text-sky-700">{instFaculty.length}</div>
-            </div>
-            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-1">
-              <span className="text-[11px] font-bold text-slate-500 uppercase">Classes / Departments</span>
-              <div className="text-2xl font-black text-indigo-700">
-                {activeInstitution.departmentsOrClasses.length}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="group bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-3">
+              <DashboardCardIcon id="roster-students" title="Enrolled Students" size="sm" />
+              <div className="min-w-0">
+                <span className="text-[11px] font-bold text-slate-500 uppercase block">Enrolled Students</span>
+                <div className="text-2xl font-black text-slate-900">{instStudents.length}</div>
               </div>
             </div>
-            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-1">
-              <span className="text-[11px] font-bold text-slate-500 uppercase">Academic Year</span>
-              <select
-                value={activeInstitution.academicYear || '2026–27'}
-                onChange={(e) => handleChangeAcademicYear(e.target.value)}
-                className="w-full mt-1 px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-xs font-black text-emerald-700 cursor-pointer"
-              >
-                <option value="2025–26">2025–26</option>
-                <option value="2026–27">2026–27</option>
-                <option value="2027–28">2027–28</option>
-              </select>
+            <div className="group bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-3">
+              <DashboardCardIcon id="teacher-tools" title="Faculty & Teachers" size="sm" />
+              <div className="min-w-0">
+                <span className="text-[11px] font-bold text-slate-500 uppercase block">Faculty &amp; Teachers</span>
+                <div className="text-2xl font-black text-sky-700">{instFaculty.length}</div>
+              </div>
+            </div>
+            <div className="group bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-3">
+              <DashboardCardIcon id="college-campus" title="Classes / Departments" size="sm" />
+              <div className="min-w-0">
+                <span className="text-[11px] font-bold text-slate-500 uppercase block">Classes / Departments</span>
+                <div className="text-2xl font-black text-indigo-700">
+                  {activeInstitution.departmentsOrClasses.length}
+                </div>
+              </div>
+            </div>
+            <div className="group bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-3">
+              <DashboardCardIcon id="lesson-planner" title="Academic Year" size="sm" />
+              <div className="min-w-0 flex-1">
+                <span className="text-[11px] font-bold text-slate-500 uppercase block">Academic Year</span>
+                <select
+                  value={activeInstitution.academicYear || '2026–27'}
+                  onChange={(e) => handleChangeAcademicYear(e.target.value)}
+                  className="w-full mt-1 px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-xs font-black text-emerald-700 cursor-pointer"
+                >
+                  <option value="2025–26">2025–26</option>
+                  <option value="2026–27">2026–27</option>
+                  <option value="2027–28">2027–28</option>
+                </select>
+              </div>
             </div>
           </div>
 

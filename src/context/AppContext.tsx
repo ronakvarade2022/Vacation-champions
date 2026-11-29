@@ -423,6 +423,9 @@ interface AppContextType {
   // Puzzle methods
   solvePuzzle: (puzzleId: string, pointsAwarded: number) => void;
 
+  // Daily Activity Zone reward & streak updater
+  recordDailyActivityCompletion: (starsEarned: number, isCorrect: boolean, title: string) => void;
+
   // GK & Scholarship & Learning Program CMS methods
   addOrUpdateScholarshipQuestion: (q: CustomScholarshipQuestionRecord) => Promise<void>;
   deleteCustomScholarshipQuestion: (id: string) => Promise<void>;
@@ -4662,6 +4665,64 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
+  // Daily Activity Zone completion XP / Coins / Streak persistence
+  const recordDailyActivityCompletion = (
+    starsEarned: number,
+    isCorrect: boolean,
+    title: string
+  ) => {
+    if (!currentStudent) return;
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
+    const prevDateObj = currentStudent.lastActiveDate ? new Date(currentStudent.lastActiveDate) : null;
+    const prevLocal =
+      prevDateObj && !Number.isNaN(prevDateObj.getTime())
+        ? `${prevDateObj.getFullYear()}-${String(prevDateObj.getMonth() + 1).padStart(2, '0')}-${String(
+            prevDateObj.getDate()
+          ).padStart(2, '0')}`
+        : '';
+
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    const yesterdayLocal = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(
+      2,
+      '0'
+    )}-${String(yesterday.getDate()).padStart(2, '0')}`;
+
+    const nextStreak =
+      prevLocal === todayLocal
+        ? Math.max(1, currentStudent.streakDays || 1)
+        : prevLocal === yesterdayLocal
+        ? (currentStudent.streakDays || 0) + 1
+        : 1;
+
+    const safeStars = Math.max(0, starsEarned);
+    const nextCoins = Math.floor(safeStars / 2);
+
+    const updated: StudentProfile = {
+      ...currentStudent,
+      points: currentStudent.points + safeStars,
+      coins: currentStudent.coins + nextCoins,
+      streakDays: nextStreak,
+      lastActiveDate: nowIso,
+    };
+
+    setCurrentStudent(updated);
+    setStudentsList((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+    void saveStudentProfileToFirestore(updated).catch(() => {});
+
+    if (isCorrect && safeStars > 0) {
+      addNotification(
+        'Daily Activity Completed!',
+        `Great work on "${title}"! You earned +${safeStars} XP in DAILY ACTIVITY ZONE.`,
+        'achievement'
+      );
+    }
+  };
+
   // Automatic Verified Membership Activation (from Razorpay server verification)
   const activateVerifiedMembership = (transaction: PaymentTransaction, customExpiryDate?: string) => {
     if (!currentStudent) {
@@ -5568,6 +5629,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       toggleDrawingTemplatePublished,
       deleteDrawingTemplate,
       solvePuzzle,
+      recordDailyActivityCompletion,
       addOrUpdateScholarshipQuestion,
       deleteCustomScholarshipQuestion,
       addOrUpdateGkQuestion,

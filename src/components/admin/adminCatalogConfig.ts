@@ -39,6 +39,7 @@ export type AdminSubsectionId =
   | 'demo-exams'
   | 'five-zones-cms'
   | 'dictionary-manager'
+  | 'daily-activity-zone'
   // 4. Teacher Management
   | 'teacher-tools-directory'
   | 'lesson-planner'
@@ -393,6 +394,15 @@ export const ADMIN_SUBSECTIONS: AdminSubsectionMeta[] = [
     title: 'Trilingual Dictionary Moderation & CMS',
     description: 'Add, edit, verify, approve, spell/script check & deduplicate EN–MR–HI dictionary entries.',
     iconName: 'BookOpen',
+    defaultStatus: 'GREEN',
+  },
+  {
+    id: 'daily-activity-zone',
+    categoryId: 'student_learning',
+    title: 'DAILY ACTIVITY ZONE Master Bank',
+    description: 'Manage verified daily interactive activities across Boards, Classes 1–10, duplicate scanner & controlled expansion.',
+    iconName: 'Sparkles',
+    usesBoardScope: true,
     defaultStatus: 'GREEN',
   },
 

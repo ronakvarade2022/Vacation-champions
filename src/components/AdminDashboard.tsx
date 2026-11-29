@@ -58,6 +58,7 @@ import {
 import { BOARD_META_LIST } from '../data/boards/boardMeta';
 import { ALL_10_CLASSES, getSubjectsForClass } from '../data/classCurriculumConfig';
 import { getAllBoardTextbookSummary, getOfficialTextbooksForBoardClass } from '../data/studyLibrary/textbookLibraryData';
+import { DashboardCardIcon } from './DashboardCardArtwork';
 import { getAllWorksheetsForClass } from '../data/worksheetsData';
 import { ALL_130_TEACHER_TOOLS } from '../data/teacherTools/teacherToolsCatalog';
 import { ALL_ADMIN_CLASSES, ALL_ADMIN_SUBJECTS } from '../utils/adminAnalytics';
@@ -170,6 +171,11 @@ const AdminAiBillingControlSection = lazyWithRetry(() =>
 const AdminDictionaryManagerSection = lazyWithRetry(() =>
   import('./admin/AdminDictionaryManagerSection').then((m) => ({
     default: m.AdminDictionaryManagerSection,
+  }))
+);
+const AdminDailyActivityManager = lazyWithRetry(() =>
+  import('./admin/AdminDailyActivityManager').then((m) => ({
+    default: m.AdminDailyActivityManager,
   }))
 );
 
@@ -726,11 +732,14 @@ export const AdminDashboard: React.FC = () => {
                 >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={`px-2.5 py-1 rounded-xl text-xs font-black border ${cat.badgeStyle}`}
-                      >
-                        Category {cat.numberLabel}
-                      </span>
+                      <div className="flex items-center gap-2.5">
+                        <DashboardCardIcon id={cat.id} title={cat.title} size="sm" />
+                        <span
+                          className={`px-2.5 py-1 rounded-xl text-xs font-black border ${cat.badgeStyle}`}
+                        >
+                          Category {cat.numberLabel}
+                        </span>
+                      </div>
                       {renderStatusChip(metrics.status)}
                     </div>
 
@@ -785,7 +794,6 @@ export const AdminDashboard: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {categorySubsections.map((sub) => {
-              const IconComp = ICON_MAP[sub.iconName] || FolderIconFallback;
               const liveCount = liveMetrics.subsectionCounts[sub.id];
               return (
                 <button
@@ -796,9 +804,7 @@ export const AdminDashboard: React.FC = () => {
                 >
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="w-10 h-10 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center">
-                        <IconComp className="w-5 h-5" />
-                      </div>
+                      <DashboardCardIcon id={sub.id} title={sub.title} size="sm" />
                       {renderStatusChip(sub.defaultStatus)}
                     </div>
 
@@ -1029,6 +1035,13 @@ export const AdminDashboard: React.FC = () => {
             {activeSubsection === 'five-zones-cms' && <AdminFiveZonesCmsSection />}
 
             {activeSubsection === 'dictionary-manager' && <AdminDictionaryManagerSection />}
+
+            {activeSubsection === 'daily-activity-zone' && (
+              <AdminDailyActivityManager
+                selectedBoard={selectedBoardWorkspace}
+                selectedClass={selectedClassWorkspace as 'all' | ClassLevel}
+              />
+            )}
 
             {activeSubsection === 'ai-usage-billing' && <AdminAiBillingControlSection />}
 

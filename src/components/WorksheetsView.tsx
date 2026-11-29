@@ -142,6 +142,7 @@ export const WorksheetsView: React.FC<WorksheetsViewProps> = ({
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [lockedModalWorksheet, setLockedModalWorksheet] = useState<OnlineWorksheet | null>(null);
   const [securityNotice, setSecurityNotice] = useState<string | null>(null);
+  const [showWsClassSwitcher, setShowWsClassSwitcher] = useState<boolean>(false);
 
   useEffect(() => {
     setWsPage(1);
@@ -993,87 +994,50 @@ export const WorksheetsView: React.FC<WorksheetsViewProps> = ({
           </div>
         </div>
 
-        {/* Horizontal One-Line Icon Quick Navigation Bar */}
-        <QuickStudyZoneIconBar
-          activeItem="worksheets"
-          onOpenSubjects={() => onNavigateTab?.('all-courses')}
-          onOpenChapters={() => {
-            const targetSubj =
-              selectedSubject !== 'ALL'
-                ? selectedSubject
-                : (getSubjectsForClass(selectedClass, selectedBoard)[0] as SubjectName);
-            if (onNavigateStudyMaterial) {
-              onNavigateStudyMaterial(selectedBoard, selectedClass, targetSubj, 'video_lessons');
-            } else {
-              onNavigateTab?.('study-materials', targetSubj);
-            }
-          }}
-          onOpenWorksheets={() => {
-            window.scrollTo({ top: 320, behavior: 'smooth' });
-          }}
-          onOpenNotes={() => {
-            const targetSubj =
-              selectedSubject !== 'ALL'
-                ? selectedSubject
-                : (getSubjectsForClass(selectedClass, selectedBoard)[0] as SubjectName);
-            if (onNavigateStudyMaterial) {
-              onNavigateStudyMaterial(selectedBoard, selectedClass, targetSubj, 'chapter_notes');
-            } else {
-              onNavigateTab?.('study-materials', targetSubj);
-            }
-          }}
-          onOpenPracticeQuestions={() => {
-            const targetSubj =
-              selectedSubject !== 'ALL'
-                ? selectedSubject
-                : (getSubjectsForClass(selectedClass, selectedBoard)[0] as SubjectName);
-            if (onNavigateStudyMaterial) {
-              onNavigateStudyMaterial(selectedBoard, selectedClass, targetSubj, 'qa_bank');
-            } else {
-              onNavigateTab?.('study-materials', targetSubj);
-            }
-          }}
-          onOpenMcqs={() => {
-            const targetSubj =
-              selectedSubject !== 'ALL'
-                ? selectedSubject
-                : (getSubjectsForClass(selectedClass, selectedBoard)[0] as SubjectName);
-            onNavigateTab?.('quizzes', targetSubj);
-          }}
-          onOpenTests={() => {
-            const targetSubj =
-              selectedSubject !== 'ALL'
-                ? selectedSubject
-                : (getSubjectsForClass(selectedClass, selectedBoard)[0] as SubjectName);
-            if (onNavigateStudyMaterial) {
-              onNavigateStudyMaterial(selectedBoard, selectedClass, targetSubj, 'model_papers');
-            } else {
-              onNavigateTab?.('study-materials', targetSubj);
-            }
-          }}
-          onOpenPreviousPapers={() => {
-            const targetSubj =
-              selectedSubject !== 'ALL'
-                ? selectedSubject
-                : (getSubjectsForClass(selectedClass, selectedBoard)[0] as SubjectName);
-            if (onNavigateStudyMaterial) {
-              onNavigateStudyMaterial(selectedBoard, selectedClass, targetSubj, 'pyq_papers');
-            } else {
-              onNavigateTab?.('study-materials', targetSubj);
-            }
-          }}
-          onOpenResults={() => onNavigateTab?.('certificates')}
-          onOpenAdditionalCurriculum={
-            onOpenAdditionalCurriculum
-              ? () =>
-                  onOpenAdditionalCurriculum({
-                    board: selectedBoard,
-                    classLevel: selectedClass,
-                    medium: selectedMedium,
-                  })
-              : undefined
-          }
-        />
+        {/* Dedicated Screen Navigation & Active Class Bar */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-3.5 sm:px-5 shadow-xs flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {effectiveSubject !== 'ALL' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedSubject('ALL');
+                  setSelectedChapter('ALL');
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold cursor-pointer transition-colors"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to Subjects</span>
+              </button>
+            )}
+            {onNavigateTab && (
+              <button
+                type="button"
+                onClick={() => onNavigateTab('dashboard')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition-colors ${
+                  effectiveSubject !== 'ALL'
+                    ? 'bg-slate-100 hover:bg-slate-200 text-slate-800'
+                    : 'bg-slate-900 hover:bg-slate-800 text-white'
+                }`}
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to Dashboard</span>
+              </button>
+            )}
+            <span className="text-xs font-black text-slate-600">
+              Dashboard &rarr; Online Chapter Worksheets &rarr; {selectedBoardLabel} &bull; {selectedClass} ({selectedMedium} Medium){effectiveSubject !== 'ALL' ? ` → ${effectiveSubject}` : ''}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowWsClassSwitcher(prev => !prev)}
+            className="px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-black cursor-pointer transition-colors"
+          >
+            {showWsClassSwitcher
+              ? 'Hide Board & Class Selector'
+              : `Active: ${selectedBoardLabel} • ${selectedClass} (${selectedMedium}) — Change Class / Board`}
+          </button>
+        </div>
 
         {securityNotice && (
           <div className="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 flex items-center justify-between gap-4 text-rose-900">
@@ -1264,7 +1228,9 @@ export const WorksheetsView: React.FC<WorksheetsViewProps> = ({
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {freeDemoWorksheets.map((demoWs, idx) => {
+                {freeDemoWorksheets
+                  .filter((demoWs) => effectiveSubject === 'ALL' || demoWs.subject === effectiveSubject)
+                  .map((demoWs, idx) => {
                   const demoMeta = getSubjectMeta(demoWs.subject, demoWs.board || selectedBoard);
                   const isDemoCompleted = completedWorksheetIds.has(demoWs.id);
                   return (
@@ -1307,8 +1273,9 @@ export const WorksheetsView: React.FC<WorksheetsViewProps> = ({
           </div>
         )}
 
-        {/* Board & Class 1st to 10th Selector Bar (Multi-Board + Multi-Class Switching & ₹99 Per-Pair Unlock) */}
-        <div className="bg-white rounded-3xl border border-amber-200/80 p-5 sm:p-6 shadow-xs space-y-4">
+        {/* Collapsible Board & Class 1st to 10th Selector Bar (Active Class Shown By Default) */}
+        {showWsClassSwitcher && (
+        <div className="bg-white rounded-3xl border border-amber-200/80 p-5 sm:p-6 shadow-xs space-y-4 animate-in fade-in duration-150">
           {/* 3 Education Board Tabs */}
           <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
             <div className="flex items-center gap-2 flex-wrap">
@@ -1512,21 +1479,77 @@ export const WorksheetsView: React.FC<WorksheetsViewProps> = ({
             </div>
           )}
         </div>
+        )}
 
-        {/* Subject, Collection & Chapter Filter Pills (Board -> Class -> Subject -> Chapter -> Worksheet) */}
+        {/* STAGE 1: Isolated Subject Selection Cards Grid (Shown ONLY when effectiveSubject === 'ALL') */}
+        {effectiveSubject === 'ALL' ? (
+          <div className="bg-white rounded-3xl border border-amber-200/80 p-5 sm:p-6 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <span className="text-[11px] font-black uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full border border-indigo-200">
+                  Step 1 • Select Subject
+                </span>
+                <h2 className="text-lg sm:text-xl font-display font-black text-slate-900 mt-1">
+                  Select a Subject to Open Its Chapter Worksheets ({selectedBoardLabel} • {selectedClass} • {selectedMedium} Medium)
+                </h2>
+              </div>
+              <span className="text-xs font-bold text-slate-500">
+                {classSubjects.length} Subjects Available
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {classSubjects.map((subj) => {
+                const meta = getSubjectMeta(subj, selectedBoard);
+                const subjSheetsCount = classAllWorksheets.filter((w) => w.subject === subj).length;
+                return (
+                  <button
+                    key={subj}
+                    type="button"
+                    onClick={() => {
+                      setSelectedSubject(subj);
+                      setSelectedChapter('ALL');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="group p-4 sm:p-5 rounded-2xl bg-slate-50/80 hover:bg-amber-50/70 border-2 border-slate-200 hover:border-amber-400 text-left transition-all flex items-center justify-between gap-3 cursor-pointer shadow-2xs"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-12 h-12 rounded-2xl bg-white border border-slate-200 flex items-center justify-center text-2xl shrink-0">
+                        {meta.icon}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-base font-black text-slate-900 group-hover:text-indigo-900 truncate">
+                          {subj}
+                        </div>
+                        <div className="text-xs font-semibold text-slate-600 mt-0.5">
+                          {subjSheetsCount} Online Worksheets
+                        </div>
+                      </div>
+                    </div>
+                    <span className="px-3 py-1.5 rounded-xl bg-white group-hover:bg-indigo-600 group-hover:text-white border border-slate-200 text-xs font-black text-indigo-700 shrink-0 transition-colors">
+                      Open &rarr;
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+        <>
+        {/* STAGE 2: Isolated Selected Subject Filter & Chapter Strip (Only the chosen subject is displayed) */}
         <div className="bg-white rounded-3xl border border-amber-200/80 p-5 sm:p-6 shadow-xs space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Filter className="w-4 h-4 text-amber-600" />
               <h2 className="text-base sm:text-lg font-display font-extrabold text-slate-900">
-                2. Filter by Subject ({selectedBoardLabel} • {selectedClass} • {selectedClassMeta?.marathiLabel})
+                {getSubjectMeta(effectiveSubject, selectedBoard).icon} {effectiveSubject} Worksheets ({selectedBoardLabel} • {selectedClass} • {selectedMedium} Medium)
               </h2>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               {([
-                { id: 'all' as const, label: `All Sets (${ownClassWorksheetsSummary.ownClassTotal})` },
-                { id: 'existing' as const, label: `Existing Set (${ownClassWorksheetsSummary.existingCount})` },
-                { id: 'new_23' as const, label: `23 New / Subject (${ownClassWorksheetsSummary.newCount})` }
+                { id: 'all' as const, label: `All Sets (${subjectScopedWorksheets.length})` },
+                { id: 'existing' as const, label: `Existing Set (${subjectScopedWorksheets.filter(w => w.worksheetCollection !== 'new_23').length})` },
+                { id: 'new_23' as const, label: `23 New Set (${subjectScopedWorksheets.filter(w => w.worksheetCollection === 'new_23').length})` }
               ]).map((tab) => (
                 <button
                   key={tab.id}
@@ -1553,7 +1576,7 @@ export const WorksheetsView: React.FC<WorksheetsViewProps> = ({
               type="text"
               value={worksheetSearchQuery}
               onChange={(e) => setWorksheetSearchQuery(e.target.value)}
-              placeholder={`Search worksheets inside ${selectedClass} by title, chapter, or topic...`}
+              placeholder={`Search ${effectiveSubject} worksheets inside ${selectedClass} by title, chapter, or topic...`}
               className="w-full pl-10 pr-20 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white text-xs sm:text-sm font-medium text-slate-900 focus:outline-none focus:border-indigo-500"
             />
             {worksheetSearchQuery.trim() && (
@@ -1567,62 +1590,12 @@ export const WorksheetsView: React.FC<WorksheetsViewProps> = ({
             )}
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedSubject('ALL');
-                setSelectedChapter('ALL');
-              }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer border ${
-                effectiveSubject === 'ALL'
-                  ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
-                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
-              }`}
-            >
-              All Subjects ({classTotalWorksheets} Worksheets)
-            </button>
-            {classSubjects.map(subj => {
-              const meta = getSubjectMeta(subj, selectedBoard);
-              const isSelected = effectiveSubject === subj;
-              const subjSheetsCount = classAllWorksheets.filter(w =>
-                w.subject === subj &&
-                (collectionFilter === 'all'
-                  ? true
-                  : collectionFilter === 'new_23'
-                  ? w.worksheetCollection === 'new_23'
-                  : w.worksheetCollection !== 'new_23')
-              ).length;
-              return (
-                <button
-                  key={subj}
-                  type="button"
-                  onClick={() => {
-                    setSelectedSubject(subj);
-                    setSelectedChapter('ALL');
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer border ${
-                    isSelected
-                      ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
-                      : 'bg-white hover:bg-amber-50 text-slate-700 border-slate-200'
-                  }`}
-                >
-                  <span>{meta.icon}</span>
-                  <span>{subj}</span>
-                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${isSelected ? 'bg-white/25 text-white' : 'bg-indigo-50 text-indigo-800 border border-indigo-200'}`}>
-                    {subjSheetsCount}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* 3. Chapter Filter Strip */}
+          {/* Chapter Filter Strip for Selected Subject Only */}
           {availableChapters.length > 0 && (
             <div className="pt-4 border-t border-slate-100 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
-                  3. Filter by Chapter ({availableChapters.length} Chapters in Selection)
+                  Filter {effectiveSubject} by Chapter ({availableChapters.length} Chapters)
                 </span>
                 {effectiveChapter !== 'ALL' && (
                   <button
@@ -1672,9 +1645,7 @@ export const WorksheetsView: React.FC<WorksheetsViewProps> = ({
         {worksheetsList.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-indigo-50/70 border border-indigo-200 text-xs">
             <span className="font-extrabold text-indigo-950">
-              {effectiveSubject === 'ALL'
-                ? `Showing ${showAllInGrid ? `all ${worksheetsList.length}` : `${(safeWsPage - 1) * WS_PAGE_SIZE + 1}–${Math.min(safeWsPage * WS_PAGE_SIZE, worksheetsList.length)} of ${worksheetsList.length}`} Worksheets across ${classSubjects.length} subjects (2 Existing + 23 New per subject)`
-                : `${effectiveSubject}: ${worksheetsList.length} Worksheets (${worksheetsList.filter(w => w.worksheetCollection !== 'new_23').length} Existing + ${worksheetsList.filter(w => w.worksheetCollection === 'new_23').length} New)`}
+              {`${effectiveSubject}: ${worksheetsList.length} Worksheets (${worksheetsList.filter(w => w.worksheetCollection !== 'new_23').length} Existing + ${worksheetsList.filter(w => w.worksheetCollection === 'new_23').length} New)`}
             </span>
             {worksheetsList.length > WS_PAGE_SIZE && (
               <div className="flex items-center gap-2">
@@ -1717,36 +1688,34 @@ export const WorksheetsView: React.FC<WorksheetsViewProps> = ({
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-100 border border-amber-300 text-amber-950 text-xs font-black uppercase tracking-wider">
               <Clock className="w-3.5 h-3.5 text-amber-700" />
               <span>
-                {effectiveSubject !== 'ALL'
-                  ? getSyllabusStatusPresentation(
-                      getEffectiveSyllabusForConsumer({
-                        board: selectedBoard,
-                        classLevel: selectedClass,
-                        subject: effectiveSubject,
-                        medium: selectedMedium,
-                      })
-                    ).badgeLabel
-                  : 'NO VERIFIED WORKSHEETS'}
-              </span>
-            </div>
-            <h3 className="text-lg font-display font-black text-slate-900">
-              {selectedBoardLabel} · {selectedMedium} Medium · {selectedClass}
-              {effectiveSubject !== 'ALL' ? ` · ${effectiveSubject}` : ''}
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-700 max-w-xl mx-auto leading-relaxed">
-              {effectiveSubject !== 'ALL'
-                ? getSyllabusStatusPresentation(
+                {
+                  getSyllabusStatusPresentation(
                     getEffectiveSyllabusForConsumer({
                       board: selectedBoard,
                       classLevel: selectedClass,
                       subject: effectiveSubject,
                       medium: selectedMedium,
                     })
-                  ).message
-                : 'No verified standalone worksheets are available for this selection. Choose a verified subject to practice.'}
+                  ).badgeLabel
+                }
+              </span>
+            </div>
+            <h3 className="text-lg font-display font-black text-slate-900">
+              {selectedBoardLabel} · {selectedMedium} Medium · {selectedClass} · {effectiveSubject}
+            </h3>
+            <p className="text-xs sm:text-sm text-slate-700 max-w-xl mx-auto leading-relaxed">
+              {
+                getSyllabusStatusPresentation(
+                  getEffectiveSyllabusForConsumer({
+                    board: selectedBoard,
+                    classLevel: selectedClass,
+                    subject: effectiveSubject,
+                    medium: selectedMedium,
+                  })
+                ).message
+              }
             </p>
-            {effectiveSubject !== 'ALL' &&
-              onOpenAdditionalCurriculum &&
+            {onOpenAdditionalCurriculum &&
               (() => {
                 const effRes = getEffectiveSyllabusForConsumer({
                   board: selectedBoard,
@@ -2001,6 +1970,8 @@ export const WorksheetsView: React.FC<WorksheetsViewProps> = ({
               Next 25 Worksheets
             </button>
           </div>
+        )}
+        </>
         )}
       </div>
 

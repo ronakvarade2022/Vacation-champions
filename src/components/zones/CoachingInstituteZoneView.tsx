@@ -4,6 +4,9 @@ import { ALL_18_SKILL_PROGRAMS } from '../../data/skillPrograms/skillProgramsCat
 import { downloadTextAsPdf } from '../../utils/realFileExports';
 import { UniversalPrintPreviewModal } from '../productivity/UniversalPrintPreviewModal';
 import type { UniversalPdfDocument } from '../../utils/universalPdfPrintEngine';
+import { WhatsAppChannelButton } from '../WhatsAppChannelButton';
+import { DashboardCardIcon } from '../DashboardCardArtwork';
+import { hasActiveClassSubscriptionForExtraCourses } from '../../utils/subscriptionAccess';
 import type {
   CoachingInstituteRecord,
   IndependentSkillEnrollment,
@@ -112,9 +115,10 @@ export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps>
   onOpenCoreSkillLab,
   onBackHome,
 }) => {
-  const { activeRole } = useApp();
+  const { activeRole, currentStudent } = useApp();
   const isInstituteAdminAuthorized =
     activeRole === 'institute_admin' || activeRole === 'admin';
+  const extraSkillSub = hasActiveClassSubscriptionForExtraCourses(currentStudent);
   const [zoneMode, setZoneMode] = useState<'programs' | 'institute'>(initialMode);
   const [selectedCategory, setSelectedCategory] = useState<'All' | SkillProgramCategory>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -492,6 +496,7 @@ export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps>
           </button>
 
           <div className="flex flex-wrap items-center gap-2">
+            <WhatsAppChannelButton variant="primary" testId="coaching-portal-whatsapp-btn" />
             <button
               type="button"
               onClick={() => {
@@ -1536,26 +1541,38 @@ export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {visiblePrograms.map((prog) => {
               const enr = myEnrollments.find((e) => e.programId === prog.id);
+              const isPremiumSkill =
+                prog.id === 'abacus' || prog.id === 'vedic-maths' || prog.id === 'phonics';
               return (
                 <div
                   key={prog.id}
-                  className="bg-white rounded-3xl p-5 border border-slate-200 hover:border-indigo-300 shadow-xs flex flex-col justify-between gap-4 transition-all"
+                  className="group bg-white rounded-3xl p-5 border border-slate-200 hover:border-indigo-300 shadow-xs flex flex-col justify-between gap-4 transition-all"
                 >
                   <div className="space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-black">
-                        #{prog.number} · {prog.category}
-                      </span>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <DashboardCardIcon
+                          id={prog.id}
+                          title={prog.title}
+                          size="md"
+                          isExtraCourse={isPremiumSkill}
+                          unlocked={isPremiumSkill ? extraSkillSub.unlocked : undefined}
+                        />
+                        <div className="min-w-0">
+                          <span className="px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-black inline-block mb-1">
+                            #{prog.number} · {prog.category}
+                          </span>
+                          <h2 className="text-base font-display font-black text-slate-900 leading-snug">
+                            {prog.title}
+                          </h2>
+                        </div>
+                      </div>
                       {enr && (
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[10px] font-black">
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[10px] font-black shrink-0">
                           Enrolled
                         </span>
                       )}
                     </div>
-
-                    <h2 className="text-base font-display font-black text-slate-900">
-                      {prog.title}
-                    </h2>
                     <p className="text-xs text-slate-600 leading-relaxed">{prog.tagline}</p>
 
                     <div className="flex flex-wrap gap-2 text-[10px] font-bold text-slate-500 pt-1">

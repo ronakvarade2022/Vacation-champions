@@ -40,6 +40,7 @@ import {
 import { ADDITIONAL_CURRICULUM_LABEL } from '../types/additionalCurriculum';
 import type { InstructionMedium } from '../types/lessonPlanner';
 import { InlineAdditionalSubjectPanel } from './InlineAdditionalSubjectPanel';
+import { DashboardCardIcon } from './DashboardCardArtwork';
 
 interface AllCoursesExplorerViewProps {
   selectedBoard: EducationBoard;
@@ -500,8 +501,8 @@ export const AllCoursesExplorerView: React.FC<AllCoursesExplorerViewProps> = ({
             >
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-2xl">{meta.icon}</span>
+                  <div className="flex items-center gap-3">
+                    <DashboardCardIcon id={subjectName} title={subjectName} subject={subjectName} size="sm" />
                     <div>
                       <h3 className="font-display font-extrabold text-base text-slate-900 leading-tight">
                         {subjectName}

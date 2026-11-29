@@ -1,7 +1,6 @@
 import {
   collection,
   doc,
-  getDoc,
   getDocs,
   query,
   setDoc,
@@ -101,22 +100,23 @@ export async function createTeacherHomeworkAssignment(params: {
 
   const now = new Date().toISOString();
   const id = `hw_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  const safeTeacherId = sanitizeIdPart(params.teacherId || user.uid);
   const payload: FirestoreHomeworkAssignment = {
     id,
-    teacherId: params.teacherId,
+    teacherId: safeTeacherId,
     teacherUid: user.uid,
-    teacherName: params.teacherName.trim() || 'Class Teacher',
+    teacherName: (params.teacherName.trim() || 'Class Teacher').slice(0, 100),
     board: params.board,
     classLevel: params.classLevel,
     ...(params.division && params.division !== 'All Divisions'
-      ? { division: params.division }
+      ? { division: params.division.slice(0, 30) }
       : {}),
     subject: params.subject,
-    ...(params.chapterTitle?.trim() ? { chapterTitle: params.chapterTitle.trim() } : {}),
-    title: params.title.trim(),
-    description: (params.description || '').trim() || `Class assignment for ${params.classLevel} · ${params.subject}`,
-    ...(params.attachmentName?.trim() ? { attachmentName: params.attachmentName.trim() } : {}),
-    ...(params.attachmentUrl?.trim() ? { attachmentUrl: params.attachmentUrl.trim() } : {}),
+    ...(params.chapterTitle?.trim() ? { chapterTitle: params.chapterTitle.trim().slice(0, 180) } : {}),
+    title: params.title.trim().slice(0, 180),
+    description: ((params.description || '').trim() || `Class assignment for ${params.classLevel} · ${params.subject}`).slice(0, 2000),
+    ...(params.attachmentName?.trim() ? { attachmentName: params.attachmentName.trim().slice(0, 200) } : {}),
+    ...(params.attachmentUrl?.trim() ? { attachmentUrl: params.attachmentUrl.trim().slice(0, 500) } : {}),
     dueDate: params.dueDate,
     maxScore: Math.max(1, Math.min(1000, Number(params.maxScore) || 20)),
     status: 'ACTIVE',
@@ -138,9 +138,9 @@ export async function createTeacherHomeworkAssignment(params: {
 }
 
 export async function fetchHomeworkAssignmentsForTeacher(
-  teacherUid?: string
+  _teacherUid?: string
 ): Promise<FirestoreHomeworkAssignment[]> {
-  const uid = teacherUid || auth.currentUser?.uid;
+  const uid = auth.currentUser?.uid;
   if (!uid) return [];
   try {
     const q = query(
@@ -158,9 +158,9 @@ export async function fetchHomeworkAssignmentsForTeacher(
 }
 
 export async function fetchHomeworkSubmissionsForTeacher(
-  teacherUid?: string
+  _teacherUid?: string
 ): Promise<FirestoreHomeworkSubmission[]> {
-  const uid = teacherUid || auth.currentUser?.uid;
+  const uid = auth.currentUser?.uid;
   if (!uid) return [];
   try {
     const q = query(
@@ -197,7 +197,7 @@ export async function gradeTeacherHomeworkSubmission(params: {
     await updateDoc(doc(db, HOMEWORK_SUBMISSIONS_COLLECTION, cleanId), {
       status: 'graded',
       score: safeScore,
-      teacherFeedback: params.teacherFeedback.trim(),
+      teacherFeedback: params.teacherFeedback.trim().slice(0, 1500),
       gradedAt: now,
       gradedByUid: user.uid,
       updatedAt: now,
@@ -217,7 +217,7 @@ export async function gradeTeacherHomeworkSubmission(params: {
       submittedAt: now,
       maxScore: params.maxScore,
       score: safeScore,
-      teacherFeedback: params.teacherFeedback.trim(),
+      teacherFeedback: params.teacherFeedback.trim().slice(0, 1500),
       gradedAt: now,
       gradedByUid: user.uid,
       updatedAt: now,
@@ -234,16 +234,14 @@ export async function fetchStudentHomeworkFeed(params: {
   studentId: string;
 }): Promise<AssignmentItem[]> {
   const user = auth.currentUser;
-  if (!user) return [];
+  if (!user?.uid) return [];
 
   try {
     const [assignmentsSnap, submissionsSnap] = await Promise.all([
       getDocs(
         query(
           collection(db, HOMEWORK_ASSIGNMENTS_COLLECTION),
-          where('status', '==', 'ACTIVE'),
-          where('board', '==', params.board),
-          where('classLevel', '==', params.classLevel)
+          where('status', '==', 'ACTIVE')
         )
       ),
       getDocs(
@@ -263,6 +261,9 @@ export async function fetchStudentHomeworkFeed(params: {
     const items: Array<AssignmentItem & { teacherUid?: string; submissionDocId?: string }> = [];
     assignmentsSnap.docs.forEach((d) => {
       const asg = d.data() as FirestoreHomeworkAssignment;
+      if (asg.board !== params.board || asg.classLevel !== params.classLevel) {
+        return;
+      }
       const sub = submissionByAssignmentId.get(asg.id);
       items.push({
         id: asg.id,
@@ -318,36 +319,46 @@ export async function submitStudentHomeworkToFirestore(params: {
   const now = new Date().toISOString();
   const docId = buildHomeworkSubmissionDocId(params.assignmentId, user.uid);
   const path = `${HOMEWORK_SUBMISSIONS_COLLECTION}/${docId}`;
+  const safeStudentId = sanitizeIdPart(params.studentId || user.uid);
 
   const payload: FirestoreHomeworkSubmission = {
     id: docId,
-    assignmentId: params.assignmentId,
+    assignmentId: sanitizeIdPart(params.assignmentId),
     teacherUid: params.teacherUid,
-    studentId: params.studentId,
+    studentId: safeStudentId,
     studentUid: user.uid,
-    studentName: params.studentName.trim() || 'Student',
+    studentName: (params.studentName.trim() || 'Student').slice(0, 100),
     board: params.board,
     classLevel: params.classLevel,
     subject: params.subject,
     status: 'submitted',
-    studentSubmissionNote: params.studentSubmissionNote.trim(),
+    studentSubmissionNote: params.studentSubmissionNote.trim().slice(0, 3000),
     ...(params.studentSubmissionFileName?.trim()
-      ? { studentSubmissionFileName: params.studentSubmissionFileName.trim() }
+      ? { studentSubmissionFileName: params.studentSubmissionFileName.trim().slice(0, 200) }
       : {}),
     submittedAt: now,
-    maxScore: Math.max(1, Number(params.maxScore) || 20),
+    maxScore: Math.max(1, Math.min(1000, Number(params.maxScore) || 20)),
     updatedAt: now,
   };
 
   const subRef = doc(db, HOMEWORK_SUBMISSIONS_COLLECTION, docId);
   try {
-    const existingSnap = await getDoc(subRef);
-    if (existingSnap.exists()) {
-      const existing = existingSnap.data() as FirestoreHomeworkSubmission;
+    const existingListSnap = await getDocs(
+      query(
+        collection(db, HOMEWORK_SUBMISSIONS_COLLECTION),
+        where('studentUid', '==', user.uid)
+      )
+    );
+    const existingDoc = existingListSnap.docs.find(
+      (d) => d.id === docId || (d.data() as FirestoreHomeworkSubmission).assignmentId === payload.assignmentId
+    );
+    if (existingDoc) {
+      const existing = existingDoc.data() as FirestoreHomeworkSubmission;
       if (existing.status === 'graded') {
         throw new Error('This assignment has already been graded by your teacher.');
       }
-      await updateDoc(subRef, {
+      const targetRef = doc(db, HOMEWORK_SUBMISSIONS_COLLECTION, existingDoc.id);
+      await updateDoc(targetRef, {
         studentSubmissionNote: payload.studentSubmissionNote,
         ...(payload.studentSubmissionFileName
           ? { studentSubmissionFileName: payload.studentSubmissionFileName }

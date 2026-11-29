@@ -7,6 +7,7 @@ import { PublicLandingHomepage } from './components/PublicLandingHomepage';
 import { HelpSupportAssistant } from './components/HelpSupportAssistant';
 import { PWAOfflineIndicator } from './components/PWAInstallButton';
 import { MobileBottomNav } from './components/MobileBottomNav';
+import { WhatsAppChannelButton } from './components/WhatsAppChannelButton';
 import { SectionLoadingFallback } from './components/SectionLoadingFallback';
 import { LiveAnnouncementTicker } from './components/LiveAnnouncementTicker';
 import { EXAM_RETURN_TO_DASHBOARD_EVENT } from './hooks/useExamFullscreen';
@@ -209,6 +210,16 @@ const DailyThoughtAndDictionaryWidget = lazyWithRetry(() =>
     default: m.DailyThoughtAndDictionaryWidget,
   }))
 );
+const DailyActivityZoneStudentView = lazyWithRetry(() =>
+  import('./components/dailyActivity/DailyActivityZoneStudentView').then((m) => ({
+    default: m.DailyActivityZoneStudentView,
+  }))
+);
+const DailyActivityZoneTeacherView = lazyWithRetry(() =>
+  import('./components/dailyActivity/DailyActivityZoneTeacherView').then((m) => ({
+    default: m.DailyActivityZoneTeacherView,
+  }))
+);
 
 const PortalLoadingCard: React.FC<{ onReturnHome?: () => void }> = ({ onReturnHome }) => (
   <SectionLoadingFallback label="Loading study workspace..." onReturnHome={onReturnHome} />
@@ -264,6 +275,7 @@ const FEATURE_TITLES: Record<string, string> = {
   'grammar-centre': 'Grammar Learning Centre (English, Marathi & Hindi)',
   'essay-writing-centre': 'Essay & Writing Centre (8 Formats · Classes 1–10)',
   'daily-learning-corner': 'Daily Learning Corner (Thought of the Day & Trilingual Dictionary)',
+  'daily-activity-zone': 'DAILY ACTIVITY ZONE',
   certificates: 'Official Champion Certificates & Leaderboard',
   leaderboard: 'Official Champion Certificates & Leaderboard',
   referrals: 'Learn • Share • Grow • Earn Referral Hub',
@@ -285,6 +297,7 @@ const AppContent: React.FC = () => {
     firebaseConnectionError,
     isFirebaseReconnecting,
     retryFirebaseConnection,
+    recordDailyActivityCompletion,
   } = useApp();
   const [dismissedConnBanner, setDismissedConnBanner] = useState(false);
 
@@ -729,7 +742,12 @@ const AppContent: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleNavigateTab = (tab: string, subjectParam?: SubjectName, levelParam?: QuizLevel) => {
+  const handleNavigateTab = (
+    tab: string,
+    subjectParam?: SubjectName,
+    levelParam?: QuizLevel,
+    subSectionParam?: string
+  ) => {
     if (tab === 'help-support') {
       setIsHelpDrawerOpen(true);
       return;
@@ -753,10 +771,10 @@ const AppContent: React.FC = () => {
 
     const alwaysOpenTabs = new Set([
       'demo', 'demo-mock-tests', 'dashboard', 'dashboard-student-preview', 'public-home', 'portal-landing',
-      'explore-zone', 'all-courses', 'other-programs',
+      'explore-zone', 'all-courses', 'other-programs', 'quizzes', 'certificates', 'leaderboard',
       'coaching-zone', 'parent-zone', 'school-college-zone', 'ai-tools', 'snapsolve', 'document-studio', 'qr-barcode-centre',
       'core-skills-lab', 'core-skills-lab-vedic', 'core-skills-lab-abacus', 'core-skills-lab-phonics',
-      'trilingual-dictionary', 'thought-of-the-day', 'daily-learning-corner',
+      'trilingual-dictionary', 'thought-of-the-day', 'daily-learning-corner', 'daily-activity-zone',
       'subject-improvement', 'educational-games', 'printable-centre',
       'math-formula-library', 'grammar-centre', 'essay-writing-centre',
       'scholarship', 'tet-ctet', 'drawing', 'stories', 'shivaji', 'cricket', 'puzzles', 'sudoku',
@@ -812,6 +830,29 @@ const AppContent: React.FC = () => {
         setStudyInitialClass(undefined);
         setStudyInitialBoard(undefined);
         setStudyInitialSectionTab(undefined);
+      } else if (subSectionParam) {
+        const subTabMap: Record<string, StudyLibrarySectionTab> = {
+          textbooks: 'textbooks',
+          chapter_notes: 'chapter_notes',
+          textbook_solutions: 'textbook_solutions',
+          class_notebook: 'class_notebook',
+          word_meanings: 'word_meanings',
+          practice_questions: 'practice_questions',
+          short_revision: 'short_revision',
+          revision_notes: 'short_revision',
+          qa_bank: 'qa_bank',
+          chapter_test: 'chapter_test',
+          model_papers: 'model_papers',
+          pyq_papers: 'pyq_papers',
+          video_lessons: 'video_lessons',
+          math_hub: 'math_hub',
+          science_diagrams: 'science_diagrams',
+          english_grammar: 'english_grammar',
+          scholarship_olympiad: 'scholarship_olympiad',
+        };
+        if (subTabMap[subSectionParam]) {
+          setStudyInitialSectionTab(subTabMap[subSectionParam]);
+        }
       }
       if (tab === 'ai-tools') {
         setAiToolsInitialTarget(null);
@@ -871,11 +912,7 @@ const AppContent: React.FC = () => {
         return;
       }
       case 'open_quizzes': {
-        if (isLearningPortal && currentStudent) {
-          handleNavigateTab('quizzes');
-        } else {
-          openDemoWithTab('live-quiz');
-        }
+        handleNavigateTab('quizzes');
         return;
       }
       case 'open_scholarship': {
@@ -1236,18 +1273,24 @@ const AppContent: React.FC = () => {
         handleNavigateTab('worksheets');
         return;
       }
-      case 'pz-maths':
+      case 'pz-maths': {
+        handleNavigateTab('quizzes', 'Mathematics');
+        return;
+      }
       case 'pz-english':
-      case 'pz-science':
+      case 'pz-vocabulary': {
+        handleNavigateTab('quizzes', 'English');
+        return;
+      }
+      case 'pz-science': {
+        handleNavigateTab('quizzes', 'Science');
+        return;
+      }
       case 'pz-reasoning':
-      case 'pz-vocabulary':
       case 'pz-mcq':
       case 'pz-chapter':
       case 'pz-daily': {
-        setExplorerZone('practice-zone');
-        setExplorerSubFocus(actionId);
-        setCurrentTab('explore-zone');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        handleNavigateTab('quizzes');
         return;
       }
 
@@ -1968,6 +2011,9 @@ const AppContent: React.FC = () => {
             <CoreSkillLabView
               initialProgram={initialCoreSkillProgram}
               userId={currentStudent?.id || currentUser?.uid}
+              student={currentStudent}
+              onOpenMembership={() => openMembershipWithPlan('premium', publicClass, publicBoard)}
+              onOpenAuth={() => openAuthModalWithTab('login')}
               onBackHome={returnToOriginTab}
             />
           ) : currentTab === 'trilingual-dictionary' ? (
@@ -2005,6 +2051,29 @@ const AppContent: React.FC = () => {
                 }}
               />
             </div>
+          ) : currentTab === 'daily-activity-zone' ? (
+            isTeacherPortal || currentStudent?.accountRole === 'teacher' ? (
+              <DailyActivityZoneTeacherView
+                teacherId={currentStudent?.id || currentUser?.uid || 'guest_teacher'}
+                teacherName={currentStudent?.name || currentUser?.displayName || 'Teacher'}
+                initialBoard={currentStudent ? activeBoard : publicBoard}
+                initialClass={currentStudent?.classLevel || publicClass}
+                initialMedium={(currentStudent?.medium as InstructionMedium | undefined) || 'English'}
+                onBack={returnToOriginTab}
+              />
+            ) : (
+              <DailyActivityZoneStudentView
+                studentId={currentStudent?.id || currentUser?.uid || 'guest_student'}
+                studentName={currentStudent?.name || currentUser?.displayName || 'Student'}
+                board={currentStudent ? activeBoard : publicBoard}
+                classLevel={currentStudent?.classLevel || publicClass}
+                medium={(currentStudent?.medium as InstructionMedium | undefined) || 'English'}
+                streakDays={currentStudent?.streakDays || 0}
+                totalPoints={currentStudent?.points || 0}
+                onAwardCompletion={recordDailyActivityCompletion}
+                onBack={returnToOriginTab}
+              />
+            )
           ) : currentTab === 'math-formula-library' ? (
             <MathFormulaLibraryView
               initialBoard={currentStudent ? activeBoard : publicBoard}
@@ -2131,6 +2200,28 @@ const AppContent: React.FC = () => {
               }
               onOpenAdditionalCurriculum={openAdditionalCurriculum}
             />
+          ) : currentTab === 'quizzes' ? (
+            <SubjectQuizView
+              initialBoard={currentStudent ? activeBoard : publicBoard}
+              initialClass={currentStudent?.classLevel || publicClass}
+              initialSubject={quizInitialSubject}
+              initialLevel={quizInitialLevel}
+              onOpenMembership={(plan, targetClass, targetBoard) =>
+                openMembershipWithPlan(plan || 'premium', targetClass, targetBoard)
+              }
+              onOpenAdditionalCurriculum={openAdditionalCurriculum}
+              onNavigateTab={handleNavigateTab}
+              onNavigateStudyMaterial={(board, cls, subj, studyTab) => {
+                setStudyInitialBoard(board);
+                setStudyInitialClass(cls);
+                setQuizInitialSubject(subj);
+                setStudyInitialSectionTab(studyTab);
+                setCurrentTab('study-materials');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
+          ) : currentTab === 'leaderboard' || currentTab === 'certificates' ? (
+            <CertificatesView />
           ) : currentTab === 'additional-curriculum' ? (
             <AdditionalCurriculumView
               initialBoard={
@@ -2278,6 +2369,7 @@ const AppContent: React.FC = () => {
                     'trilingual-dictionary',
                     'thought-of-the-day',
                     'daily-learning-corner',
+                    'daily-activity-zone',
                     'math-formula-library',
                     'grammar-centre',
                     'essay-writing-centre',
@@ -2324,17 +2416,14 @@ const AppContent: React.FC = () => {
                     return;
                   }
                   if (tab === 'quizzes') {
-                    setExplorerZone('practice-zone');
-                    setExplorerSubFocus(subSection || 'overview');
-                    setCurrentTab('explore-zone');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    handleNavigateTab('quizzes', subject);
                   } else if (tab === 'performance') {
                     setExplorerZone('performance');
                     setExplorerSubFocus(subSection || 'overview');
                     setCurrentTab('explore-zone');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   } else {
-                    handleNavigateTab('study-materials', subject);
+                    handleNavigateTab('study-materials', subject, undefined, subSection);
                   }
                 }}
                 onOpenAuth={(tab, regRole) => openAuthModalWithTab(tab, regRole || 'student')}
@@ -2397,133 +2486,24 @@ const AppContent: React.FC = () => {
             {/* Authenticated Student Portal & Teacher Portal Content */}
             {isLearningPortal && currentStudent && (
               <>
-                {/* Dedicated Teacher Portal Workspace Quick Header (visible on sub-pages, avoiding duplicate Welcome banner on TeacherDashboard) */}
+                {/* Isolated Teacher Subpage Breadcrumb Bar (No multi-module switcher on open subpages) */}
                 {isTeacherPortal && currentTab !== 'dashboard' && currentTab !== 'teacher-dashboard' && (
-                  <div className="mb-5 rounded-3xl bg-gradient-to-r from-[#0b1930] via-[#0f2447] to-slate-900 text-white p-4 sm:p-5 shadow-lg border border-slate-700/90 space-y-3.5">
-                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-500/20 border border-teal-400/40 text-teal-200 text-xs font-extrabold uppercase tracking-wider">
-                            <GraduationCap className="w-3.5 h-3.5 text-teal-300" />
-                            <span>Teacher Portal &bull; Active: {getBoardShortLabel(activeBoard)} &bull; {currentStudent.classLevel}</span>
-                          </span>
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-amber-300 text-xs font-bold">
-                            <Sparkles className="w-3 h-3" />
-                            <span>
-                              Educator Workspace ({getActivatedBoardClassesList(currentStudent).length} Paid Class{getActivatedBoardClassesList(currentStudent).length === 1 ? '' : 'es'})
-                            </span>
-                          </span>
-                        </div>
-                        <h2 className="text-lg sm:text-xl font-display font-black text-white">
-                          Welcome, {currentStudent.name}!
-                        </h2>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => openMembershipWithPlan('premium', currentStudent.classLevel, activeBoard, 'BOARD_CLASS')}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-black text-xs cursor-pointer transition-colors"
-                        >
-                          <Crown className="w-4 h-4 text-amber-300" />
-                          <span>{isPremiumActive ? `Class Active (${getBoardShortLabel(activeBoard)} ${currentStudent.classLevel})` : `Unlock Class (₹99)`}</span>
-                        </button>
-                        {!hasCategoryAccess(currentStudent, 'all_classes') && (
-                          <button
-                            type="button"
-                            onClick={() => openMembershipWithPlan('premium', currentStudent.classLevel, activeBoard, 'TET_CTET_COMBO_1Y')}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs shadow-sm cursor-pointer transition-all"
-                          >
-                            <Award className="w-4 h-4" />
-                            <span>
-                              TET + CTET Combo 1Y (<span className="line-through opacity-75">₹999</span> ₹499)
-                            </span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Teacher Portal Quick Module Bar */}
-                    <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-slate-700/80">
+                  <div className="mb-4 rounded-2xl bg-slate-900 text-white px-4 py-3 shadow-sm border border-slate-700/90 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2.5">
                       <button
                         type="button"
                         onClick={() => handleNavigateTab('dashboard')}
-                        className="px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-all bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-2xs"
+                        className="px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-all bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-2xs"
                       >
-                        <GraduationCap className="w-3.5 h-3.5" />
-                        <span>Teacher Command Center</span>
+                        <span>← Back to Teacher Dashboard</span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => handleNavigateTab('lesson-planner')}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-all ${
-                          currentTab === 'lesson-planner' ? 'bg-white text-slate-950' : 'bg-slate-800/90 hover:bg-slate-700 text-white border border-slate-600'
-                        }`}
-                      >
-                        <CalendarDays className="w-3.5 h-3.5 text-teal-300" />
-                        <span>Lesson Planner</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleNavigateTab('study-materials')}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-all ${
-                          currentTab === 'study-materials' ? 'bg-white text-slate-950' : 'bg-slate-800/90 hover:bg-slate-700 text-white border border-slate-600'
-                        }`}
-                      >
-                        <BookOpen className="w-3.5 h-3.5 text-sky-300" />
-                        <span>Study Library</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleNavigateTab('subject-improvement')}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-all ${
-                          currentTab === 'subject-improvement' ? 'bg-white text-slate-950' : 'bg-slate-800/90 hover:bg-slate-700 text-white border border-slate-600'
-                        }`}
-                      >
-                        <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
-                        <span>Subject Improvement</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleNavigateTab('worksheets')}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-all ${
-                          currentTab === 'worksheets' ? 'bg-white text-slate-950' : 'bg-slate-800/90 hover:bg-slate-700 text-white border border-slate-600'
-                        }`}
-                      >
-                        <FileText className="w-3.5 h-3.5 text-amber-300" />
-                        <span>Worksheets</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleNavigateTab('ai-tools')}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-all ${
-                          currentTab === 'ai-tools' ? 'bg-white text-slate-950' : 'bg-slate-800/90 hover:bg-slate-700 text-white border border-slate-600'
-                        }`}
-                      >
-                        <Sparkles className="w-3.5 h-3.5 text-indigo-300" />
-                        <span>40 AI Tools</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleNavigateTab('snapsolve')}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-all ${
-                          currentTab === 'snapsolve' ? 'bg-white text-slate-950' : 'bg-slate-800/90 hover:bg-slate-700 text-white border border-slate-600'
-                        }`}
-                      >
-                        <Sparkles className="w-3.5 h-3.5 text-sky-300" />
-                        <span>SnapSolve AI</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleNavigateTab('tet-ctet')}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-all ${
-                          currentTab === 'tet-ctet' ? 'bg-white text-slate-950' : 'bg-slate-800/90 hover:bg-slate-700 text-white border border-slate-600'
-                        }`}
-                      >
-                        <Award className="w-3.5 h-3.5 text-purple-300" />
-                        <span>TET &amp; CTET (200 Mocks)</span>
-                      </button>
+                      <span className="text-xs font-bold text-teal-200">
+                        Teacher Portal &bull; {getBoardShortLabel(activeBoard)} &bull; {currentStudent.classLevel}
+                      </span>
                     </div>
+                    <span className="px-3 py-1 rounded-full bg-white/10 border border-white/15 text-amber-300 text-[11px] font-extrabold uppercase tracking-wider">
+                      Active Module: {currentTab.replace(/-/g, ' ')}
+                    </span>
                   </div>
                 )}
 
@@ -2591,28 +2571,6 @@ const AppContent: React.FC = () => {
                       onOpenPanel={handleOpenRolePanel}
                     />
                   </div>
-                )}
-
-                {currentTab === 'quizzes' && (
-                  <SubjectQuizView
-                    initialSubject={quizInitialSubject}
-                    initialLevel={quizInitialLevel}
-                    onOpenMembership={(plan, targetClass, targetBoard) => openMembershipWithPlan(plan || 'premium', targetClass, targetBoard)}
-                    onOpenAdditionalCurriculum={openAdditionalCurriculum}
-                    onNavigateTab={handleNavigateTab}
-                    onNavigateStudyMaterial={(board, cls, subj, studyTab) => {
-                      setStudyInitialBoard(board);
-                      setStudyInitialClass(cls);
-                      setQuizInitialSubject(subj);
-                      setStudyInitialSectionTab(studyTab);
-                      setCurrentTab('study-materials');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                  />
-                )}
-
-                {(currentTab === 'leaderboard' || currentTab === 'certificates') && (
-                  <CertificatesView />
                 )}
 
                 {(currentTab === 'profile' || currentTab === 'account' || currentTab === 'subscription') && (
@@ -2815,160 +2773,24 @@ const AppContent: React.FC = () => {
         />
       )}
 
-      {/* Professional Education Platform Footer (Visible inside portals/subpages, hidden on the clean public homepage banner) */}
+      {/* Isolated Single-Line Copyright Bar on Active Portals & Dedicated Subpages (No unrelated cross-portal or promotional footer links) */}
       {!isPublicHomepageView && (
-      <footer className="bg-slate-950 text-slate-300 border-t border-slate-800 pt-10 pb-8 text-xs">
-        <div
-          className={`mx-auto space-y-10 ${
-            viewMode === 'desktop'
-              ? 'max-w-[1840px] w-full px-4 sm:px-6 lg:px-8 2xl:px-10'
-              : 'msz-container px-4 sm:px-6 lg:px-8 2xl:px-10'
-          }`}
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-            {/* Brand Column */}
-            <div className="space-y-3">
-              <div className="flex items-center gap-2 font-display font-extrabold text-white text-base">
-                <span className="w-8 h-8 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center">
-                  <Trophy className="w-4 h-4" />
-                </span>
-                <span>MyStudyZone.in</span>
-              </div>
-              <p className="text-slate-400 leading-relaxed">
-                Complete school learning platform for Standards 1st to 10th across Maharashtra State Board, CBSE (NCERT), and ICSE (CISCE).
-              </p>
-              <p className="text-[11px] font-bold text-amber-300">
-                Learn, Practice, Explore and Achieve Excellence.
-              </p>
+        <footer className="bg-slate-950 text-slate-400 border-t border-slate-800 py-4 text-[11px]">
+          <div
+            className={`mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 ${
+              viewMode === 'desktop'
+                ? 'max-w-[1840px] w-full px-4 sm:px-6 lg:px-8 2xl:px-10'
+                : 'msz-container px-4 sm:px-6 lg:px-8 2xl:px-10'
+            }`}
+          >
+            <div className="flex items-center gap-2 font-display font-bold text-slate-300">
+              <Trophy className="w-3.5 h-3.5 text-amber-400" />
+              <span>MyStudyZone.in</span>
             </div>
-
-            {/* Education Boards Column */}
-            <div className="space-y-3">
-              <h3 className="text-white font-display font-extrabold uppercase tracking-wider text-[11px]">
-                Education Boards (Classes 1–10)
-              </h3>
-              <ul className="space-y-2 text-slate-400 font-semibold">
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => handleMenuAction('course-maharashtra')}
-                    className="hover:text-amber-300 cursor-pointer transition-colors"
-                  >
-                    Maharashtra State Board (SSC)
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => handleMenuAction('course-cbse')}
-                    className="hover:text-amber-300 cursor-pointer transition-colors"
-                  >
-                    CBSE Board (NCERT / NCF-SE)
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => handleMenuAction('course-icse')}
-                    className="hover:text-amber-300 cursor-pointer transition-colors"
-                  >
-                    ICSE Board (CISCE Curriculum)
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => openDemoWithTab('live-quiz')}
-                    className="hover:text-amber-300 cursor-pointer transition-colors"
-                  >
-                    Free Interactive Visitor Demo (2 Qs/Class)
-                  </button>
-                </li>
-              </ul>
-            </div>
-
-            {/* Learning Zones & Plans Column */}
-            <div className="space-y-3">
-              <h3 className="text-white font-display font-extrabold uppercase tracking-wider text-[11px]">
-                Learning Zones &amp; Plans
-              </h3>
-              <ul className="space-y-2 text-slate-400 font-semibold">
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => handleMenuAction('sm-notes')}
-                    className="hover:text-amber-300 cursor-pointer transition-colors"
-                  >
-                    Study Material &amp; Chapter Notes
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => handleMenuAction('pz-worksheets')}
-                    className="hover:text-amber-300 cursor-pointer transition-colors"
-                  >
-                    Practice Zone &amp; Worksheets
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => handleMenuAction('ez-mock-tests')}
-                    className="hover:text-amber-300 cursor-pointer transition-colors"
-                  >
-                    Exam Zone &amp; Mock Tests
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => handleMenuAction('plan-maharashtra')}
-                    className="hover:text-amber-300 cursor-pointer transition-colors"
-                  >
-                    Plans &amp; Pricing (Free ₹0 · Premium ₹99/Yr)
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => handleNavigateTab('referrals')}
-                    className="text-amber-300 hover:text-amber-200 font-bold cursor-pointer transition-colors flex items-center gap-1.5"
-                  >
-                    <span>🎁</span>
-                    <span>Refer &amp; Earn (₹5 Cashback Hub)</span>
-                  </button>
-                </li>
-              </ul>
-            </div>
-
-            {/* Support & Policies Column */}
-            <div className="space-y-3">
-              <h3 className="text-white font-display font-extrabold uppercase tracking-wider text-[11px]">
-                Support &amp; Compliance
-              </h3>
-              <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-slate-400 font-semibold">
-                <button type="button" onClick={() => handleNavigateTab('about')} className="text-left hover:text-amber-300 cursor-pointer">About Us</button>
-                <button type="button" onClick={() => handleNavigateTab('contact')} className="text-left hover:text-amber-300 cursor-pointer">Contact Us</button>
-                <button type="button" onClick={() => handleNavigateTab('help-support')} className="text-left hover:text-amber-300 cursor-pointer">Help &amp; Support</button>
-                <button type="button" onClick={() => handleNavigateTab('faqs')} className="text-left hover:text-amber-300 cursor-pointer">FAQs</button>
-                <button type="button" onClick={() => handleNavigateTab('grievance')} className="text-left hover:text-amber-300 cursor-pointer">Grievance</button>
-                <button type="button" onClick={() => handleNavigateTab('terms')} className="text-left hover:text-amber-300 cursor-pointer">Terms</button>
-                <button type="button" onClick={() => handleNavigateTab('privacy')} className="text-left hover:text-amber-300 cursor-pointer">Privacy Policy</button>
-                <button type="button" onClick={() => handleNavigateTab('refund')} className="text-left hover:text-amber-300 cursor-pointer">Refund Policy</button>
-                <button type="button" onClick={() => handleNavigateTab('disclaimer')} className="text-left hover:text-amber-300 cursor-pointer col-span-2">Educational Disclaimer</button>
-              </div>
-            </div>
-          </div>
-
-          <div className="pt-6 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-400">
-            <p>
-              FREE PLAN – ₹0 Lifetime · PREMIUM PLAN – ₹99 / 365 Days per Board &amp; Class · Single-Device Session Protection
-            </p>
+            <WhatsAppChannelButton variant="footer" testId="app-footer-whatsapp-btn" />
             <p>© {new Date().getFullYear()} MyStudyZone.in. All rights reserved.</p>
           </div>
-        </div>
-      </footer>
+        </footer>
       )}
     </div>
   );

@@ -2,6 +2,7 @@ import React from 'react';
 import { Building2, GraduationCap, HeartHandshake, Sparkles, Users, Wrench } from 'lucide-react';
 
 import type { PortalRole } from '../../types';
+import { DashboardCardIcon } from '../DashboardCardArtwork';
 
 export interface FiveZonesHubStripProps {
   onNavigateZone: (tab: string) => void;
@@ -99,19 +100,16 @@ export const FiveZonesHubStrip: React.FC<FiveZonesHubStripProps> = ({
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         {zones.map((z) => {
-          const Icon = z.icon;
           return (
             <button
               key={z.id}
               type="button"
               onClick={z.onClick}
-              className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-2 ${z.accent}`}
+              className={`group p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-2 ${z.accent}`}
             >
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${z.iconBg}`}>
-                    <Icon className="w-4 h-4" />
-                  </div>
+                  <DashboardCardIcon id={z.id} title={z.title} size="sm" />
                   <span className="text-[10px] font-black text-slate-700 bg-white/80 px-2 py-0.5 rounded-full border border-slate-200">
                     {z.badge}
                   </span>

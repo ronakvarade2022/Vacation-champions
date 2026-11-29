@@ -97,6 +97,7 @@ import {
   handleSupportTicketSubmission,
   updateServerSupportTicketStatus
 } from './server/supportAssistant.ts';
+import { handleExpandDailyActivityBank } from './server/dailyActivityExpansionService.ts';
 import {
   getAiServiceStatus,
   handleAiImageGenerate,
@@ -1910,12 +1911,19 @@ function extractServerClassSubscriptionsMap(
       'Class 1';
     const legacyKey = buildBackendBoardClassKey(legacyBoard, legacyClass);
     if (!result[legacyKey]) {
+      const rawPlanStatus = String(raw.planStatus || '').toUpperCase();
+      const legacyStatus: ServerClassSubscriptionEntry['status'] =
+        rawPlanStatus === 'EXPIRED' || rawPlanStatus === 'CANCELLED'
+          ? 'EXPIRED'
+          : rawPlanStatus === 'LOCKED'
+            ? 'LOCKED'
+            : 'ACTIVE';
       result[legacyKey] = {
         board: legacyBoard,
         classLevel: legacyClass,
         boardClassKey: legacyKey,
         plan: raw.plan === 'basic' ? 'basic' : 'premium',
-        status: 'ACTIVE',
+        status: legacyStatus,
         purchasedAt: raw.planPurchasedAt,
         expiresAt: raw.planExpiresAt,
         paymentId: raw.lastPaymentId || raw.paymentId,
@@ -2039,7 +2047,10 @@ function getServerBoardClassStatus(
       entry.purchasedAt,
       entry.expiresAt
     );
-    if (validity.isExpired) {
+    const rawEntryStatus = String(entry.status || '').toUpperCase();
+    const isExplicitlyInactive =
+      rawEntryStatus === 'EXPIRED' || rawEntryStatus === 'CANCELLED' || rawEntryStatus === 'LOCKED';
+    if (validity.isExpired || isExplicitlyInactive) {
       return {
         board: normalizedBoard,
         classLevel: normalizedTarget,
@@ -2230,10 +2241,11 @@ function evaluateServerSubscription(studentId: string): ServerStudentSubscriptio
 }
 
 async function evaluateServerSubscriptionFromStore(
-  studentId: string
+  studentId: string,
+  options?: { forceRefresh?: boolean }
 ): Promise<ServerStudentSubscription> {
   const cleanId = String(studentId || '').trim();
-  const cached = cleanId ? serverStudentSubscriptions.get(cleanId) : undefined;
+  const cached = cleanId && !options?.forceRefresh ? serverStudentSubscriptions.get(cleanId) : undefined;
   if (cached) {
     return evaluateServerSubscription(cleanId);
   }
@@ -3677,7 +3689,7 @@ app.post('/api/subscription/verify-access', async (req: Request, res: Response) 
       });
     }
   }
-  const sub = await evaluateServerSubscriptionFromStore(cleanStudentId);
+  const sub = await evaluateServerSubscriptionFromStore(cleanStudentId, { forceRefresh: true });
 
   if (categoryId) {
     const cat = String(categoryId) as CategoryId;
@@ -3791,8 +3803,29 @@ app.post('/api/subscription/verify-access', async (req: Request, res: Response) 
   }
 
   if (feature) {
-    const cleanFeature = String(feature);
-    const hasAnyActivePaid = getServerActivatedBoardClassKeys(sub).length > 0;
+    const cleanFeature = String(feature).trim().toLowerCase();
+    const isExtraCourseFeature = SERVER_PREMIUM_EXTRA_COURSE_FEATURES.has(cleanFeature);
+    const hasAnyActivePaidClass = getServerActivatedBoardClassKeys(sub).length > 0;
+    const hasAllClassesBundle = hasServerCategoryAccess(sub, 'all_classes');
+    const hasActiveClassSubscription = !isGuestOrDemo && (hasAnyActivePaidClass || hasAllClassesBundle);
+
+    if (isExtraCourseFeature) {
+      const hasExpiredClass = hasServerAnyExpiredClassSubscription(sub);
+      return res.json({
+        success: true,
+        allowed: hasActiveClassSubscription,
+        courseStatus: hasActiveClassSubscription ? 'UNLOCKED' : hasExpiredClass ? 'EXPIRED' : 'LOCKED',
+        selectedBoard: targetBoard,
+        selectedClass: targetClass,
+        effectivePlan: hasActiveClassSubscription ? 'premium' : 'free',
+        requiredPlan: 'premium',
+        upgradeMessage: hasActiveClassSubscription ? '' : SERVER_EXTRA_COURSE_ACTIVATE_MSG,
+        message: hasActiveClassSubscription
+          ? 'Premium Extra Course unlocked via active Class Subscription.'
+          : SERVER_EXTRA_COURSE_ACTIVATE_MSG
+      });
+    }
+
     const isBoardClassFeature = cleanFeature === 'study-material';
     const hasCategoryUnlock =
       (cleanFeature === 'scholarship' &&
@@ -3807,10 +3840,10 @@ app.post('/api/subscription/verify-access', async (req: Request, res: Response) 
       : cleanFeature === 'scholarship' || cleanFeature === 'tet-ctet'
       ? hasCategoryUnlock
       : targetStatus.isPaidActive ||
-        hasAnyActivePaid ||
+        hasAnyActivePaidClass ||
         SERVER_FREE_ALLOWED_FEATURES.has(cleanFeature);
     const effectivePlan: 'free' | 'premium' =
-      hasCategoryUnlock || targetStatus.isPaidActive || (!isBoardClassFeature && hasAnyActivePaid)
+      hasCategoryUnlock || targetStatus.isPaidActive || (!isBoardClassFeature && hasAnyActivePaidClass)
         ? 'premium'
         : 'free';
 
@@ -3833,6 +3866,123 @@ app.post('/api/subscription/verify-access', async (req: Request, res: Response) 
     selectedBoard: targetBoard,
     selectedClass: targetClass,
     effectivePlan: targetStatus.isPaidActive ? 'premium' : 'free'
+  });
+});
+
+const SERVER_EXTRA_COURSE_ACTIVATE_MSG =
+  'Activate your Class Subscription to Unlock Premium Extra Courses!';
+
+const SERVER_PREMIUM_EXTRA_COURSE_FEATURES = new Set([
+  'abacus',
+  'vedic-maths',
+  'phonics',
+  'ai-academy',
+  'future-skills',
+  'core-skills-lab',
+  'core-skills-lab-abacus',
+  'core-skills-lab-vedic',
+  'core-skills-lab-phonics',
+]);
+
+function hasServerAnyExpiredClassSubscription(sub: ServerStudentSubscription): boolean {
+  const classMap = extractServerClassSubscriptionsMap(sub);
+  for (const entry of Object.values(classMap)) {
+    if (!entry || (entry.plan !== 'premium' && entry.plan !== 'basic')) continue;
+    const rawStatus = String(entry.status || '').toUpperCase();
+    const isInactive = rawStatus === 'EXPIRED' || rawStatus === 'CANCELLED' || rawStatus === 'LOCKED';
+    if (isInactive || evaluateSubscriptionValidity(entry.plan, entry.purchasedAt, entry.expiresAt).isExpired) {
+      return true;
+    }
+  }
+  const allBundle = extractServerCategorySubscriptionsMap(sub).all_classes;
+  if (allBundle) {
+    const rawStatus = String(allBundle.status || '').toUpperCase();
+    if (
+      rawStatus === 'EXPIRED' ||
+      rawStatus === 'CANCELLED' ||
+      evaluateSubscriptionValidity('premium', allBundle.purchasedAt, allBundle.expiresAt).isExpired
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// 8.3b Protected Backend Entitlement Gate for Premium Extra Courses (Abacus, Vedic Maths, Phonics, AI Learning Academy)
+app.post('/api/extra-courses/verify-access', async (req: Request, res: Response) => {
+  const { studentId, courseId } = req.body || {};
+  const cleanCourseId = String(courseId || '').trim().toLowerCase();
+  if (!cleanCourseId || !SERVER_PREMIUM_EXTRA_COURSE_FEATURES.has(cleanCourseId)) {
+    return res.status(400).json({
+      success: false,
+      allowed: false,
+      status: 'LOCKED',
+      error: 'Invalid or unsupported Premium Extra Course ID.'
+    });
+  }
+
+  const cleanStudentId = String(studentId || '').trim();
+  const isGuestOrDemo = !cleanStudentId || cleanStudentId === 'guest' || cleanStudentId.startsWith('demo_');
+  if (isGuestOrDemo) {
+    return res.status(403).json({
+      success: false,
+      allowed: false,
+      status: 'LOCKED',
+      courseId: cleanCourseId,
+      effectivePlan: 'free',
+      message: SERVER_EXTRA_COURSE_ACTIVATE_MSG
+    });
+  }
+
+  const ownerCheck = await verifyStudentOwnershipOrAdmin(req, cleanStudentId);
+  if (!ownerCheck.authorized) {
+    return res.status(ownerCheck.statusCode).json({
+      success: false,
+      allowed: false,
+      status: 'LOCKED',
+      error: ownerCheck.error || 'Unauthorized access verification request.'
+    });
+  }
+
+  const sessionCheck = await verifyRequestDeviceSession(req, cleanStudentId);
+  if (!sessionCheck.valid) {
+    return res.status(sessionCheck.statusCode).json({
+      success: false,
+      allowed: false,
+      status: 'LOCKED',
+      code: 'SINGLE_DEVICE_SESSION_INVALID',
+      error: sessionCheck.error || SESSION_LOGGED_IN_ELSEWHERE_MESSAGE,
+      message: sessionCheck.error || SESSION_LOGGED_IN_ELSEWHERE_MESSAGE
+    });
+  }
+
+  const sub = await evaluateServerSubscriptionFromStore(cleanStudentId, { forceRefresh: true });
+  const activatedClassKeys = getServerActivatedBoardClassKeys(sub);
+  const hasAllClassesBundle = hasServerCategoryAccess(sub, 'all_classes');
+  const unlocked = activatedClassKeys.length > 0 || hasAllClassesBundle;
+
+  if (!unlocked) {
+    const expired = hasServerAnyExpiredClassSubscription(sub);
+    return res.status(403).json({
+      success: false,
+      allowed: false,
+      status: expired ? 'EXPIRED' : 'LOCKED',
+      courseId: cleanCourseId,
+      effectivePlan: 'free',
+      activatedClassKeys: [],
+      message: SERVER_EXTRA_COURSE_ACTIVATE_MSG
+    });
+  }
+
+  return res.json({
+    success: true,
+    allowed: true,
+    status: 'UNLOCKED',
+    courseId: cleanCourseId,
+    effectivePlan: 'premium',
+    activatedClassKeys,
+    activatedCategoryKeys: getServerActivatedCategoryKeys(sub),
+    message: 'Premium Extra Course unlocked via active Class Subscription.'
   });
 });
 
@@ -4616,6 +4766,32 @@ app.post('/api/study-library/verify-link', async (req: Request, res: Response) =
     });
   } finally {
     clearTimeout(timeoutId);
+  }
+});
+
+// 11f. Daily Activity Zone — Admin Controlled Bank Expansion (Free-Tier AI Only)
+app.post('/api/daily-activity/expand', async (req: Request, res: Response) => {
+  try {
+    const adminCheck = await verifyAdminRequest(req.headers);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.statusCode || 401).json({
+        success: false,
+        errorCode: 'UNAUTHORIZED',
+        message: adminCheck.error || 'Owner administrator authorization required.',
+      });
+    }
+    const result = await handleExpandDailyActivityBank(
+      (req.body || {}) as Record<string, unknown>,
+      resolveClientIp(req)
+    );
+    return res.status(result.statusCode).json(result.payload);
+  } catch (err: any) {
+    console.error('[Daily Activity Expand Route Error]:', err);
+    return res.status(500).json({
+      success: false,
+      errorCode: 'INTERNAL_ERROR',
+      message: 'Unable to expand activity bank at the moment.',
+    });
   }
 });
 

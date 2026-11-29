@@ -6,6 +6,8 @@ import { DailyThoughtAndDictionaryWidget } from '../DailyThoughtAndDictionaryWid
 import { UniversalPrintPreviewModal } from '../productivity/UniversalPrintPreviewModal';
 import { downloadUniversalPdf, type UniversalPdfDocument } from '../../utils/universalPdfPrintEngine';
 import type { StudentProfile } from '../../types';
+import { WhatsAppChannelButton } from '../WhatsAppChannelButton';
+import { DashboardCardIcon } from '../DashboardCardArtwork';
 import {
   ArrowLeft,
   ArrowRight,
@@ -289,6 +291,7 @@ export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
           </button>
 
           <div className="flex flex-wrap items-center gap-2">
+            <WhatsAppChannelButton variant="primary" testId="parent-portal-whatsapp-btn" />
             <span className="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-xs font-bold flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>Authorized Child Linking Only</span>
@@ -842,27 +845,38 @@ export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
                 </div>
 
                 {/* KPI Strip */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-                  <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-1">
-                    <span className="text-[11px] font-bold text-slate-500 uppercase">Learning Streak &amp; XP</span>
-                    <div className="text-xl font-black text-slate-900 flex items-center gap-1.5">
-                      <Flame className="w-5 h-5 text-orange-500" />
-                      <span>{activeChild.streakDays || 0} Days · {activeChild.points || 0} XP</span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                  <div className="group bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-3">
+                    <DashboardCardIcon id="daily-activity" title="Learning Streak & XP" size="sm" />
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-bold text-slate-500 uppercase block">Learning Streak &amp; XP</span>
+                      <div className="text-lg font-black text-slate-900">
+                        {activeChild.streakDays || 0} Days · {activeChild.points || 0} XP
+                      </div>
                     </div>
                   </div>
-                  <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-1">
-                    <span className="text-[11px] font-bold text-slate-500 uppercase">Worksheets Solved</span>
-                    <div className="text-xl font-black text-indigo-700">{childStats.worksheetsCount} Completed</div>
-                  </div>
-                  <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-1">
-                    <span className="text-[11px] font-bold text-slate-500 uppercase">Assignments Status</span>
-                    <div className="text-xl font-black text-teal-700">
-                      {childStats.gradedAssignments.length}/{childStats.assignments.length} Graded
+                  <div className="group bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-3">
+                    <DashboardCardIcon id="homework-inbox" title="Worksheets Solved" size="sm" />
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-bold text-slate-500 uppercase block">Worksheets Solved</span>
+                      <div className="text-lg font-black text-indigo-700">{childStats.worksheetsCount} Completed</div>
                     </div>
                   </div>
-                  <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-1">
-                    <span className="text-[11px] font-bold text-slate-500 uppercase">Attendance</span>
-                    <div className="text-xl font-black text-emerald-700">{childStats.attendancePct}%</div>
+                  <div className="group bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-3">
+                    <DashboardCardIcon id="teacher-assignments" title="Assignments Status" size="sm" />
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-bold text-slate-500 uppercase block">Assignments Status</span>
+                      <div className="text-lg font-black text-teal-700">
+                        {childStats.gradedAssignments.length}/{childStats.assignments.length} Graded
+                      </div>
+                    </div>
+                  </div>
+                  <div className="group bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-3">
+                    <DashboardCardIcon id="roster-students" title="Attendance" size="sm" />
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-bold text-slate-500 uppercase block">Attendance</span>
+                      <div className="text-lg font-black text-emerald-700">{childStats.attendancePct}%</div>
+                    </div>
                   </div>
                 </div>
 
@@ -967,15 +981,18 @@ export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
                     key={g.id}
                     type="button"
                     onClick={() => setSelectedGuide(g)}
-                    className={`w-full p-3 rounded-xl border text-left transition-all cursor-pointer space-y-1 ${
+                    className={`group w-full p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
                       selectedGuide.id === g.id
                         ? 'bg-rose-50 border-rose-400 shadow-2xs'
                         : 'bg-white hover:bg-slate-50 border-slate-200'
                     }`}
                   >
-                    <span className="text-[10px] font-black text-rose-800 uppercase">{g.category}</span>
-                    <div className="text-xs font-black text-slate-900">{g.title}</div>
-                    <div className="text-[10px] text-slate-500 font-medium">{g.stage}</div>
+                    <DashboardCardIcon id={g.id} title={`${g.category} ${g.title}`} size="xs" />
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-black text-rose-800 uppercase block">{g.category}</span>
+                      <div className="text-xs font-black text-slate-900 leading-snug">{g.title}</div>
+                      <div className="text-[10px] text-slate-500 font-medium">{g.stage}</div>
+                    </div>
                   </button>
                 ))}
               </div>

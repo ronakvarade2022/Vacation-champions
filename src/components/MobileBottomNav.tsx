@@ -30,8 +30,15 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   onNavigateTab,
   onOpenAuth,
 }) => {
-  // Hide when forced desktop mode is active or inside Admin console
-  if (viewMode === 'desktop' || activeRole === 'admin') {
+  // Hide when forced desktop mode is active, inside Admin console, or when any dedicated subpage/feature is open
+  if (
+    viewMode === 'desktop' ||
+    activeRole === 'admin' ||
+    activeRole === 'parent' ||
+    activeRole === 'school_admin' ||
+    activeRole === 'institute_admin' ||
+    (currentTab !== 'dashboard' && currentTab !== 'public-home')
+  ) {
     return null;
   }
 
