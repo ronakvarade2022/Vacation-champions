@@ -300,7 +300,9 @@ export interface TextbookExerciseSolutionItem {
   verificationStatus:
     | 'VERIFIED_TEXTBOOK_ALIGNMENT'
     | 'AWAITING_VERIFICATION'
-    | 'CONTENT_SOURCE_REQUIRED';
+    | 'CONTENT_SOURCE_REQUIRED'
+    | 'NEEDS_SOURCE'
+    | 'NEEDS_VERIFICATION';
 }
 
 export type ClassNotebookExerciseType =
@@ -343,11 +345,20 @@ export interface ClassNotebookExerciseItem {
   stepByStepExplanation?: string;
 }
 
+export type ContentVerificationStatus =
+  | 'SYLLABUS VERIFIED'
+  | 'NOTES VERIFIED'
+  | 'EXERCISES VERIFIED'
+  | 'NEEDS VERIFICATION'
+  | 'INCORRECT'
+  | 'NEEDS SOURCE';
+
 export type ChapterQualityAuditStatus =
   | 'COMPLETE'
   | 'PARTIAL'
   | 'SOURCE REQUIRED'
-  | 'VERIFICATION REQUIRED';
+  | 'VERIFICATION REQUIRED'
+  | ContentVerificationStatus;
 
 export type ChapterResourceCompletenessStatus =
   | 'Complete'
@@ -380,6 +391,7 @@ export interface ChapterQualityControlReport {
 
 export interface ChapterStudyMaterial {
   id: string;
+  compositeChapterKey?: string;
   board: EducationBoard;
   classLevel: ClassLevel;
   subject: SubjectName;
@@ -408,6 +420,14 @@ export interface ChapterStudyMaterial {
   additionalPracticeQuestions?: ChapterQAItem[];
   completenessStatus?: ChapterResourceCompletenessStatus;
   qualityControlReport?: ChapterQualityControlReport;
+  // Strict 6-State Verification, Source & Quarantine Fields
+  syllabusStatus?: ContentVerificationStatus;
+  notesStatus?: ContentVerificationStatus;
+  exercisesStatus?: ContentVerificationStatus;
+  quarantined?: boolean;
+  quarantineReason?: string;
+  sourceReference?: string;
+  correctionHistoryId?: string;
 }
 
 export interface ChapterPracticeTestQuestion {

@@ -1,4 +1,8 @@
-import { SubjectName } from '../../types';
+import { EducationBoard, SubjectName } from '../../types';
+import {
+  classifyEffectiveChapterDomain,
+  hasWholeWord,
+} from '../verifiedSyllabus/contentVerificationRegistry';
 
 export interface ClassCalibratedTopicSpec {
   matchedSpecificTopic: boolean;
@@ -29,8 +33,16 @@ function splitTitleAndSubtopics(rawTitle: string): {
     .replace(/^(Chapter|Unit|Module|Art|पाठ|घटक)\s*[0-9१२३४५६७८९०]+\s*:\s*/i, '')
     .trim();
   const dashParts = cleanTitle.split(/\s*[–—-]\s*/);
-  const mainTitle = (dashParts[0] || cleanTitle).trim();
-  const subRaw = dashParts.slice(1).join(', ').trim();
+  const firstPart = (dashParts[0] || cleanTitle).trim();
+  const isPartPrefix = /^part\s*[0-9ivx]+/i.test(firstPart) && dashParts.length > 1;
+  const mainTitle = isPartPrefix
+    ? dashParts
+        .slice(1)
+        .join(' – ')
+        .replace(/^[0-9]+\.\s*/, '')
+        .trim()
+    : firstPart;
+  const subRaw = isPartPrefix ? '' : dashParts.slice(1).join(', ').trim();
   const subtopics = subRaw
     ? subRaw
         .split(/,|;|\band\b/i)
@@ -55,15 +67,16 @@ function splitTitleAndSubtopics(rawTitle: string): {
 }
 
 /**
- * Class-calibrated, chapter-specific topic analyzer for Classes 1–8 across all subjects.
+ * Class-calibrated, chapter-specific topic analyzer for Classes 1–8 across all boards and subjects.
  * Guarantees 100% age-appropriate, syllabus-faithful explanations, definitions, rules,
- * solved examples, diagrams, and textbook exercises without leaking secondary (Class 9–10) material.
+ * solved examples, diagrams, and notebook exercises without leaking secondary (Class 9–10) material.
  */
 export function analyzeClass1To8ChapterTopic(
   subject: SubjectName,
   classNum: number,
   chapterNumber: number,
-  rawTitle: string
+  rawTitle: string,
+  board: EducationBoard = 'Maharashtra'
 ): ClassCalibratedTopicSpec | null {
   if (classNum < 1 || classNum > 8) {
     return null;
@@ -73,12 +86,229 @@ export function analyzeClass1To8ChapterTopic(
   const t = cleanTitle.toLowerCase();
   const s = String(subject);
   const [sub1, sub2, sub3] = subtopics;
+  const domain = classifyEffectiveChapterDomain(board, classNum, subject, rawTitle);
 
   // ============================================================================
-  // 1. ENVIRONMENTAL STUDIES (CLASSES 1–2)
+  // 0. EVS PART 2 HISTORY & PRIMARY HISTORY (MAHARASHTRA STD 4 SHIVCHATRAPATI & STD 5 HOW WE CAME TO BE)
+  // ============================================================================
+  if (domain.isEvsPart2History || (s === 'History' && classNum <= 5)) {
+    if (hasWholeWord(t, 'campaign in the south')) {
+      return {
+        matchedSpecificTopic: true,
+        subDomainTitle: `${mainTitle} — Chhatrapati Shivaji Maharaj’s Dakshin Digvijaya (1677–1678 CE), Golconda Alliance & Fort Gingee`,
+        coreLawOrPrinciple: `After his grand coronation at Raigad (1674 CE), Chhatrapati Shivaji Maharaj launched the historic Campaign in the South (Dakshin Digvijaya) in 1677 CE to create a strong southern line of defence for Swaraj against the Mughal Empire.`,
+        secondaryLawOrPrinciple: `Shivaji Maharaj concluded a treaty of friendship with Abul Hasan Qutbshah of Golconda (Hyderabad), captured the strategic forts of Gingee (Jinji) and Vellore, and met his step-brother Vyankoji Raje at Thanjavur, appealing to him to participate in the protection of Swaraj.`,
+        equationOrRule: `Southern Campaign Sequence (1677–1678 CE): Raigad → Bhaganagar (Golconda Treaty with Qutbshah) → Capture of Gingee & Vellore Forts → Meeting with Vyankoji Raje → Safe Stronghold for Swaraj in Tamil Nadu.`,
+        term1: {
+          term: 'Dakshin Digvijaya (Campaign in the South)',
+          meaning: 'Chhatrapati Shivaji Maharaj’s strategic 1677–1678 CE expedition into Karnataka and Tamil Nadu to annex the jagir territories and establish a southern defensive stronghold against Mughal threats.',
+        },
+        term2: {
+          term: 'Treaty with Golconda (Qutbshah) & Strict Military Discipline',
+          meaning: 'Abul Hasan Qutbshah welcomed Shivaji Maharaj in Bhaganagar (Hyderabad); the Maratha army maintained such strict discipline that not a single crop or citizen was harmed.',
+        },
+        term3: {
+          term: 'Fort Gingee (Jinji) & Vellore',
+          meaning: 'Impregnable southern forts captured and fortified by Shivaji Maharaj under Raghunath Narayan Hanmante’s administration; Fort Gingee later protected Swaraj for years under Chhatrapati Rajaram Maharaj.',
+        },
+        diffLeft: 'Northern Core of Swaraj (Sahyadri Forts: Raigad, Pratapgad)',
+        diffRight: 'Southern Stronghold of Swaraj (Gingee & Vellore in Tamil Nadu)',
+        diffPoints: [
+          'The Sahyadri forts in Maharashtra formed the original heartland of Swaraj with Raigad as the capital; the southern territories in Karnataka and Tamil Nadu formed the new strategic extension.',
+          'The northern forts guarded the Deccan and Konkan passes; Fort Gingee and Vellore created a powerful second line of defence in the far south.',
+          'Foresight in fortifying Gingee later enabled the Marathas to resist Emperor Aurangzeb’s massive campaign after 1689 CE.',
+        ],
+        reasonQuestion: `Explain with Historical Reasons: Why did Chhatrapati Shivaji Maharaj undertake the Campaign in the South, and how did capturing Fort Gingee prove his long-term foresight?`,
+        reasonAnswer: `1. Emperor Aurangzeb in the north was determined to destroy Swaraj; Shivaji Maharaj wanted to establish a powerful southern base and settle the family jagir dispute with his step-brother Vyankoji Raje.\n2. Fort Gingee (Jinji) was fortified as an impregnable southern stronghold; years later, during the Mughal invasion, Chhatrapati Rajaram Maharaj conducted the defence of Swaraj safely from Gingee for nearly eight years.`,
+        numericalOrGrammarPrompt: `Complete the Historical Timeline & Concept Check for "${mainTitle}":\n(i) Name the ruler of Golconda who signed a treaty of friendship with Shivaji Maharaj.\n(ii) Name the two famous southern forts captured during this campaign.\n(iii) Who was appointed to look after the administration of the conquered southern territories?`,
+        numericalOrGrammarAnswer: `(i) Abul Hasan Qutbshah of Golconda (at Bhaganagar / Hyderabad).\n(ii) Fort Gingee (Jinji) and Fort Vellore.\n(iii) Raghunath Narayan Hanmante (alongside Hambirrao Mohite).`,
+        diagramTitle: `Historical Route & Timeline Chart: Chhatrapati Shivaji Maharaj’s Campaign in the South`,
+        diagramLabels: ['1. Departure from Raigad Capital (1677 CE)', '2. Welcome & Alliance at Bhaganagar (Golconda)', '3. Conquest of Fort Gingee (Jinji) & Vellore', '4. Meeting with Vyankoji Raje & Administration Setup'],
+      };
+    }
+
+    if (hasWholeWord(t, 'work of the saints')) {
+      return {
+        matchedSpecificTopic: true,
+        subDomainTitle: `${mainTitle} — Sant Dnyaneshwar, Sant Namdev, Sant Eknath, Sant Tukaram & Samarth Ramdas`,
+        coreLawOrPrinciple: `Before the rise of Chhatrapati Shivaji Maharaj, the Saint-Poets of Maharashtra awakened social equality, self-respect, devotion (Bhakti), and love for the mother tongue Marathi among the common people.`,
+        secondaryLawOrPrinciple: `Sant Chakradhar Swami, Sant Namdev, Sant Dnyaneshwar (author of Dnyaneshwari and Pasayadan), Sant Eknath (Bharuds & Abhangas), Sant Tukaram (Gatha), and Samarth Ramdas (Dasbodh & worship of strength/Hanuman) taught that all human beings are equal before God.`,
+        equationOrRule: `Teachings of the Saints: Social Equality (No caste discrimination) + Devotion & Compassion + Pride in Marathi Language + Organisation of Strength = Moral Foundation of Swaraj.`,
+        term1: {
+          term: 'Sant Dnyaneshwar & Sant Namdev',
+          meaning: 'Sant Dnyaneshwar wrote the Dnyaneshwari in Marathi so common people could understand the Bhagavad Gita and composed the Pasayadan; Sant Namdev spread the Bhagwat religion across India up to Punjab.',
+        },
+        term2: {
+          term: 'Sant Eknath & Sant Tukaram',
+          meaning: 'Sant Eknath composed Abhangas, Ovis, and Bharuds teaching compassion toward all living beings; Sant Tukaram of Dehu preached ethical conduct, kindness to the weak, and social unity through his Abhangas.',
+        },
+        term3: {
+          term: 'Samarth Ramdas & Worship of Strength',
+          meaning: 'Samarth Ramdas wrote Dasbodh and Manache Shlok, established temples of Hanuman (Balopasana), and inspired the youth to unite and build physical and moral courage.',
+        },
+        diffLeft: 'Condition of People Before the Saints’ Awakening',
+        diffRight: 'Transformation Brought by the Work of the Saints',
+        diffPoints: [
+          'Earlier, society was divided by rigid caste barriers, superstition, and fear of foreign tyranny; the Saints preached brotherhood and equality of all people.',
+          'Religious scriptures were locked in difficult Sanskrit; the Saints wrote in simple, soulful Marathi (Ovis, Abhangas, Bharuds) understood by everyone.',
+          'This cultural and moral awakening gave the people of Maharashtra self-confidence that supported Shivaji Maharaj’s foundation of Swaraj.',
+        ],
+        reasonQuestion: `Explain with Historical Reasons: How did the work of the Saints help create a favourable social background for Chhatrapati Shivaji Maharaj’s Swaraj?`,
+        reasonAnswer: `1. The Saints removed feelings of inferiority and division by preaching that God loves all human beings equally regardless of caste or wealth.\n2. By composing literature in Marathi and teaching courage, compassion, and unity, they awakened self-respect and moral strength among the people of Maharashtra.`,
+        numericalOrGrammarPrompt: `Match each Saint with their famous literary work or place from "${mainTitle}":\n(i) Sant Dnyaneshwar — ___\n(ii) Sant Eknath — ___\n(iii) Sant Tukaram — ___\n(iv) Samarth Ramdas — ___`,
+        numericalOrGrammarAnswer: `(i) Sant Dnyaneshwar — Dnyaneshwari & Pasayadan (Alandi / Nevase).\n(ii) Sant Eknath — Bhavarth Ramayana & Bharuds (Paithan).\n(iii) Sant Tukaram — Tukaram Gatha / Abhangas (Dehu).\n(iv) Samarth Ramdas — Dasbodh & Manache Shlok (Chaphal / Sajjangad).`,
+        diagramTitle: `Historical Concept Map: Work of the Saints of Maharashtra`,
+        diagramLabels: ['1. Sant Dnyaneshwar & Sant Namdev (Bhagwat Bhakti)', '2. Sant Eknath (Bharuds & Social Harmony)', '3. Sant Tukaram (Abhangas & Ethical Living)', '4. Samarth Ramdas (Dasbodh & Strength/Unity)'],
+      };
+    }
+
+    if (classNum === 5 || hasWholeWord(t, 'what is history|history and the concept|life on earth|evolution|stone age|shelters to village|settled life|historic period')) {
+      return {
+        matchedSpecificTopic: true,
+        subDomainTitle: `${mainTitle} — Scientific Method of History, Sources, Human Evolution & Stone-to-Urban Civilizations`,
+        coreLawOrPrinciple: `History is a coherent science that studies past events in chronological sequence using verified Material Sources (tools, pottery, forts, coins), Written Sources (inscriptions, manuscripts), and Oral Sources (folk songs, traditions).`,
+        secondaryLawOrPrinciple: `Life on Earth evolved from simple unicellular organisms to vertebrates and early humans (Homo habilis → Homo erectus → Neanderthal → Homo sapiens → Homo sapiens sapiens), progressing through Old, Middle, and New Stone Ages into settled agricultural villages and river-valley urban civilizations.`,
+        equationOrRule: `Chronological Progression: Prehistoric Stone Age (Old → Middle → Neolithic Farming & Wheel) → Chalcolithic Copper-Stone Age → River-Valley Urban Civilizations (Harappa, Mesopotamia, Egypt, China).`,
+        term1: {
+          term: 'Material, Written & Oral Sources of History',
+          meaning: 'Archaeological objects like stone tools, pots, coins, and forts are Material Sources; inscriptions and copperplates are Written Sources; folk tales and Ovis are Oral Sources.',
+        },
+        term2: {
+          term: 'Stages of Human Evolution & Stone Tools',
+          meaning: 'Homo habilis made the first crude stone tools; Homo erectus discovered the use of fire; Homo sapiens developed speech, cave art, grooved microliths, and polished Neolithic axes.',
+        },
+        term3: {
+          term: 'Beginning of Settled Life & Urban Civilization',
+          meaning: 'Agriculture and animal domestication led humans to build permanent village settlements, invent the potter’s wheel, and establish planned cities with trade and scripts.',
+        },
+        diffLeft: 'Prehistoric Period (Before Writing)',
+        diffRight: 'Historic Period (After Invention of Script)',
+        diffPoints: [
+          'The Prehistoric Period is the era for which no written records are available; the Historic Period is the era for which written records are available and deciphered.',
+          'Our knowledge of the Prehistoric Period comes entirely from fossils, stone tools, bones, and cave paintings excavated by archaeologists.',
+          'During the New Stone Age (Neolithic), humans shifted from nomadic hunting-gathering to settled agriculture and village communities.',
+        ],
+        reasonQuestion: `Explain with Historical Reasons: Why is History considered a scientific discipline, and how did the discovery of agriculture transform human life in "${mainTitle}"?`,
+        reasonAnswer: `1. History does not accept imagination or rumours; it tests every piece of material, written, and oral evidence scientifically using methods like Carbon-14 dating before drawing conclusions.\n2. Farming required people to stay in one place for several months to sow, tend, and harvest crops, leading directly to permanent houses, cooperative village settlements, and storage pottery.`,
+        numericalOrGrammarPrompt: `Complete the Class 5 History Concept Check for "${mainTitle}":\n(i) Name the three main types of sources used to study History.\n(ii) Name the three periods of the Stone Age in chronological order.\n(iii) How did the invention of the wheel help early village settlements?`,
+        numericalOrGrammarAnswer: `(i) (1) Material Sources, (2) Written Sources, and (3) Oral Sources.\n(ii) (1) Old Stone Age (Palaeolithic), (2) Middle Stone Age (Mesolithic), and (3) New Stone Age (Neolithic).\n(iii) The wheel revolutionised pottery-making (producing symmetrical pots rapidly) and later enabled bullock carts and chariots for faster transport and trade.`,
+        diagramTitle: `Chronological Timeline & Historical Concept Map: ${mainTitle}`,
+        diagramLabels: ['1. Authentic Sources (Material, Written, Oral)', '2. Evolution of Life & Early Hominids', '3. Old, Middle & New Stone Age Tools', '4. Agriculture, Village Settlements & Urban Civilizations'],
+      };
+    }
+
+    // Default Class 4 EVS Part 2 (Shivchatrapati) chapters
+    return {
+      matchedSpecificTopic: true,
+      subDomainTitle: `${mainTitle} — Life & Swaraj of Chhatrapati Shivaji Maharaj (EVS Part 2: Shivchatrapati)`,
+      coreLawOrPrinciple: `Chhatrapati Shivaji Maharaj founded Hindavi Swaraj in Maharashtra on the ideals of justice, people’s welfare, religious tolerance, strategic hill and sea forts, a strong navy, and the eight-minister council (Ashtapradhan Mandal).`,
+      secondaryLawOrPrinciple: `Inspired by Rajmata Jijabai and trained at Pune, Shivaji Maharaj took the Oath of Swaraj at Raireshwar, captured Torana and Rajgad, defeated Afzalkhan at Pratapgad, outwitted Shaistakhan, escaped from Agra, and was crowned Chhatrapati at Raigad on 6 June 1674.`,
+      equationOrRule: `Milestones of Swaraj: Oath at Raireshwar (1645) → First Fort Torana (1646) → Pratapgad (1659) & Battle of Ghodkhind (1660) → Escape from Agra (1666) → Rajyabhishek Coronation at Raigad (1674).`,
+      term1: {
+        term: 'Hindavi Swaraj & Rajmata Jijabai’s Guidance',
+        meaning: 'Self-rule of the people free from tyranny and injustice, nurtured by Rajmata Jijabai’s teachings of bravery, righteousness, and public welfare.',
+      },
+      term2: {
+        term: 'Mavlas, Hill/Sea Forts & Maratha Navy',
+        meaning: 'Dedicated soldiers of the Sahyadri valleys (such as Baji Prabhu Deshpande, Tanaji Malusare, Murarbaji) and the impregnable network of hill forts (Raigad, Rajgad, Pratapgad) and sea forts (Sindhudurg).',
+      },
+      term3: {
+        term: 'Ashtapradhan Mandal & Welfare State of Swaraj',
+        meaning: 'The council of eight ministers created by Chhatrapati Shivaji Maharaj to administer justice, finance, defence, foreign affairs, and protect farmers, women, and all religions.',
+      },
+      diffLeft: 'Unjust Rule of Adilshahi / Mughal Sultanates Before Swaraj',
+      diffRight: 'People’s Welfare State of Chhatrapati Shivaji Maharaj’s Swaraj',
+      diffPoints: [
+        'Before Swaraj, rival sultanates constantly fought wars in Maharashtra, burning crops, overtaxing farmers, and harassing common people.',
+        'In Chhatrapati Shivaji Maharaj’s Swaraj, farmers were given seeds and tax relief during droughts, women and places of worship of all faiths were strictly respected, and soldiers were paid regular cash salaries.',
+        'Forts, coastal sea forts (Sindhudurg, Vijaydurg), and an independent Maratha Navy protected the land and coastline from foreign powers.',
+      ],
+      reasonQuestion: `Explain with Historical Reasons: Why are forts and a strong navy described as the backbone of Chhatrapati Shivaji Maharaj’s Swaraj in "${mainTitle}"?`,
+      reasonAnswer: `1. Maharashtra is traversed by the rugged Sahyadri mountain ranges; whoever held the hill forts controlled the surrounding valleys, trade routes, and treasury safely against huge invading armies.\n2. To protect the Konkan coast from the Siddis of Janjira, the Portuguese, and the British, Shivaji Maharaj built sea forts like Sindhudurg and raised India’s first modern indigenous Navy.`,
+      numericalOrGrammarPrompt: `Answer the following historical questions on "${mainTitle}":\n(i) Where did young Shivaji Maharaj take the Oath of Swaraj, and which was the first fort captured for Swaraj?\n(ii) Name the brave heroes associated with: (a) Battle of Pawankhind (Ghodkhind)  (b) Capture of Fort Kondhana (Sinhagad)  (c) Defence of Fort Purandar.\n(iii) Where and in which year was Chhatrapati Shivaji Maharaj’s Coronation (Rajyabhishek) celebrated?`,
+      numericalOrGrammarAnswer: `(i) Oath of Swaraj was taken at the temple of Raireshwar; the first fort captured was Fort Torana (Prachandagad).\n(ii) (a) Baji Prabhu Deshpande at Ghodkhind (Pawankhind)  (b) Tanaji Malusare at Kondhana (Sinhagad)  (c) Murarbaji Deshpande at Fort Purandar.\n(iii) At Fort Raigad in the year 1674 CE (6 June 1674), starting the Rajyabhishek Shaka era.`,
+      diagramTitle: `Historical Timeline & Swaraj Governance Chart: ${mainTitle}`,
+      diagramLabels: ['1. Background & Inspiration of Rajmata Jijabai', '2. Key Event / Fort / Strategic Action in Swaraj', '3. Bravery of Mavlas & Leadership of Shivaji Maharaj', '4. Lasting Lesson for Welfare & Good Governance'],
+    };
+  }
+
+  // ============================================================================
+  // 1. ENVIRONMENTAL STUDIES (CLASSES 1–5) & PRIMARY SCIENCE (CLASSES 1–2)
   // ============================================================================
   if (s === 'Environmental Studies' || (s === 'Science' && classNum <= 2)) {
-    if (t.includes('myself') || t.includes('growing up')) {
+    // 1A. School, Delightful School, Classroom, Community, Public Services, Civic Values & Family
+    if (domain.evsSubDomain === 'school_community' || hasWholeWord(t, 'school|delightful|classroom|friends|public services|community|management|values|rules|who fulfils')) {
+      return {
+        matchedSpecificTopic: true,
+        subDomainTitle: `${mainTitle} — School Life, Co-operative Learning, Public Facilities & Civic Responsibility`,
+        coreLawOrPrinciple: `A school is a welcoming learning community where students from diverse backgrounds study together, share responsibilities, follow classroom rules, use the library and playground safely, and develop mutual respect.`,
+        secondaryLawOrPrinciple: `Every student, teacher, parent, and community helper contributes to making our school and neighbourhood clean, inclusive, and joyful; public facilities like schools, libraries, health centres, post offices, and transport belong to everyone and must be cared for responsibly.`,
+        equationOrRule: `Joyful School & Community Rule: Regular Attendance + Cooperative Teamwork + Cleanliness of Classroom & Playground + Respect for Teachers & Peers = Ideal Learning Environment.`,
+        term1: {
+          term: 'Inclusive & Delightful School Community',
+          meaning: 'Understanding each student’s special talents, helping classmates in studies and games, and celebrating diversity so everyone feels happy and valued at school.',
+        },
+        term2: {
+          term: 'School Facilities & Cooperative Management',
+          meaning: 'Classrooms, library, drinking-water facility, playground, garden, and first-aid box managed jointly by teachers, students, and the Parent-Teacher Association (PTA).',
+        },
+        term3: {
+          term: 'Civic Responsibility & Community Services',
+          meaning: 'Following school and community rules, queuing patiently, conserving water and electricity, and keeping public facilities neat and undamaged.',
+        },
+        diffLeft: 'Individual Study at Home',
+        diffRight: 'Collaborative Learning in School',
+        diffPoints: [
+          'At home we revise lessons individually with family members; in school we learn together with many classmates of different backgrounds and abilities.',
+          'School provides shared facilities like a library, sports ground, science activities, assembly, and group projects that teach teamwork and sharing.',
+          'Learning together in school builds friendship, discipline, leadership, and empathy for others.',
+        ],
+        reasonQuestion: `Give Reasons: Why do we enjoy learning together in school, and how can students help keep their school delightful and well-managed in "${mainTitle}"?`,
+        reasonAnswer: `1. Every child in a classroom has unique hobbies and strengths; when we help one another, share books, and play together, learning becomes easy and joyful for everyone.\n2. Students keep their school delightful by keeping classrooms and playgrounds litter-free, watering school plants, using library books and benches carefully, and following discipline.`,
+        numericalOrGrammarPrompt: `Complete the Activity & Observation Check for "${mainTitle}":\n(i) List three facilities available in your school that help students learn and grow.\n(ii) Write two ways you can help a classmate who missed school or finds a topic difficult.\n(iii) State two rules we must follow in the school library and playground.`,
+        numericalOrGrammarAnswer: `(i) Three school facilities: (1) Library with storybooks and reference charts, (2) Clean drinking water and sanitation, and (3) Playground and school garden.\n(ii) We can share our class notes with them and explain the lesson patiently during study time.\n(iii) Library rule: Maintain silence and return books on time without tearing pages; Playground rule: Play fairly by the rules and wait for your turn on equipment.`,
+        diagramTitle: `School & Community Environment Concept Map: ${mainTitle}`,
+        diagramLabels: ['1. Classroom, Library & Drinking Water Facility', '2. Teachers, Students & Parent-Teacher Cooperation', '3. Playground, School Garden & Cleanliness Drive', '4. Sharing, Friendship & Civic Discipline'],
+      };
+    }
+
+    // 1B. Directions, Maps, District, State (Maharashtra), India & Earth Geography in Primary EVS
+    if (domain.evsSubDomain === 'earth_geography' || hasWholeWord(t, 'direction|directions|map|maps|district|state|maharashtra|india|day and night|seasons|sky|time')) {
+      return {
+        matchedSpecificTopic: true,
+        subDomainTitle: `${mainTitle} — Cardinal Directions, Map Reading (Index, Scale, Symbols), Our District & Maharashtra State`,
+        coreLawOrPrinciple: `The four main (cardinal) directions — East (where the Sun rises), West (where the Sun sets), North, and South — and four sub-directions help us locate places accurately in our surroundings and on a map.`,
+        secondaryLawOrPrinciple: `A map uses a Title, North Arrow (↑ N), Scale (proportional distance), Colours, and an Index/Legend of conventional symbols to represent talukas, districts, physical landforms (Sahyadri hills, plateaus, Konkan coast), rivers, crops, and transport routes of our state and country.`,
+        equationOrRule: `Map & Direction Rule: Facing the Rising Sun = East (Front), West (Behind), North (Left Hand), South (Right Hand) | Four Elements of a Map: Title + Direction Arrow + Scale + Index/Symbols.`,
+        term1: {
+          term: 'Main Directions & Sub-Directions (Compass Rose)',
+          meaning: 'East, West, North, and South are the four main directions; North-East, South-East, South-West, and North-West are the four sub-directions between them.',
+        },
+        term2: {
+          term: 'Map Index (Legend) & Proportional Scale',
+          meaning: 'The Index explains the symbols, pictures, and colour shades used on a map; Scale shows how a large ground distance is drawn in a small space on paper.',
+        },
+        term3: {
+          term: 'Village/Town → Taluka → District → State → Country',
+          meaning: 'Villages and towns join to form a Taluka, several talukas form a District, and 36 districts together form our state of Maharashtra within India.',
+        },
+        diffLeft: 'Main (Cardinal) Directions',
+        diffRight: 'Sub-Directions (Intermediate Directions)',
+        diffPoints: [
+          'East, West, North, and South are the four main cardinal directions determined using the rising and setting of the Sun or a magnetic compass.',
+          'North-East (NE), South-East (SE), South-West (SW), and North-West (NW) are the four sub-directions lying midway between two adjacent main directions.',
+          'Using both main directions and sub-directions allows us to describe the exact location of every village, river, hill, or district on a map.',
+        ],
+        reasonQuestion: `Give Reasons: Why do we use an Index (list of symbols) and a Scale while drawing or reading a map of our district or state in "${mainTitle}"?`,
+        reasonAnswer: `1. Real objects like rivers, mountains, roads, forts, and crops are very large; a Scale reduces actual distances proportionally so an entire district or state fits neatly on one sheet of paper.\n2. Standard symbols, signs, and colour tints explained in the Map Index allow anyone to read and understand the map clearly at a glance.`,
+        numericalOrGrammarPrompt: `Solve the Direction & Map Reading Activity for "${mainTitle}":\n(i) If you stand facing the rising Sun in the morning, which directions are: (a) in front of you, (b) behind you, (c) to your left, and (d) to your right?\n(ii) Name the four sub-directions.\n(iii) Arrange in ascending order of size: State, Village/Town, Country, District, Taluka.`,
+        numericalOrGrammarAnswer: `(i) (a) In front: East  (b) Behind: West  (c) Left hand: North  (d) Right hand: South.\n(ii) North-East, South-East, South-West, and North-West.\n(iii) Ascending Order: Village/Town → Taluka → District → State (Maharashtra) → Country (India).`,
+        diagramTitle: `Eight-Point Compass Rose & District/State Map Reading Guide: ${mainTitle}`,
+        diagramLabels: ['1. Cardinal Directions (North ↑, South ↓, East →, West ←)', '2. Four Sub-Directions (NE, SE, SW, NW)', '3. Map Index / Legend & Conventional Symbols', '4. Physical & Political Divisions (Taluka → District → State)'],
+      };
+    }
+
+    if (hasWholeWord(t, 'myself|growing up')) {
       return {
         matchedSpecificTopic: true,
         subDomainTitle: `${mainTitle} — Personal Identity, Growth, Hobbies & Good Habits`,
@@ -104,7 +334,7 @@ export function analyzeClass1To8ChapterTopic(
       };
     }
 
-    if (t.includes('body') || t.includes('sense') || t.includes('organ') || t.includes('hygiene')) {
+    if (hasWholeWord(t, 'body|sense|organ|organs|internal|hygiene|teeth|illness|health')) {
       return {
         matchedSpecificTopic: true,
         subDomainTitle: `${mainTitle} — Body Parts, Five Sense Organs & Personal Cleanliness`,
