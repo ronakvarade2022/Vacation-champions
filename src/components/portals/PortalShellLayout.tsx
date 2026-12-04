@@ -206,19 +206,21 @@ export const PortalShellLayout: React.FC<PortalShellLayoutProps> = ({
     </div>
   );
 
+  const isDashboardView = activeMenuId === 'dashboard';
+
   return (
     <div className="min-h-screen flex flex-col bg-[#e9f2fe] text-slate-900">
-      {/* Persistent Top Portal Header */}
-      <header className="sticky top-0 z-40 h-16 bg-gradient-to-r from-[#081a42] via-[#1342a0] to-[#0284c7] text-white shadow-lg border-b border-white/15">
-        <div className="h-full px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-4">
-          {/* Left: Hamburger (Mobile) + Brand Logo */}
+      {/* Persistent Top Portal Header + Horizontal Dashboard Icons Bar */}
+      <header className="sticky top-0 z-40 bg-gradient-to-r from-[#081a42] via-[#1342a0] to-[#0284c7] text-white shadow-lg border-b border-white/15">
+        <div className="h-14 sm:h-16 px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-4">
+          {/* Left: Hamburger + Brand Logo */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               aria-label="Open portal navigation"
               data-testid="portal-mobile-menu-btn"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 rounded-xl bg-white/12 hover:bg-white/20 text-white cursor-pointer shrink-0"
+              className={`${isDashboardView ? 'lg:hidden' : ''} p-2 rounded-xl bg-white/12 hover:bg-white/20 text-white cursor-pointer shrink-0`}
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -260,10 +262,23 @@ export const PortalShellLayout: React.FC<PortalShellLayoutProps> = ({
             </div>
           </div>
 
-          {/* Right: Homepage shortcut, Notification Bell, User Profile Pill, Direct Power Logout */}
+          {/* Right: Subscription Plans Button, Homepage shortcut, Notification Bell, User Profile Pill, Direct Power Logout */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            {onOpenMembership && (
+              <button
+                type="button"
+                data-testid="portal-header-subscription-btn"
+                onClick={onOpenMembership}
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#f59e0b] to-[#eab308] hover:from-[#d97706] hover:to-[#ca8a04] text-slate-950 text-[11px] sm:text-xs font-black whitespace-nowrap cursor-pointer shadow-sm transition-all"
+                title="View All Subscription Plans"
+              >
+                <Crown className="w-3.5 h-3.5 text-slate-950 shrink-0" />
+                <span>Subscription Plans</span>
+              </button>
+            )}
             <button
               type="button"
+              data-testid="portal-shell-home-btn"
               onClick={onGoPublicHome}
               className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/12 hover:bg-white/22 border border-white/20 text-xs font-extrabold text-white whitespace-nowrap cursor-pointer transition-colors"
               title="Return to MyStudyZone Public Homepage"
@@ -416,7 +431,7 @@ export const PortalShellLayout: React.FC<PortalShellLayoutProps> = ({
                         className="w-full flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-amber-50 text-amber-900 cursor-pointer"
                       >
                         <Crown className="w-4 h-4 text-amber-600" />
-                        <span>Subscriptions &amp; Plans (₹99)</span>
+                        <span>All Subscription Plans</span>
                       </button>
                     )}
                     <button
@@ -473,18 +488,20 @@ export const PortalShellLayout: React.FC<PortalShellLayoutProps> = ({
         </div>
       </header>
 
-      {/* Body Grid: Permanent Navy Sidebar + Scrollable Right Workspace */}
+      {/* Body Grid: Navy Sidebar on Dashboard Overview + Full-Width Single-Section Workspace */}
       <div className="flex-1 flex min-h-0">
-        {/* Desktop Left Sidebar */}
-        <aside className="hidden lg:block w-64 shrink-0 bg-gradient-to-b from-[#0b2358] via-[#0d2c6d] to-[#081a42] text-white border-r border-white/10 shadow-xl">
-          <div className="sticky top-16 h-[calc(100vh-4rem)] overflow-y-auto">
-            {renderSidebarNav(false)}
-          </div>
-        </aside>
+        {/* Desktop Left Sidebar (Shown on Dashboard Overview; collapses on inner sections for full-screen focus) */}
+        {isDashboardView && (
+          <aside className="hidden lg:block w-64 shrink-0 bg-gradient-to-b from-[#0b2358] via-[#0d2c6d] to-[#081a42] text-white border-r border-white/10 shadow-xl">
+            <div className="sticky top-[64px] h-[calc(100vh-64px)] overflow-y-auto">
+              {renderSidebarNav(false)}
+            </div>
+          </aside>
+        )}
 
-        {/* Mobile Slide-Over Sidebar Drawer */}
+        {/* Slide-Over Sidebar Drawer */}
         {mobileMenuOpen && (
-          <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div className="fixed inset-0 z-50 flex">
             <div
               className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
               onClick={() => setMobileMenuOpen(false)}

@@ -79,6 +79,7 @@ import { getExamPapersForSubject } from '../data/studyLibrary/examPapersData';
 import {
   getVideoLessonsForSubject,
   parseEmbeddableVideoUrl,
+  resolveEffectiveVideoLesson,
 } from '../data/studyLibrary/videoLessonsData';
 import {
   getEffectiveSyllabusForConsumer,
@@ -99,6 +100,8 @@ import {
   ChapterTestLocalResult,
   ChapterWorkflowProgressMap,
   ChapterWorkflowStepId,
+  CLASSROOM_VIDEO_UPDATED_EVENT,
+  getChapterLinkedVideo,
   getChapterTestLocalResults,
   getChapterWorkflowProgressMap,
   getNotebookWrittenItemsMap,
@@ -245,6 +248,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
   const [showMasterStudio, setShowMasterStudio] = useState<boolean>(
     Boolean(initialOpenMasterTemplate)
   );
+  const [showReaderDetails, setShowReaderDetails] = useState<boolean>(false);
 
   useEffect(() => {
     if (initialOpenMasterTemplate !== undefined) {
@@ -284,6 +288,15 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
       active = false;
     };
   }, [selectedBoard, selectedMedium, selectedClass]);
+
+  const [linkedVideoNonce, setLinkedVideoNonce] = useState<number>(0);
+  useEffect(() => {
+    const handleVideoUpdated = () => setLinkedVideoNonce((n) => n + 1);
+    window.addEventListener(CLASSROOM_VIDEO_UPDATED_EVENT, handleVideoUpdated);
+    return () => {
+      window.removeEventListener(CLASSROOM_VIDEO_UPDATED_EVENT, handleVideoUpdated);
+    };
+  }, []);
 
   // Zero-Firestore-Write LocalStorage Bookmarks, Recent Views & Revision Checklists
   const [bookmarks, setBookmarks] = useState<StudyLibraryBookmarkItem[]>(() =>
@@ -662,7 +675,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
     effectiveMedium,
   ]);
 
-  const activeVideoLesson = useMemo(() => {
+  const baseVideoLesson = useMemo(() => {
     if (!activeChapter) return videoLessons[0] || null;
     return (
       videoLessons.find((v) => v.chapterNumber === activeChapter.chapterNumber) ||
@@ -670,6 +683,34 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
       null
     );
   }, [videoLessons, activeChapter?.chapterNumber]);
+
+  const activeVideoLesson = useMemo(() => {
+    const chNum =
+      activeChapter?.chapterNumber || pendingChapterNumber || initialChapterNumber || 1;
+    const linked = getChapterLinkedVideo({
+      board: selectedBoard,
+      classLevel: selectedClass,
+      subject: selectedSubject,
+      chapterNumber: chNum,
+    });
+    return resolveEffectiveVideoLesson({
+      baseVideoLesson,
+      cmsItems: dynamicAdminItems,
+      linkedVideo: linked,
+      subject: selectedSubject,
+      chapterNumber: chNum,
+    });
+  }, [
+    baseVideoLesson,
+    dynamicAdminItems,
+    selectedBoard,
+    selectedClass,
+    selectedSubject,
+    activeChapter?.chapterNumber,
+    pendingChapterNumber,
+    initialChapterNumber,
+    linkedVideoNonce,
+  ]);
 
   const masterChapterPayload = useMemo<MasterChapterSchema>(() => {
     return buildMasterChapterSchema({
@@ -986,10 +1027,23 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
           <section className="rounded-3xl bg-gradient-to-r from-[#0f296b] via-[#1d4ed8] to-[#0284c7] text-white p-5 sm:p-7 shadow-lg">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[11px] font-black uppercase tracking-wider">
-                  Step 1 • Select Class &amp; Subject
-                </span>
-                <h1 className="text-2xl sm:text-3xl font-black tracking-tight mt-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  {onBackToDashboard && (
+                    <button
+                      type="button"
+                      data-testid="study-subjects-back-dashboard"
+                      onClick={onBackToDashboard}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-black cursor-pointer transition-colors"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Back to Dashboard</span>
+                    </button>
+                  )}
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[11px] font-black uppercase tracking-wider">
+                    Step 1 • Select Class &amp; Subject
+                  </span>
+                </div>
+                <h1 className="text-2xl sm:text-3xl font-black tracking-tight mt-1.5">
                   Study Materials &amp; Chapter Notes
                 </h1>
                 <p className="text-xs sm:text-sm text-sky-100 mt-1">
@@ -1206,14 +1260,27 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
         <div className="space-y-5">
           {/* Step 2 Back Bar */}
           <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl p-3.5 sm:px-5 border border-slate-200 shadow-xs">
-            <button
-              type="button"
-              onClick={() => setDrillStage('subjects')}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs sm:text-sm transition-colors cursor-pointer"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Back to Subjects ({selectedClass})</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {onBackToDashboard && (
+                <button
+                  type="button"
+                  data-testid="study-chapters-back-dashboard"
+                  onClick={onBackToDashboard}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0b2358] hover:bg-[#1d4ed8] text-white font-black text-xs sm:text-sm transition-colors cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Back to Dashboard</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setDrillStage('subjects')}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs sm:text-sm transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Back to Subjects ({selectedClass})</span>
+              </button>
+            </div>
             <div className="flex items-center gap-2 text-xs sm:text-sm font-black text-slate-700">
               <span>{selectedBoard}</span>
               <span>•</span>
@@ -1345,14 +1412,39 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                       )}
                     </div>
 
-                    <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 w-full">
-                      <span className="text-xs font-extrabold text-indigo-700 group-hover:text-indigo-900 flex items-center gap-1">
-                        <span>Open Chapter Classroom</span>
-                        <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                    <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 w-full">
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        data-testid={`chapter-notes-btn-${ch.chapterNumber}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedChapterIdx(realIdx >= 0 ? realIdx : 0);
+                          setActiveSectionTab('chapter_explanation');
+                          setShowMasterStudio(false);
+                          onMasterStudioChange?.(false);
+                          setDrillStage('content');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setSelectedChapterIdx(realIdx >= 0 ? realIdx : 0);
+                            setActiveSectionTab('chapter_explanation');
+                            setShowMasterStudio(false);
+                            onMasterStudioChange?.(false);
+                            setDrillStage('content');
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-[11px] font-extrabold flex items-center gap-1 cursor-pointer"
+                      >
+                        <BookOpen className="w-3 h-3" />
+                        <span>Study Notes &amp; Q&amp;A</span>
                       </span>
                       <span className="px-2.5 py-1 rounded-xl bg-amber-400 text-slate-950 text-[11px] font-black flex items-center gap-1 whitespace-nowrap shrink-0">
                         <Sparkles className="w-3 h-3" />
-                        <span>Open Lesson</span>
+                        <span>Open Classroom</span>
                       </span>
                     </div>
                   </button>
@@ -1385,43 +1477,149 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
       {drillStage === 'content' && (
         <div className="space-y-4">
           {/* Step 3 Top Back Navigation Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white rounded-2xl p-3.5 sm:px-5 border border-slate-200 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white rounded-2xl p-3 sm:px-4 border border-slate-200 shadow-xs">
             <div className="flex flex-wrap items-center gap-2">
+              {onBackToDashboard && (
+                <button
+                  type="button"
+                  data-testid="study-reader-back-dashboard"
+                  onClick={onBackToDashboard}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0b2358] hover:bg-[#1d4ed8] text-white font-black text-xs transition-colors cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Back to Dashboard</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setDrillStage('chapters')}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs sm:text-sm transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs transition-colors cursor-pointer"
               >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Back to Chapters</span>
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Chapters</span>
               </button>
               <button
                 type="button"
                 onClick={() => setDrillStage('subjects')}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-xs transition-colors cursor-pointer"
               >
-                <span>Change Subject</span>
+                <span>Subjects</span>
               </button>
+              {chapters.length > 1 && activeChapter && (
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={selectedChapterIdx <= 0}
+                    onClick={() => setSelectedChapterIdx((idx) => Math.max(0, idx - 1))}
+                    className={`px-2.5 py-2 rounded-xl border text-xs font-bold transition-colors ${
+                      selectedChapterIdx <= 0
+                        ? 'bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed'
+                        : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300 cursor-pointer'
+                    }`}
+                  >
+                    &larr; Prev
+                  </button>
+                  <button
+                    type="button"
+                    disabled={selectedChapterIdx >= chapters.length - 1}
+                    onClick={() =>
+                      setSelectedChapterIdx((idx) => Math.min(chapters.length - 1, idx + 1))
+                    }
+                    className={`px-2.5 py-2 rounded-xl border text-xs font-bold transition-colors ${
+                      selectedChapterIdx >= chapters.length - 1
+                        ? 'bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed'
+                        : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300 cursor-pointer'
+                    }`}
+                  >
+                    Next &rarr;
+                  </button>
+                </div>
+              )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="text-xs sm:text-sm font-black text-slate-700 truncate">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="text-xs sm:text-sm font-black text-slate-800 truncate max-w-[320px]">
                 {selectedBoard} • {selectedClass} • {subjectMeta.icon} {selectedSubject}
-                {activeChapter ? ` • Ch ${String(activeChapter.chapterNumber).padStart(2, '0')}` : ''}
+                {activeChapter
+                  ? ` • Ch ${String(activeChapter.chapterNumber).padStart(2, '0')}: ${activeChapter.chapterTitle}`
+                  : ''}
               </div>
               {activeChapter && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowMasterStudio(true);
-                    onMasterStudioChange?.(true);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Open 8-in-1 Master Studio</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={handleToggleBookmark}
+                    title={isCurrentBookmarked ? 'Remove Bookmark' : 'Bookmark Chapter'}
+                    className={`px-2.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors ${
+                      isCurrentBookmarked
+                        ? 'bg-amber-100 text-amber-900 border-amber-300'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Bookmark
+                      className={`w-3.5 h-3.5 ${
+                        isCurrentBookmarked ? 'fill-amber-500 text-amber-600' : ''
+                      }`}
+                    />
+                    <span className="hidden sm:inline">
+                      {isCurrentBookmarked ? 'Saved' : 'Save'}
+                    </span>
+                  </button>
+                  {(activeSectionTab === 'chapter_explanation' ||
+                    activeSectionTab === 'chapter_notes' ||
+                    activeSectionTab === 'textbook_solutions' ||
+                    activeSectionTab === 'class_notebook' ||
+                    activeSectionTab === 'word_meanings' ||
+                    activeSectionTab === 'practice_questions' ||
+                    activeSectionTab === 'short_revision' ||
+                    activeSectionTab === 'qa_bank') && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        printChapterStudySheetA4({
+                          mode:
+                            activeSectionTab === 'chapter_explanation'
+                              ? 'chapter_notes'
+                              : activeSectionTab,
+                          board: selectedBoard,
+                          classLevel: selectedClass,
+                          subject: selectedSubject,
+                          chapter: activeChapter,
+                          includeNotebookAnswerKey: showNotebookAnswerKeySection,
+                        })
+                      }
+                      className="px-2.5 py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Print A4</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-testid="study-reader-toggle-details"
+                    onClick={() => setShowReaderDetails((v) => !v)}
+                    className={`px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
+                      showReaderDetails
+                        ? 'bg-sky-100 border-sky-300 text-[#0b2358]'
+                        : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    <Search className="w-3.5 h-3.5" />
+                    <span>{showReaderDetails ? 'Hide Search & 8-Step' : 'Search & 8-Step'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMasterStudio(true);
+                      onMasterStudioChange?.(true);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>8-in-1 Classroom</span>
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -1644,11 +1842,13 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
             </div>
             )}
 
-        {/* SELECTED TAB CONTENT STAGE — DISPLAYED IMMEDIATELY BELOW THE SELECTED TAB */}
-        <div className="p-5 sm:p-7">
+        {/* SELECTED TAB CONTENT STAGE — DISPLAYED IMMEDIATELY BELOW THE HORIZONTAL SECTION BUTTONS */}
+        <div className="p-4 sm:p-6">
           {activeChapter ? (
-            <article className="space-y-6">
-              {/* Editorial Metadata, Full Academic Path, Prev/Next Navigation & Bookmark Bar */}
+            <article className="space-y-5">
+              {/* Collapsible Chapter Metadata, In-Chapter Search, 8-Step Tracker & Admin Updates */}
+              {showReaderDetails && (
+              <div className="space-y-4">
               <div className="border-b border-slate-100 pb-4 flex flex-col lg:flex-row lg:items-start justify-between gap-4">
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-500">
@@ -1925,6 +2125,8 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                   </div>
                 );
               })()}
+              </div>
+              )}
 
               {/* TAB 5: WORKSHEETS REFERENCE (DIRECT LINK TO ORIGINAL WORKSHEETS MODULE — ZERO DUPLICATES) */}
               {activeSectionTab === 'worksheets_ref' && (

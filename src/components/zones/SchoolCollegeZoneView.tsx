@@ -18,6 +18,7 @@ import {
   CheckCircle2,
   ChevronRight,
   ClipboardCheck,
+  Crown,
   Download,
   GraduationCap,
   Layers,
@@ -87,6 +88,7 @@ export interface SchoolCollegeZoneViewProps {
   userId: string;
   userName: string;
   onNavigateTab?: (tab: string) => void;
+  onOpenMembership?: () => void;
   onOpenAuth?: (tab?: 'school_admin' | 'register', registerRole?: 'school_admin') => void;
   onBackHome: () => void;
   activeSidebarSection?: string;
@@ -98,6 +100,7 @@ export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
   userId,
   userName,
   onNavigateTab,
+  onOpenMembership,
   onOpenAuth,
   onBackHome,
   activeSidebarSection,
@@ -380,77 +383,90 @@ export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
       className={portalShellIntegrated ? 'space-y-5' : 'max-w-7xl mx-auto px-3 sm:px-6 py-6 space-y-6'}
       data-testid="school-college-portal-workspace"
     >
-      {/* Image-1 College & School Welcome Banner */}
-      <div className="rounded-2xl bg-gradient-to-r from-[#bfe2ff] via-[#dff0ff] to-[#e9f7ff] border border-sky-200 p-5 sm:p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            {!portalShellIntegrated && (
+      {/* College & School Welcome Banner + Scoped Search Bar (Shown STRICTLY on Dashboard Overview) */}
+      {activeSection === 'dashboard' && (
+        <>
+          <div className="rounded-2xl bg-gradient-to-r from-[#bfe2ff] via-[#dff0ff] to-[#e9f7ff] border border-sky-200 p-5 sm:p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {!portalShellIntegrated && (
+                  <button
+                    type="button"
+                    onClick={onBackHome}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0b2358] text-white text-xs font-extrabold cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Back to Home</span>
+                  </button>
+                )}
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1d4ed8] text-white text-[11px] font-black">
+                  <Building2 className="w-3.5 h-3.5" />
+                  <span>College &amp; School Portal</span>
+                </span>
+                {activeInstitution && (
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-black">
+                    {activeInstitution.institutionType} • {activeInstitution.academicYear || '2026–27'}
+                  </span>
+                )}
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-display font-black text-[#0b2358] tracking-tight">
+                {activeInstitution
+                  ? activeInstitution.institutionName
+                  : 'Smart School & College... Digital Campus...'}
+              </h1>
+              <p className="text-xs sm:text-sm font-semibold text-slate-700 max-w-2xl">
+                Unified administration for Schools (Std 1–10), Junior Colleges (Std 11–12), and Degree Colleges — rosters, timetables, Digital Classroom, GPA report cards, and practical manuals.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {institutions.length > 0 && (
+                <select
+                  aria-label="Select active institution"
+                  value={activeInstitution?.id || ''}
+                  onChange={(e) => setActiveInstitutionId(e.target.value)}
+                  className="bg-white text-slate-900 text-xs font-black rounded-xl px-3 py-2.5 border border-sky-300 cursor-pointer"
+                >
+                  {institutions.map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.institutionName} ({i.city})
+                    </option>
+                  ))}
+                </select>
+              )}
               <button
                 type="button"
-                onClick={onBackHome}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0b2358] text-white text-xs font-extrabold cursor-pointer"
+                onClick={() => setActiveSection('reports')}
+                className="px-4 sm:px-5 py-2.5 rounded-full bg-gradient-to-r from-[#f59e0b] to-[#eab308] hover:from-[#d97706] hover:to-[#ca8a04] text-slate-950 text-xs sm:text-sm font-black inline-flex items-center gap-1.5 cursor-pointer shadow-md"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back to Home</span>
+                <span>View Reports</span>
+                <ArrowRight className="w-4 h-4" />
               </button>
-            )}
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1d4ed8] text-white text-[11px] font-black">
-              <Building2 className="w-3.5 h-3.5" />
-              <span>College &amp; School Portal</span>
-            </span>
-            {activeInstitution && (
-              <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-black">
-                {activeInstitution.institutionType} • {activeInstitution.academicYear || '2026–27'}
-              </span>
-            )}
+              {onOpenMembership && (
+                <button
+                  type="button"
+                  data-testid="school-dashboard-subscription-btn"
+                  onClick={onOpenMembership}
+                  className="px-4 py-2.5 rounded-xl bg-[#0b2358] hover:bg-[#1d4ed8] text-amber-300 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+                >
+                  <Crown className="w-3.5 h-3.5" />
+                  <span>Subscription Plans</span>
+                </button>
+              )}
+              {!isSchoolAdminAuthorized && onOpenAuth && (
+                <button
+                  type="button"
+                  onClick={() => onOpenAuth('school_admin')}
+                  className="px-4 py-2.5 rounded-xl bg-white hover:bg-sky-50 border border-sky-300 text-[#0b2358] text-xs font-black cursor-pointer"
+                >
+                  Campus Login
+                </button>
+              )}
+            </div>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-display font-black text-[#0b2358] tracking-tight">
-            {activeInstitution
-              ? activeInstitution.institutionName
-              : 'Smart School & College... Digital Campus...'}
-          </h1>
-          <p className="text-xs sm:text-sm font-semibold text-slate-700 max-w-2xl">
-            Unified administration for Schools (Std 1–10), Junior Colleges (Std 11–12), and Degree Colleges — rosters, timetables, Digital Classroom, GPA report cards, and practical manuals.
-          </p>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          {institutions.length > 0 && (
-            <select
-              aria-label="Select active institution"
-              value={activeInstitution?.id || ''}
-              onChange={(e) => setActiveInstitutionId(e.target.value)}
-              className="bg-white text-slate-900 text-xs font-black rounded-xl px-3 py-2.5 border border-sky-300 cursor-pointer"
-            >
-              {institutions.map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.institutionName} ({i.city})
-                </option>
-              ))}
-            </select>
-          )}
-          <button
-            type="button"
-            onClick={() => setActiveSection('reports')}
-            className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#f59e0b] to-[#eab308] hover:from-[#d97706] hover:to-[#ca8a04] text-slate-950 text-xs sm:text-sm font-black inline-flex items-center gap-1.5 cursor-pointer shadow-md"
-          >
-            <span>View Reports</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-          {!isSchoolAdminAuthorized && onOpenAuth && (
-            <button
-              type="button"
-              onClick={() => onOpenAuth('school_admin')}
-              className="px-4 py-2.5 rounded-xl bg-[#0b2358] hover:bg-[#1d4ed8] text-white text-xs font-black cursor-pointer"
-            >
-              Campus Login
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* School & College Portal Scoped Search Bar */}
-      <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
+          {/* School & College Portal Scoped Search Bar */}
+          <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <span className="text-[10px] font-black uppercase tracking-wider text-sky-700 bg-sky-50 border border-sky-200 px-2.5 py-0.5 rounded-full">
@@ -717,7 +733,9 @@ export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
             </div>
           );
         })()}
-      </div>
+          </div>
+        </>
+      )}
 
       {/* Sub-Tabs (Hidden when inside PortalShellLayout sidebar) */}
       {!portalShellIntegrated && (
@@ -956,37 +974,43 @@ export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
         </div>
       )}
 
-      {/* ACADEMIC LEARNING MATERIALS (Always accessible) */}
+      {/* ACADEMIC LEARNING MATERIALS (Horizontal Selector Above Full-Screen Manual Reader) */}
       {zoneTab === 'materials' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-4 space-y-2.5">
-            <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-2">
-              <h2 className="text-xs font-black uppercase text-slate-600">
-                School, Std 11–12 &amp; UG Resources
-              </h2>
-              {INSTITUTION_ACADEMIC_MATERIALS.map((mat) => (
-                <button
-                  key={mat.id}
-                  type="button"
-                  onClick={() => setSelectedMaterial(mat)}
-                  className={`group w-full p-3 rounded-xl border text-left cursor-pointer flex items-center gap-3 ${
-                    selectedMaterial.id === mat.id
-                      ? 'bg-sky-50 border-sky-400 shadow-2xs'
-                      : 'bg-white hover:bg-slate-50 border-slate-200'
-                  }`}
-                >
-                  <DashboardCardIcon id={mat.id} title={mat.title} subject={mat.streamOrSubject} size="xs" />
-                  <div className="min-w-0">
-                    <span className="text-[10px] font-black text-sky-800 uppercase block">{mat.tier}</span>
-                    <div className="text-xs font-black text-slate-900 leading-snug">{mat.title}</div>
-                    <div className="text-[10px] text-slate-500 truncate">{mat.streamOrSubject}</div>
-                  </div>
-                </button>
-              ))}
+        <div className="space-y-4">
+          <div className="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs space-y-2">
+            <span className="text-[11px] font-black uppercase tracking-wider text-sky-800 block">
+              School, Std 11–12 &amp; UG Practical &amp; Viva Manuals ({INSTITUTION_ACADEMIC_MATERIALS.length})
+            </span>
+            <div
+              role="tablist"
+              aria-label="Academic Manuals horizontal navigation"
+              data-testid="school-manuals-horizontal-nav"
+              className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
+            >
+              {INSTITUTION_ACADEMIC_MATERIALS.map((mat) => {
+                const isSel = selectedMaterial.id === mat.id;
+                return (
+                  <button
+                    key={mat.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSel}
+                    onClick={() => setSelectedMaterial(mat)}
+                    className={`shrink-0 px-3 py-2 rounded-xl border text-left cursor-pointer flex items-center gap-2 whitespace-nowrap transition-all ${
+                      isSel
+                        ? 'bg-[#0b2358] border-[#0b2358] text-white shadow-sm'
+                        : 'bg-slate-50 hover:bg-sky-50 border-slate-200 text-slate-800'
+                    }`}
+                  >
+                    <DashboardCardIcon id={mat.id} title={mat.title} subject={mat.streamOrSubject} size="xs" />
+                    <span className="text-xs font-black">{mat.title}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <div className="lg:col-span-8 bg-white rounded-3xl p-6 border border-slate-200 shadow-xs space-y-5">
+          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-xs space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-4">
               <div className="space-y-1">
                 <span className="text-[11px] font-black uppercase text-sky-700">

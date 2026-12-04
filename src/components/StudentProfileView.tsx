@@ -24,6 +24,7 @@ import {
   BookOpen,
   FileText,
   Sparkles, 
+  ArrowLeft,
   ArrowRight,
   Crown,
   RefreshCw,
@@ -59,11 +60,13 @@ import { SectionOrientationGuide } from './SectionOrientationGuide';
 interface StudentProfileViewProps {
   onOpenMembership: (plan?: 'basic' | 'premium', targetClass?: ClassLevel, targetBoard?: EducationBoard) => void;
   onNavigateTab: (tab: string) => void;
+  onBackDashboard?: () => void;
 }
 
 export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
   onOpenMembership,
-  onNavigateTab
+  onNavigateTab,
+  onBackDashboard,
 }) => {
   const { 
     currentUser,
@@ -164,7 +167,22 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
   const activeBoardLabel = getBoardShortLabel(activeBoard);
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6 pb-20 animate-in fade-in duration-200">
+    <div className="max-w-6xl mx-auto space-y-5 pb-20 animate-in fade-in duration-200">
+      {onBackDashboard && (
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-sky-200 rounded-2xl px-4 py-2.5 shadow-2xs">
+          <button
+            type="button"
+            onClick={onBackDashboard}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0b2358] hover:bg-[#1d4ed8] text-white text-xs font-black cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to Dashboard</span>
+          </button>
+          <span className="text-xs font-extrabold text-[#0b2358]">
+            My Progress, Profile &amp; Subscriptions
+          </span>
+        </div>
+      )}
       {/* SECTION 9: 3-QUESTION ORIENTATION GUIDE */}
       <SectionOrientationGuide
         sectionNumber="Section 9 · My Account"

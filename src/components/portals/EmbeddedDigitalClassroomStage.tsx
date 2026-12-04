@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { ClassLevel, EducationBoard, SubjectName } from '../../types';
 import type { InstructionMedium } from '../../types/lessonPlanner';
 import { getSubjectsForClass } from '../../data/classCurriculumConfig';
@@ -8,7 +8,20 @@ import {
 } from '../../data/notes/studyMaterialsData';
 import { getChapterPracticeTest } from '../../data/studyLibrary/chapterTestsData';
 import { getExamPapersForSubject } from '../../data/studyLibrary/examPapersData';
-import { getVideoLessonsForSubject } from '../../data/studyLibrary/videoLessonsData';
+import {
+  getVideoLessonsForSubject,
+  resolveEffectiveVideoLesson,
+} from '../../data/studyLibrary/videoLessonsData';
+import {
+  loadPaginatedStudyLibraryItemsFromFirestore,
+  type SpecialContentDocument,
+  type StudyLibraryDynamicItemPayload,
+  type StudyMedium,
+} from '../../services/specialContentFirestoreService';
+import {
+  CLASSROOM_VIDEO_UPDATED_EVENT,
+  getChapterLinkedVideo,
+} from '../../utils/studyLibraryLocalStore';
 import { buildMasterChapterSchema } from '../../utils/masterChapterAdapter';
 import {
   DigitalClassroomChapterView,
@@ -72,6 +85,39 @@ export const EmbeddedDigitalClassroomStage: React.FC<EmbeddedDigitalClassroomSta
 
   const chapterSummary = chaptersList.find((c) => c.chapterNumber === resolvedChapterNumber);
 
+  const [cmsVideoItems, setCmsVideoItems] = useState<
+    SpecialContentDocument<StudyLibraryDynamicItemPayload>[]
+  >([]);
+  const [linkedVideoNonce, setLinkedVideoNonce] = useState<number>(0);
+
+  useEffect(() => {
+    let active = true;
+    loadPaginatedStudyLibraryItemsFromFirestore({
+      board,
+      medium: (medium || 'English') as StudyMedium,
+      classLevel,
+      materialCategory: 'video',
+      pageSize: 50,
+    })
+      .then((items) => {
+        if (active) setCmsVideoItems(items);
+      })
+      .catch(() => {
+        if (active) setCmsVideoItems([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [board, medium, classLevel]);
+
+  useEffect(() => {
+    const handleVideoUpdated = () => setLinkedVideoNonce((n) => n + 1);
+    window.addEventListener(CLASSROOM_VIDEO_UPDATED_EVENT, handleVideoUpdated);
+    return () => {
+      window.removeEventListener(CLASSROOM_VIDEO_UPDATED_EVENT, handleVideoUpdated);
+    };
+  }, []);
+
   const activeChapter = useMemo(
     () =>
       getStudyMaterialForChapter(
@@ -104,7 +150,7 @@ export const EmbeddedDigitalClassroomStage: React.FC<EmbeddedDigitalClassroomSta
     [board, classLevel, effectiveSubject, medium]
   );
 
-  const activeVideoLesson = useMemo(() => {
+  const baseVideoLesson = useMemo(() => {
     if (!activeChapter) return videoLessons[0] || null;
     return (
       videoLessons.find((v) => v.chapterNumber === activeChapter.chapterNumber) ||
@@ -112,6 +158,32 @@ export const EmbeddedDigitalClassroomStage: React.FC<EmbeddedDigitalClassroomSta
       null
     );
   }, [videoLessons, activeChapter]);
+
+  const activeVideoLesson = useMemo(() => {
+    const chNum = activeChapter?.chapterNumber || resolvedChapterNumber;
+    const linked = getChapterLinkedVideo({
+      board,
+      classLevel,
+      subject: effectiveSubject,
+      chapterNumber: chNum,
+    });
+    return resolveEffectiveVideoLesson({
+      baseVideoLesson,
+      cmsItems: cmsVideoItems,
+      linkedVideo: linked,
+      subject: effectiveSubject,
+      chapterNumber: chNum,
+    });
+  }, [
+    baseVideoLesson,
+    cmsVideoItems,
+    board,
+    classLevel,
+    effectiveSubject,
+    activeChapter?.chapterNumber,
+    resolvedChapterNumber,
+    linkedVideoNonce,
+  ]);
 
   const examPapersBundle = useMemo(
     () => getExamPapersForSubject(board, classLevel, effectiveSubject, medium),

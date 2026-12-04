@@ -907,6 +907,15 @@ const AppContent: React.FC = () => {
     setIsMembershipOpen(true);
   };
 
+  const openAllSubscriptionPlans = () =>
+    openMembershipWithPlan(
+      'premium',
+      currentStudent?.classLevel || publicClass,
+      currentStudent ? activeBoard : publicBoard,
+      'BOARD_CLASS',
+      true
+    );
+
   const openAuthModalWithTab = (
     defaultTab: AuthModalTab = 'login',
     registerRole: PortalRegisterRole = 'student'
@@ -2318,6 +2327,7 @@ const AppContent: React.FC = () => {
                 onOpenSidebarSection={handlePortalSidebarSelect}
                 onNavigateTab={handleNavigateTab}
                 onOpenAuth={() => openAuthModalWithTab('teacher', 'teacher')}
+                onOpenMembership={openAllSubscriptionPlans}
                 onSwitchToStudentView={() => {
                   setCurrentTab('dashboard-student-preview');
                   safeScrollToTop();
@@ -2331,7 +2341,9 @@ const AppContent: React.FC = () => {
                 onSelectClass={setPublicClass}
                 onOpenSidebarSection={handlePortalSidebarSelect}
                 onNavigateTab={handleNavigateTab}
-                onOpenMembership={(tc, tb) => openMembershipWithPlan('premium', tc, tb)}
+                onOpenMembership={(tc, tb) =>
+                  openMembershipWithPlan('premium', tc, tb, 'BOARD_CLASS', true)
+                }
                 onOpenAuth={(tab) => openAuthModalWithTab(tab || 'login', 'student')}
               />
             )
@@ -2509,6 +2521,7 @@ const AppContent: React.FC = () => {
               onSelectSidebarSection={setInstituteSidebarId}
               portalShellIntegrated
               onNavigateTab={(t) => handleNavigateTab(t)}
+              onOpenMembership={openAllSubscriptionPlans}
               onOpenCoreSkillLab={(programId) => {
                 setInitialCoreSkillProgram(programId);
                 handleNavigateTab('core-skills-lab');
@@ -2525,7 +2538,7 @@ const AppContent: React.FC = () => {
               <PortalHelpSupportWorkspace
                 onBackDashboard={() => setParentSidebarId('dashboard')}
                 onNavigateTab={handleNavigateTab}
-                onOpenMembership={() => openMembershipWithPlan('premium')}
+                onOpenMembership={openAllSubscriptionPlans}
               />
             ) : (
               <ParentZoneView
@@ -2533,6 +2546,7 @@ const AppContent: React.FC = () => {
                 onSelectSidebarSection={setParentSidebarId}
                 portalShellIntegrated
                 onNavigateTab={(t) => handleNavigateTab(t)}
+                onOpenMembership={openAllSubscriptionPlans}
                 onOpenAuth={(tab, regRole) => openAuthModalWithTab(tab || 'parent', regRole || 'parent')}
                 onBackHome={() => {
                   setParentSidebarId('dashboard');
@@ -2549,6 +2563,7 @@ const AppContent: React.FC = () => {
               onSelectSidebarSection={setSchoolSidebarId}
               portalShellIntegrated
               onNavigateTab={(t) => handleNavigateTab(t)}
+              onOpenMembership={openAllSubscriptionPlans}
               onOpenAuth={(tab, regRole) => openAuthModalWithTab(tab || 'school_admin', regRole || 'school_admin')}
               onBackHome={() => {
                 setSchoolSidebarId('dashboard');
@@ -2776,15 +2791,20 @@ const AppContent: React.FC = () => {
                   handlePortalSidebarSelect(menuId);
                 }}
                 onNavigateTab={handleNavigateTab}
-                onOpenMembership={(tc, tb) => openMembershipWithPlan('premium', tc, tb)}
+                onOpenMembership={(tc, tb) =>
+                  openMembershipWithPlan('premium', tc, tb, 'BOARD_CLASS', true)
+                }
                 onOpenAuth={(tab) => openAuthModalWithTab(tab || 'login', 'student')}
               />
             </div>
           ) : (currentTab === 'profile' || currentTab === 'account' || currentTab === 'subscription') ? (
             currentStudent ? (
               <StudentProfileView
-                onOpenMembership={(plan, targetClass, targetBoard) => openMembershipWithPlan(plan || 'premium', targetClass, targetBoard)}
+                onOpenMembership={(plan, targetClass, targetBoard) =>
+                  openMembershipWithPlan(plan || 'premium', targetClass, targetBoard, 'BOARD_CLASS', true)
+                }
                 onNavigateTab={(t) => handleNavigateTab(t)}
+                onBackDashboard={returnToOriginTab}
               />
             ) : (
               <div className="bg-white rounded-2xl border border-sky-200 p-8 text-center space-y-4 shadow-sm">
@@ -2887,7 +2907,7 @@ const AppContent: React.FC = () => {
               <PortalHelpSupportWorkspace
                 onBackDashboard={() => setParentSidebarId('dashboard')}
                 onNavigateTab={handleNavigateTab}
-                onOpenMembership={() => openMembershipWithPlan('premium')}
+                onOpenMembership={openAllSubscriptionPlans}
               />
             ) : (
               <ParentZoneView
@@ -2895,6 +2915,7 @@ const AppContent: React.FC = () => {
                 onSelectSidebarSection={setParentSidebarId}
                 portalShellIntegrated
                 onNavigateTab={(t) => handleNavigateTab(t)}
+                onOpenMembership={openAllSubscriptionPlans}
                 onOpenAuth={(tab, regRole) => openAuthModalWithTab(tab || 'parent', regRole || 'parent')}
                 onBackHome={() => {
                   setParentSidebarId('dashboard');
@@ -2911,6 +2932,7 @@ const AppContent: React.FC = () => {
               onSelectSidebarSection={setSchoolSidebarId}
               portalShellIntegrated
               onNavigateTab={(t) => handleNavigateTab(t)}
+              onOpenMembership={openAllSubscriptionPlans}
               onOpenAuth={(tab, regRole) => openAuthModalWithTab(tab || 'school_admin', regRole || 'school_admin')}
               onBackHome={() => {
                 setSchoolSidebarId('dashboard');
@@ -2927,6 +2949,7 @@ const AppContent: React.FC = () => {
               onSelectSidebarSection={setInstituteSidebarId}
               portalShellIntegrated
               onNavigateTab={(t) => handleNavigateTab(t)}
+              onOpenMembership={openAllSubscriptionPlans}
               onOpenCoreSkillLab={(programId) => {
                 setInitialCoreSkillProgram(programId);
                 handleNavigateTab('core-skills-lab');
@@ -2953,20 +2976,35 @@ const AppContent: React.FC = () => {
                 onGlobalSearchJump: handleGlobalSearchRoute,
                 onOpenAdditionalCurriculum: openAdditionalCurriculum,
                 onOpenMembership: (tc?: ClassLevel, tb?: EducationBoard, sku?: any) =>
-                  openMembershipWithPlan('premium', tc, tb, sku),
+                  openMembershipWithPlan('premium', tc, tb, sku, true),
                 onOpenAuth: () => openAuthModalWithTab('teacher', 'teacher'),
               };
 
               if (teacherSidebarId === 'my-classes') {
                 return (
-                  <TeacherDashboard
-                    controlledTab="roster"
-                    hideBackToOverviewBar
-                    onNavigateTab={handleNavigateTab}
-                    onGlobalSearchJump={handleGlobalSearchRoute}
-                    onOpenAdditionalCurriculum={openAdditionalCurriculum}
-                    onSwitchToStudentView={() => setCurrentTab('dashboard-student-preview')}
-                  />
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-sky-200 rounded-2xl px-4 py-2.5 shadow-2xs">
+                      <button
+                        type="button"
+                        onClick={teacherCommonProps.onBackDashboard}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0b2358] hover:bg-[#1d4ed8] text-white text-xs font-black cursor-pointer"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                        <span>Back to Dashboard</span>
+                      </button>
+                      <span className="text-xs font-extrabold text-[#0b2358]">
+                        My Classes &amp; Attendance Roster
+                      </span>
+                    </div>
+                    <TeacherDashboard
+                      controlledTab="roster"
+                      hideBackToOverviewBar
+                      onNavigateTab={handleNavigateTab}
+                      onGlobalSearchJump={handleGlobalSearchRoute}
+                      onOpenAdditionalCurriculum={openAdditionalCurriculum}
+                      onSwitchToStudentView={() => setCurrentTab('dashboard-student-preview')}
+                    />
+                  </div>
                 );
               }
               if (teacherSidebarId === 'lesson-planner') {
@@ -3028,24 +3066,54 @@ const AppContent: React.FC = () => {
               }
               if (teacherSidebarId === 'student-reports') {
                 return (
-                  <TeacherDashboard
-                    controlledTab="analytics"
-                    hideBackToOverviewBar
-                    onNavigateTab={handleNavigateTab}
-                    onGlobalSearchJump={handleGlobalSearchRoute}
-                    onOpenAdditionalCurriculum={openAdditionalCurriculum}
-                  />
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-sky-200 rounded-2xl px-4 py-2.5 shadow-2xs">
+                      <button
+                        type="button"
+                        onClick={teacherCommonProps.onBackDashboard}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0b2358] hover:bg-[#1d4ed8] text-white text-xs font-black cursor-pointer"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                        <span>Back to Dashboard</span>
+                      </button>
+                      <span className="text-xs font-extrabold text-[#0b2358]">
+                        Student Reports &amp; Class Analytics
+                      </span>
+                    </div>
+                    <TeacherDashboard
+                      controlledTab="analytics"
+                      hideBackToOverviewBar
+                      onNavigateTab={handleNavigateTab}
+                      onGlobalSearchJump={handleGlobalSearchRoute}
+                      onOpenAdditionalCurriculum={openAdditionalCurriculum}
+                    />
+                  </div>
                 );
               }
               if (teacherSidebarId === 'homework') {
                 return (
-                  <TeacherDashboard
-                    controlledTab="assignments"
-                    hideBackToOverviewBar
-                    onNavigateTab={handleNavigateTab}
-                    onGlobalSearchJump={handleGlobalSearchRoute}
-                    onOpenAdditionalCurriculum={openAdditionalCurriculum}
-                  />
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-sky-200 rounded-2xl px-4 py-2.5 shadow-2xs">
+                      <button
+                        type="button"
+                        onClick={teacherCommonProps.onBackDashboard}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0b2358] hover:bg-[#1d4ed8] text-white text-xs font-black cursor-pointer"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                        <span>Back to Dashboard</span>
+                      </button>
+                      <span className="text-xs font-extrabold text-[#0b2358]">
+                        Homework Dispatch &amp; Evaluation
+                      </span>
+                    </div>
+                    <TeacherDashboard
+                      controlledTab="assignments"
+                      hideBackToOverviewBar
+                      onNavigateTab={handleNavigateTab}
+                      onGlobalSearchJump={handleGlobalSearchRoute}
+                      onOpenAdditionalCurriculum={openAdditionalCurriculum}
+                    />
+                  </div>
                 );
               }
               if (teacherSidebarId === 'teaching-resources') {
@@ -3062,7 +3130,7 @@ const AppContent: React.FC = () => {
                   <PortalHelpSupportWorkspace
                     onBackDashboard={teacherCommonProps.onBackDashboard}
                     onNavigateTab={handleNavigateTab}
-                    onOpenMembership={() => openMembershipWithPlan('premium')}
+                    onOpenMembership={openAllSubscriptionPlans}
                   />
                 );
               }
@@ -3071,6 +3139,7 @@ const AppContent: React.FC = () => {
                   onOpenSidebarSection={handlePortalSidebarSelect}
                   onNavigateTab={handleNavigateTab}
                   onOpenAuth={() => openAuthModalWithTab('teacher', 'teacher')}
+                  onOpenMembership={openAllSubscriptionPlans}
                   onSwitchToStudentView={() => {
                     setCurrentTab('dashboard-student-preview');
                     safeScrollToTop();
@@ -3201,8 +3270,11 @@ const AppContent: React.FC = () => {
                 if (currentStudent) {
                   return (
                     <StudentProfileView
-                      onOpenMembership={(plan, tc, tb) => openMembershipWithPlan(plan || 'premium', tc, tb)}
+                      onOpenMembership={(plan, tc, tb) =>
+                        openMembershipWithPlan(plan || 'premium', tc, tb, 'BOARD_CLASS', true)
+                      }
                       onNavigateTab={(t) => handleNavigateTab(t)}
+                      onBackDashboard={backToStudentHome}
                     />
                   );
                 }
@@ -3275,7 +3347,9 @@ const AppContent: React.FC = () => {
                   onSelectClass={setPublicClass}
                   onOpenSidebarSection={handlePortalSidebarSelect}
                   onNavigateTab={handleNavigateTab}
-                  onOpenMembership={(tc, tb) => openMembershipWithPlan('premium', tc, tb)}
+                  onOpenMembership={(tc, tb) =>
+                    openMembershipWithPlan('premium', tc, tb, 'BOARD_CLASS', true)
+                  }
                   onOpenAuth={(tab) => openAuthModalWithTab(tab || 'login', 'student')}
                 />
               );
@@ -3297,9 +3371,7 @@ const AppContent: React.FC = () => {
                     openAuthModalWithTab(role === 'student' ? 'login' : role, role);
                   }}
                   onOpenProfile={() => handleNavigateTab('profile')}
-                  onOpenMembership={() =>
-                    openMembershipWithPlan('premium', effectivePortalClass, effectivePortalBoard)
-                  }
+                  onOpenMembership={openAllSubscriptionPlans}
                   onOpenHelpSupport={() => handlePortalSidebarSelect('help-support')}
                   onGoPublicHome={() => {
                     speechService.stop();

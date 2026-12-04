@@ -132,6 +132,15 @@ html.tv-browser-detected .cv-auto-section {
   background: #d97706;
 }
 
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 /* Live Announcement Ticker (compositor-only transform + reduced-motion accessibility) */
 @keyframes msz-ticker-scroll {
   0% {

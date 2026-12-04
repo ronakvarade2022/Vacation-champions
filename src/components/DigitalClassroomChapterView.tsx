@@ -18,6 +18,8 @@ import {
   HelpCircle,
   Layers,
   Lightbulb,
+  Link2,
+  MonitorPlay,
   PlayCircle,
   Printer,
   RefreshCw,
@@ -26,6 +28,7 @@ import {
   Sparkles,
   Star,
   Target,
+  Trash2,
   Trophy,
   Volume2,
   Wand2,
@@ -45,15 +48,23 @@ import { speechService } from '../services/speechService';
 import { LessonAudioNarratorBar } from './LessonAudioNarratorBar';
 import { ChapterPresentationPlayer, SubjectVisualDiagramCard } from './ChapterPresentationAndVisuals';
 import { buildCompleteDigitalClassroomPackage } from '../data/studyLibrary/digitalClassroomEngine';
-import { parseEmbeddableVideoUrl } from '../data/studyLibrary/videoLessonsData';
+import {
+  getYouTubeWatchUrl,
+  parseEmbeddableVideoUrl,
+} from '../data/studyLibrary/videoLessonsData';
 import {
   printChapterStudySheetA4,
   printExamPaperA4,
   printTeacherWorksheetA4,
 } from '../utils/studyMaterialPdfExporter';
 import {
+  type ChapterLinkedVideoEntry,
   type ChapterWorkflowStepId,
+  CLASSROOM_VIDEO_UPDATED_EVENT,
+  getChapterLinkedVideo,
   getChapterWorkflowProgressMap,
+  removeChapterLinkedVideo,
+  saveChapterLinkedVideo,
   saveChapterTestLocalResult,
   toggleChapterWorkflowStep,
 } from '../utils/studyLibraryLocalStore';
@@ -249,6 +260,19 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
 
   const [activeWatchParaIdx, setActiveWatchParaIdx] = useState<number | null>(null);
   const [showSlidePlayer, setShowSlidePlayer] = useState<boolean>(false);
+  const [screenViewMode, setScreenViewMode] = useState<'youtube' | 'diagram'>('youtube');
+  const [showVideoLinkForm, setShowVideoLinkForm] = useState<boolean>(false);
+  const [linkedChapterVideo, setLinkedChapterVideo] = useState<ChapterLinkedVideoEntry | null>(() =>
+    getChapterLinkedVideo({
+      board,
+      classLevel,
+      subject,
+      chapterNumber: chapter.chapterNumber,
+    })
+  );
+  const [videoLinkInput, setVideoLinkInput] = useState<string>('');
+  const [videoLinkTitleInput, setVideoLinkTitleInput] = useState<string>('');
+  const [videoLinkError, setVideoLinkError] = useState<string | null>(null);
   const [conceptStepIdx, setConceptStepIdx] = useState<number>(0);
 
   // Practice / Quick MCQ Widget state
@@ -318,6 +342,18 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
     setCompletedSteps(readCompletedSteps(chapter.id, portalRole));
     setConceptStepIdx(0);
     setShowSlidePlayer(false);
+    setScreenViewMode('youtube');
+    setShowVideoLinkForm(false);
+    setVideoLinkError(null);
+    const savedLink = getChapterLinkedVideo({
+      board,
+      classLevel,
+      subject,
+      chapterNumber: chapter.chapterNumber,
+    });
+    setLinkedChapterVideo(savedLink);
+    setVideoLinkInput(savedLink?.videoUrl || '');
+    setVideoLinkTitleInput(savedLink?.title || '');
     setQuickPick(null);
     setQuickChecked(false);
     setSolutionSearch('');
@@ -334,7 +370,23 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
     setMatchFeedback(null);
     setDoubtInput('');
     setDoubtAnswer(null);
-  }, [chapter.id, portalRole, initialCard, initialStep]);
+  }, [chapter.id, chapter.chapterNumber, board, classLevel, subject, portalRole, initialCard, initialStep]);
+
+  useEffect(() => {
+    const syncLinkedVideo = () => {
+      const savedLink = getChapterLinkedVideo({
+        board,
+        classLevel,
+        subject,
+        chapterNumber: chapter.chapterNumber,
+      });
+      setLinkedChapterVideo(savedLink);
+    };
+    window.addEventListener(CLASSROOM_VIDEO_UPDATED_EVENT, syncLinkedVideo);
+    return () => {
+      window.removeEventListener(CLASSROOM_VIDEO_UPDATED_EVENT, syncLinkedVideo);
+    };
+  }, [board, classLevel, subject, chapter.chapterNumber]);
 
   const narrationLanguage = digitalPkg.mediumProfile.primaryNarrationLang;
 
@@ -358,9 +410,109 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
   );
 
   const resolvedVideoUrls = useMemo(() => {
-    const raw = videoLesson?.embedUrl || masterChapter.videoPrimer?.embedUrl || '';
+    if (linkedChapterVideo?.videoUrl) {
+      const parsedLinked = parseEmbeddableVideoUrl(linkedChapterVideo.videoUrl);
+      if (parsedLinked.embedUrl || parsedLinked.directVideoUrl) {
+        return parsedLinked;
+      }
+    }
+    const raw =
+      videoLesson?.embedUrl ||
+      videoLesson?.directVideoUrl ||
+      masterChapter.videoPrimer?.embedUrl ||
+      masterChapter.videoPrimer?.directVideoUrl ||
+      '';
     return raw ? parseEmbeddableVideoUrl(raw) : { embedUrl: '', directVideoUrl: '' };
-  }, [videoLesson?.embedUrl, masterChapter.videoPrimer?.embedUrl]);
+  }, [
+    linkedChapterVideo?.videoUrl,
+    videoLesson?.embedUrl,
+    videoLesson?.directVideoUrl,
+    masterChapter.videoPrimer?.embedUrl,
+    masterChapter.videoPrimer?.directVideoUrl,
+  ]);
+
+  const watchOnYouTubeUrl = useMemo(
+    () =>
+      getYouTubeWatchUrl(
+        linkedChapterVideo?.videoUrl ||
+          resolvedVideoUrls.embedUrl ||
+          videoLesson?.embedUrl ||
+          masterChapter.videoPrimer?.embedUrl
+      ),
+    [
+      linkedChapterVideo?.videoUrl,
+      resolvedVideoUrls.embedUrl,
+      videoLesson?.embedUrl,
+      masterChapter.videoPrimer?.embedUrl,
+    ]
+  );
+
+  const hasLoadedVideo = Boolean(
+    resolvedVideoUrls.directVideoUrl || resolvedVideoUrls.embedUrl
+  );
+
+  const activeVideoScreenTitle =
+    linkedChapterVideo?.title ||
+    videoLesson?.verifiedVideoTitle ||
+    videoLesson?.lessonTitle ||
+    chapter.chapterTitle;
+
+  const handleOpenVideoLinkForm = () => {
+    setVideoLinkError(null);
+    setVideoLinkInput(
+      linkedChapterVideo?.videoUrl ||
+        watchOnYouTubeUrl ||
+        resolvedVideoUrls.directVideoUrl ||
+        ''
+    );
+    setVideoLinkTitleInput(linkedChapterVideo?.title || '');
+    setShowVideoLinkForm(true);
+  };
+
+  const handleSaveLinkedVideo = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const cleanUrl = videoLinkInput.trim();
+    if (!cleanUrl) {
+      setVideoLinkError(
+        'Paste a valid YouTube link (e.g. https://www.youtube.com/watch?v=... or https://youtu.be/...).'
+      );
+      return;
+    }
+    const parsed = parseEmbeddableVideoUrl(cleanUrl);
+    if (!parsed.embedUrl && !parsed.directVideoUrl) {
+      setVideoLinkError(
+        'Invalid link format. Use a YouTube (youtube.com/watch?v=..., youtu.be/..., /shorts/...), Vimeo, or HTTPS MP4/WebM URL.'
+      );
+      return;
+    }
+    const saved = saveChapterLinkedVideo({
+      board,
+      classLevel,
+      subject,
+      chapterNumber: chapter.chapterNumber,
+      videoUrl: cleanUrl,
+      title: videoLinkTitleInput.trim() || undefined,
+      linkedByRole: portalRole,
+    });
+    setLinkedChapterVideo(saved);
+    setVideoLinkError(null);
+    setShowVideoLinkForm(false);
+    setScreenViewMode('youtube');
+  };
+
+  const handleRemoveLinkedVideo = () => {
+    removeChapterLinkedVideo({
+      board,
+      classLevel,
+      subject,
+      chapterNumber: chapter.chapterNumber,
+    });
+    setLinkedChapterVideo(null);
+    setVideoLinkInput('');
+    setVideoLinkTitleInput('');
+    setVideoLinkError(null);
+    setShowVideoLinkForm(false);
+  };
 
   const easyConceptSteps = useMemo(() => {
     const steps: {
@@ -727,11 +879,11 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
         </div>
       </div>
 
-      {/* 2. TEN TOP NUMBERED LEARNING STEP BUTTONS */}
+      {/* 2. HORIZONTAL 10 LEARNING SECTION BUTTONS DIRECTLY ABOVE BLACKBOARD */}
       <nav
         aria-label="Digital Classroom 10 Steps"
         data-testid="classroom-horizontal-sections"
-        className="grid grid-cols-2 sm:grid-cols-5 gap-2"
+        className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
       >
         {CLASSROOM_STEPS.map((st) => {
           const Icon = st.icon;
@@ -744,29 +896,27 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
               data-testid={`section-btn-${st.id}`}
               aria-pressed={isActive}
               onClick={() => selectStep(st.id)}
-              className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+              className={`shrink-0 flex items-center gap-2 px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
                 isActive
                   ? 'bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] border-[#1d4ed8] text-white shadow-md'
                   : 'bg-white hover:bg-sky-50 border-sky-200/90 text-slate-800 shadow-2xs'
               }`}
             >
-              <span className="flex items-center gap-2 min-w-0">
-                <span
-                  className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                    isActive
-                      ? 'bg-white/20 text-amber-300'
-                      : 'bg-sky-100 text-[#1d4ed8]'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                </span>
-                <span className="text-xs font-extrabold truncate">
-                  {st.num} {st.title}
-                </span>
+              <span
+                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                  isActive
+                    ? 'bg-white/20 text-amber-300'
+                    : 'bg-sky-100 text-[#1d4ed8]'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+              </span>
+              <span className="text-xs font-extrabold whitespace-nowrap">
+                {st.num}. {st.title}
               </span>
               {isDone && (
                 <CheckCircle2
-                  className={`w-4 h-4 shrink-0 ${
+                  className={`w-3.5 h-3.5 shrink-0 ${
                     isActive ? 'text-emerald-300' : 'text-emerald-600'
                   }`}
                 />
@@ -776,12 +926,12 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
         })}
       </nav>
 
-      {/* 3. CHAPTER MAIN STAGE + RIGHT QUICK TOOLS SIDEBAR */}
+      {/* 3. FULL-WIDTH CHAPTER BLACKBOARD STAGE */}
       <div ref={stageRef} className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Main Chapter Content Frame */}
+        {/* Main Full-Width Chapter Content Frame */}
         <div
           data-testid="tv-blackboard-frame"
-          className="lg:col-span-9 rounded-2xl bg-white border border-sky-200 shadow-sm overflow-hidden"
+          className="lg:col-span-12 rounded-2xl bg-white border border-sky-200 shadow-sm overflow-hidden"
         >
           {/* Chapter Title Strip */}
           <div className="bg-gradient-to-r from-[#1d4ed8] via-[#2563eb] to-[#0284c7] text-white px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
@@ -832,28 +982,59 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
                 />
 
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
-                  {/* Left: Verified Video OR Visual Diagram Stage */}
-                  <div className="md:col-span-6 rounded-2xl border border-slate-200 bg-slate-950/5 overflow-hidden flex flex-col justify-between">
-                    {resolvedVideoUrls.directVideoUrl || resolvedVideoUrls.embedUrl ? (
-                      <div className="aspect-video bg-slate-950">
-                        {resolvedVideoUrls.directVideoUrl ? (
-                          <video
-                            controls
-                            onEnded={() => markStepCompleted('introduction')}
-                            className="w-full h-full"
-                            src={resolvedVideoUrls.directVideoUrl}
-                          />
-                        ) : (
-                          <iframe
-                            src={resolvedVideoUrls.embedUrl}
-                            title={videoLesson?.lessonTitle || chapter.chapterTitle}
-                            className="w-full h-full border-0"
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                            allowFullScreen
-                          />
-                        )}
+                  {/* Left: Always-Visible YouTube Classroom Screen (with Concept Diagram Switcher & Link Video) */}
+                  <div
+                    data-testid="classroom-youtube-screen"
+                    className="md:col-span-6 rounded-2xl border border-slate-700/80 bg-slate-950 overflow-hidden flex flex-col justify-between shadow-sm"
+                  >
+                    {/* Screen Top Bar */}
+                    <div className="px-3.5 py-2 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-6 h-6 rounded-md bg-rose-600 text-white flex items-center justify-center shrink-0">
+                          <MonitorPlay className="w-3.5 h-3.5" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-black text-white truncate">
+                            YouTube Classroom Screen
+                          </div>
+                          <div className="text-[10px] font-bold text-sky-300 truncate">
+                            {hasLoadedVideo
+                              ? linkedChapterVideo
+                                ? 'Linked Video Active'
+                                : videoLesson?.verifiedVideoChannel || 'Chapter Video Loaded'
+                              : 'Screen Ready • Link Chapter Video'}
+                          </div>
+                        </div>
                       </div>
-                    ) : (
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setScreenViewMode('youtube')}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-black cursor-pointer transition-colors ${
+                            screenViewMode === 'youtube'
+                              ? 'bg-rose-600 text-white'
+                              : 'bg-slate-800 text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          YouTube Screen
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setScreenViewMode('diagram')}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-black cursor-pointer transition-colors ${
+                            screenViewMode === 'diagram'
+                              ? 'bg-[#2563eb] text-white'
+                              : 'bg-slate-800 text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          Diagram
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Screen Main Body */}
+                    {screenViewMode === 'diagram' ? (
                       <div className="p-3 bg-white flex-1">
                         <SubjectVisualDiagramCard
                           subject={subject}
@@ -865,21 +1046,163 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
                           narrationLanguage={narrationLanguage}
                         />
                       </div>
+                    ) : hasLoadedVideo ? (
+                      <div className="aspect-video bg-black">
+                        {resolvedVideoUrls.directVideoUrl ? (
+                          <video
+                            controls
+                            onEnded={() => markStepCompleted('introduction')}
+                            className="w-full h-full"
+                            src={resolvedVideoUrls.directVideoUrl}
+                          />
+                        ) : (
+                          <iframe
+                            data-testid="classroom-youtube-iframe"
+                            src={resolvedVideoUrls.embedUrl}
+                            title={activeVideoScreenTitle}
+                            className="w-full h-full border-0"
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                            referrerPolicy="strict-origin-when-cross-origin"
+                            allowFullScreen
+                          />
+                        )}
+                      </div>
+                    ) : (
+                      <div className="aspect-video bg-gradient-to-br from-slate-950 via-[#0f172a] to-[#1e1b4b] flex flex-col items-center justify-center text-center p-4 sm:p-6 gap-3">
+                        <div className="w-14 h-10 rounded-xl bg-rose-600 shadow-lg flex items-center justify-center text-white">
+                          <PlayCircle className="w-7 h-7" />
+                        </div>
+                        <div className="space-y-1">
+                          <p className="text-sm sm:text-base font-display font-black text-white">
+                            YouTube Video Screen Ready
+                          </p>
+                          <p className="text-[11px] sm:text-xs text-sky-200 max-w-sm">
+                            No video is linked yet for Ch {chapter.chapterNumber}: {chapter.chapterTitle}. Link any YouTube lesson URL below to play it here.
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            data-testid="classroom-link-video-btn"
+                            onClick={handleOpenVideoLinkForm}
+                            className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+                          >
+                            <Link2 className="w-3.5 h-3.5" />
+                            <span>Link YouTube Video</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setScreenViewMode('diagram')}
+                            className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold cursor-pointer"
+                          >
+                            View Concept Diagram
+                          </button>
+                        </div>
+                      </div>
                     )}
-                    <div className="px-3.5 py-2.5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="font-bold text-sky-200">
-                        {videoLesson?.durationLabel || 'Interactive Visual & Audio Lesson'}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowSlidePlayer((v) => !v);
-                          markStepCompleted('introduction');
-                        }}
-                        className="px-3 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black cursor-pointer"
+
+                    {/* Inline YouTube Linker Form */}
+                    {showVideoLinkForm && (
+                      <form
+                        onSubmit={handleSaveLinkedVideo}
+                        className="p-3.5 bg-slate-900 border-t border-slate-700 space-y-2.5"
                       >
-                        {showSlidePlayer ? 'Hide Slide Deck' : 'Open Visual Slides'}
-                      </button>
+                        <div className="text-[11px] font-black text-sky-200 uppercase tracking-wide">
+                          Link YouTube Video for Ch {chapter.chapterNumber}: {chapter.chapterTitle}
+                        </div>
+                        <input
+                          type="url"
+                          data-testid="classroom-link-video-input"
+                          value={videoLinkInput}
+                          onChange={(e) => {
+                            setVideoLinkInput(e.target.value);
+                            if (videoLinkError) setVideoLinkError(null);
+                          }}
+                          placeholder="Paste YouTube URL (https://www.youtube.com/watch?v=... or https://youtu.be/...)"
+                          className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-600 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-rose-500"
+                        />
+                        <input
+                          type="text"
+                          value={videoLinkTitleInput}
+                          onChange={(e) => setVideoLinkTitleInput(e.target.value)}
+                          placeholder="Optional video title (e.g., Chapter Concept Lecture)"
+                          className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-500"
+                        />
+                        {videoLinkError && (
+                          <p className="text-[11px] font-bold text-rose-300">{videoLinkError}</p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="submit"
+                            data-testid="classroom-link-video-save"
+                            className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-black cursor-pointer"
+                          >
+                            Link &amp; Load Video
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowVideoLinkForm(false);
+                              setVideoLinkError(null);
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          {linkedChapterVideo && (
+                            <button
+                              type="button"
+                              onClick={handleRemoveLinkedVideo}
+                              className="px-3 py-1.5 rounded-lg bg-rose-950/80 hover:bg-rose-900 border border-rose-700 text-rose-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer ml-auto"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>Unlink</span>
+                            </button>
+                          )}
+                        </div>
+                      </form>
+                    )}
+
+                    {/* Bottom Screen Footer Controls */}
+                    <div className="px-3.5 py-2.5 bg-slate-900 border-t border-slate-800 text-white flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-sky-200 truncate max-w-[200px]">
+                        {hasLoadedVideo
+                          ? activeVideoScreenTitle
+                          : videoLesson?.durationLabel || 'Interactive Visual & Audio Lesson'}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            showVideoLinkForm ? setShowVideoLinkForm(false) : handleOpenVideoLinkForm()
+                          }
+                          className="px-2.5 py-1 rounded-lg bg-rose-600/90 hover:bg-rose-500 text-white font-black inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Link2 className="w-3 h-3" />
+                          <span>{hasLoadedVideo ? 'Change Video' : 'Link Video'}</span>
+                        </button>
+                        {watchOnYouTubeUrl && (
+                          <a
+                            href={watchOnYouTubeUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-200 font-bold inline-flex items-center gap-1"
+                          >
+                            <span>YouTube</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowSlidePlayer((v) => !v);
+                            markStepCompleted('introduction');
+                          }}
+                          className="px-3 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black cursor-pointer"
+                        >
+                          {showSlidePlayer ? 'Hide Slides' : 'Open Visual Slides'}
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -1138,65 +1461,182 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
               <div className="space-y-4" data-testid="blackboard-content-video">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-base sm:text-lg font-display font-black text-[#0b2358]">
-                    4. Chapter Video &amp; Visual Slide Lesson
+                    4. Chapter YouTube Video &amp; Visual Slide Lesson
                   </h3>
-                  <button
-                    type="button"
-                    onClick={() => markStepCompleted('video')}
-                    className="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-black cursor-pointer"
-                  >
-                    Mark Video Watched
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        showVideoLinkForm ? setShowVideoLinkForm(false) : handleOpenVideoLinkForm()
+                      }
+                      className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Link2 className="w-3.5 h-3.5" />
+                      <span>{hasLoadedVideo ? 'Change YouTube Link' : 'Link YouTube Video'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => markStepCompleted('video')}
+                      className="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-black cursor-pointer"
+                    >
+                      Mark Video Watched
+                    </button>
+                  </div>
                 </div>
 
-                {resolvedVideoUrls.directVideoUrl || resolvedVideoUrls.embedUrl ? (
-                  <div className="rounded-2xl overflow-hidden border border-slate-300 bg-slate-950 aspect-video shadow-md">
-                    {resolvedVideoUrls.directVideoUrl ? (
-                      <video
-                        controls
-                        onEnded={() => markStepCompleted('video')}
-                        className="w-full h-full"
-                        src={resolvedVideoUrls.directVideoUrl}
-                      />
-                    ) : (
-                      <iframe
-                        src={resolvedVideoUrls.embedUrl}
-                        title={videoLesson?.lessonTitle || chapter.chapterTitle}
-                        className="w-full h-full border-0"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                        allowFullScreen
-                      />
+                <div
+                  data-testid="classroom-step4-youtube-screen"
+                  className="rounded-2xl overflow-hidden border border-slate-700 bg-slate-950 shadow-md"
+                >
+                  <div className="px-4 py-2.5 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2 text-white font-black">
+                      <span className="w-6 h-6 rounded-md bg-rose-600 text-white flex items-center justify-center shrink-0">
+                        <MonitorPlay className="w-3.5 h-3.5" />
+                      </span>
+                      <span>{activeVideoScreenTitle}</span>
+                    </div>
+                    {watchOnYouTubeUrl && (
+                      <a
+                        href={watchOnYouTubeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-sky-300 hover:text-white font-bold inline-flex items-center gap-1"
+                      >
+                        <span>Open on YouTube</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
                     )}
                   </div>
-                ) : (
-                  <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-4 space-y-2.5">
-                    <p className="text-xs sm:text-sm font-bold text-amber-950">
-                      An external video file has not been published for this specific chapter yet. Use the interactive Chapter Visual Slide Deck, Diagram &amp; Audio Narration below, or open the official Board / DIKSHA portal:
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {masterChapter.videoPrimer?.officialPortalUrl && (
-                        <a
-                          href={masterChapter.videoPrimer.officialPortalUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-black inline-flex items-center gap-1.5"
-                        >
-                          <span>Official Board Portal</span>
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </a>
-                      )}
-                      {masterChapter.videoPrimer?.dikshaSearchUrl && (
-                        <a
-                          href={masterChapter.videoPrimer.dikshaSearchUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-slate-900 text-xs font-black inline-flex items-center gap-1.5"
-                        >
-                          <span>Search on DIKSHA</span>
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </a>
+
+                  {hasLoadedVideo ? (
+                    <div className="aspect-video bg-black">
+                      {resolvedVideoUrls.directVideoUrl ? (
+                        <video
+                          controls
+                          onEnded={() => markStepCompleted('video')}
+                          className="w-full h-full"
+                          src={resolvedVideoUrls.directVideoUrl}
+                        />
+                      ) : (
+                        <iframe
+                          src={resolvedVideoUrls.embedUrl}
+                          title={activeVideoScreenTitle}
+                          className="w-full h-full border-0"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                          referrerPolicy="strict-origin-when-cross-origin"
+                          allowFullScreen
+                        />
                       )}
                     </div>
+                  ) : (
+                    <div className="aspect-video bg-gradient-to-br from-slate-950 via-[#0f172a] to-[#1e1b4b] flex flex-col items-center justify-center text-center p-5 gap-3">
+                      <div className="w-16 h-11 rounded-xl bg-rose-600 shadow-lg flex items-center justify-center text-white">
+                        <PlayCircle className="w-8 h-8" />
+                      </div>
+                      <div className="space-y-1">
+                        <p className="text-base font-display font-black text-white">
+                          YouTube Classroom Screen Ready
+                        </p>
+                        <p className="text-xs text-sky-200 max-w-md">
+                          No video is linked for this chapter yet. Click &ldquo;Link YouTube Video&rdquo; to attach a YouTube lesson URL, or open the official DIKSHA portal below.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleOpenVideoLinkForm}
+                        className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Link2 className="w-3.5 h-3.5" />
+                        <span>Link YouTube Video</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {showVideoLinkForm && (
+                    <form
+                      onSubmit={handleSaveLinkedVideo}
+                      className="p-4 bg-slate-900 border-t border-slate-700 space-y-2.5"
+                    >
+                      <div className="text-xs font-black text-sky-200">
+                        Paste YouTube URL for Chapter {chapter.chapterNumber}: {chapter.chapterTitle}
+                      </div>
+                      <input
+                        type="url"
+                        value={videoLinkInput}
+                        onChange={(e) => {
+                          setVideoLinkInput(e.target.value);
+                          if (videoLinkError) setVideoLinkError(null);
+                        }}
+                        placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/..."
+                        className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-600 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-rose-500"
+                      />
+                      <input
+                        type="text"
+                        value={videoLinkTitleInput}
+                        onChange={(e) => setVideoLinkTitleInput(e.target.value)}
+                        placeholder="Optional video title"
+                        className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-500"
+                      />
+                      {videoLinkError && (
+                        <p className="text-xs font-bold text-rose-300">{videoLinkError}</p>
+                      )}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="submit"
+                          className="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-black cursor-pointer"
+                        >
+                          Link &amp; Load Video
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowVideoLinkForm(false);
+                            setVideoLinkError(null);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        {linkedChapterVideo && (
+                          <button
+                            type="button"
+                            onClick={handleRemoveLinkedVideo}
+                            className="px-3 py-1.5 rounded-lg bg-rose-950/80 hover:bg-rose-900 border border-rose-700 text-rose-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer ml-auto"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>Unlink</span>
+                          </button>
+                        )}
+                      </div>
+                    </form>
+                  )}
+                </div>
+
+                {(masterChapter.videoPrimer?.officialPortalUrl ||
+                  masterChapter.videoPrimer?.dikshaSearchUrl) && (
+                  <div className="flex flex-wrap gap-2">
+                    {masterChapter.videoPrimer?.officialPortalUrl && (
+                      <a
+                        href={masterChapter.videoPrimer.officialPortalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-black inline-flex items-center gap-1.5"
+                      >
+                        <span>Official Board Portal</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+                    {masterChapter.videoPrimer?.dikshaSearchUrl && (
+                      <a
+                        href={masterChapter.videoPrimer.dikshaSearchUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-slate-900 text-xs font-black inline-flex items-center gap-1.5"
+                      >
+                        <span>Search on DIKSHA</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
                   </div>
                 )}
 
@@ -1757,13 +2197,16 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
           </div>
         </div>
 
-        {/* Right Quick Tools Card */}
-        <aside className="lg:col-span-3 rounded-2xl bg-white border border-sky-200 shadow-sm overflow-hidden">
-          <div className="bg-gradient-to-r from-[#1d4ed8] to-[#0284c7] text-white px-4 py-3 flex items-center gap-2">
-            <ClipboardCheck className="w-4 h-4 text-amber-300" />
-            <h3 className="text-sm font-display font-black">Quick Tools</h3>
+        {/* Quick Tools Horizontal Bar directly below Blackboard */}
+        <aside className="lg:col-span-12 rounded-2xl bg-white border border-sky-200 shadow-sm overflow-hidden">
+          <div className="bg-gradient-to-r from-[#1d4ed8] to-[#0284c7] text-white px-4 py-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ClipboardCheck className="w-4 h-4 text-amber-300" />
+              <h3 className="text-sm font-display font-black">Quick Classroom Tools</h3>
+            </div>
+            <span className="text-[11px] font-bold text-sky-100">One-click chapter actions</span>
           </div>
-          <div className="p-3 space-y-2.5">
+          <div className="p-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
             <button
               type="button"
               onClick={() => selectStep('worksheet')}

@@ -155,6 +155,55 @@ const VERIFIED_OFFICIAL_CHAPTER_VIDEOS: VerifiedChapterVideoEntry[] = [
   },
 ];
 
+export function extractYouTubeVideoId(rawUrl?: string): string | null {
+  const clean = String(rawUrl || '').trim();
+  if (!clean) return null;
+
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null;
+    }
+    const host = parsed.hostname.toLowerCase();
+
+    if (
+      host.includes('youtube.com') ||
+      host.includes('youtube-nocookie.com')
+    ) {
+      const watchId = parsed.searchParams.get('v');
+      const embedMatch = parsed.pathname.match(/\/embed\/([A-Za-z0-9_-]{6,15})/);
+      const shortsMatch = parsed.pathname.match(/\/shorts\/([A-Za-z0-9_-]{6,15})/);
+      const liveMatch = parsed.pathname.match(/\/live\/([A-Za-z0-9_-]{6,15})/);
+      const legacyMatch = parsed.pathname.match(/\/v\/([A-Za-z0-9_-]{6,15})/);
+      const vidId =
+        watchId ||
+        embedMatch?.[1] ||
+        shortsMatch?.[1] ||
+        liveMatch?.[1] ||
+        legacyMatch?.[1];
+      if (vidId && /^[A-Za-z0-9_-]{6,15}$/.test(vidId)) {
+        return vidId;
+      }
+    }
+
+    if (host === 'youtu.be' || host === 'www.youtu.be') {
+      const vidId = parsed.pathname.replace(/^\/+/, '').split('/')[0];
+      if (vidId && /^[A-Za-z0-9_-]{6,15}$/.test(vidId)) {
+        return vidId;
+      }
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+export function getYouTubeWatchUrl(rawUrl?: string): string | null {
+  const vidId = extractYouTubeVideoId(rawUrl);
+  return vidId ? `https://www.youtube.com/watch?v=${vidId}` : null;
+}
+
 export function parseEmbeddableVideoUrl(rawUrl?: string): {
   embedUrl?: string;
   directVideoUrl?: string;
@@ -162,26 +211,17 @@ export function parseEmbeddableVideoUrl(rawUrl?: string): {
   const clean = String(rawUrl || '').trim();
   if (!clean) return {};
 
+  const ytId = extractYouTubeVideoId(clean);
+  if (ytId) {
+    return { embedUrl: `https://www.youtube-nocookie.com/embed/${ytId}?rel=0` };
+  }
+
   try {
     const parsed = new URL(clean);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return {};
+    }
     const host = parsed.hostname.toLowerCase();
-
-    if (host.includes('youtube.com') || host.includes('youtube-nocookie.com')) {
-      const watchId = parsed.searchParams.get('v');
-      const embedMatch = parsed.pathname.match(/\/embed\/([A-Za-z0-9_-]{6,15})/);
-      const shortsMatch = parsed.pathname.match(/\/shorts\/([A-Za-z0-9_-]{6,15})/);
-      const vidId = watchId || embedMatch?.[1] || shortsMatch?.[1];
-      if (vidId && /^[A-Za-z0-9_-]{6,15}$/.test(vidId)) {
-        return { embedUrl: `https://www.youtube-nocookie.com/embed/${vidId}?rel=0` };
-      }
-    }
-
-    if (host === 'youtu.be') {
-      const vidId = parsed.pathname.replace(/^\/+/, '').split('/')[0];
-      if (vidId && /^[A-Za-z0-9_-]{6,15}$/.test(vidId)) {
-        return { embedUrl: `https://www.youtube-nocookie.com/embed/${vidId}?rel=0` };
-      }
-    }
 
     if (host.includes('vimeo.com')) {
       const match = parsed.pathname.match(/\/(\d{6,12})/);
@@ -190,7 +230,7 @@ export function parseEmbeddableVideoUrl(rawUrl?: string): {
       }
     }
 
-    if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(clean)) {
+    if (parsed.protocol === 'https:' && /\.(mp4|webm|ogg)(\?.*)?$/i.test(clean)) {
       return { directVideoUrl: clean };
     }
   } catch {
@@ -318,3 +358,124 @@ export function getVideoLessonsForSubject(
     };
   });
 }
+
+export interface CmsVideoCandidate {
+  title?: string;
+  subject?: string;
+  materialCategory?: string;
+  payload?: {
+    subject?: string;
+    materialCategory?: string;
+    chapterNumber?: number;
+    videoUrl?: string;
+    externalUrl?: string;
+  };
+}
+
+export interface LinkedChapterVideoCandidate {
+  videoUrl: string;
+  title?: string;
+  linkedByRole?: 'student' | 'teacher';
+}
+
+export function resolveEffectiveVideoLesson(params: {
+  baseVideoLesson: EducationalVideoLesson | null;
+  cmsItems?: CmsVideoCandidate[];
+  linkedVideo?: LinkedChapterVideoCandidate | null;
+  subject: SubjectName | string;
+  chapterNumber: number;
+}): EducationalVideoLesson | null {
+  const { baseVideoLesson, cmsItems, linkedVideo, subject, chapterNumber } = params;
+
+  if (linkedVideo?.videoUrl) {
+    const parsedLinked = parseEmbeddableVideoUrl(linkedVideo.videoUrl);
+    if (parsedLinked.embedUrl || parsedLinked.directVideoUrl) {
+      return {
+        ...(baseVideoLesson || {
+          id: `VID-LINKED-${String(subject).toUpperCase()}-CH${chapterNumber}`,
+          board: 'CBSE',
+          classLevel: 'Class 5',
+          subject: subject as SubjectName,
+          chapterNumber,
+          chapterTitle: linkedVideo.title || `Chapter ${chapterNumber}`,
+          lessonTitle: linkedVideo.title || `Video Lesson ${chapterNumber}`,
+          durationLabel: 'YouTube Video Lesson',
+          mediums: ['English'],
+          providerName:
+            linkedVideo.linkedByRole === 'teacher'
+              ? 'Teacher-Linked YouTube Video'
+              : 'Classroom Linked YouTube Video',
+          officialVideoPortalUrl: 'https://diksha.gov.in/explore',
+          dikshaSearchUrl: 'https://diksha.gov.in/explore',
+          learningObjectives: [],
+          lessonOutline: [],
+          keyTakeaway: 'Linked classroom YouTube video ready for playback.',
+        }),
+        embedUrl: parsedLinked.embedUrl,
+        directVideoUrl: parsedLinked.directVideoUrl,
+        verifiedVideoTitle:
+          linkedVideo.title ||
+          baseVideoLesson?.verifiedVideoTitle ||
+          baseVideoLesson?.lessonTitle ||
+          `Chapter ${chapterNumber} Video Lesson`,
+        verifiedVideoChannel:
+          linkedVideo.linkedByRole === 'teacher'
+            ? 'Teacher-Linked YouTube Video'
+            : 'Classroom Linked YouTube Video',
+        embeddingUnavailableReason: undefined,
+      };
+    }
+  }
+
+  if (Array.isArray(cmsItems) && cmsItems.length > 0) {
+    const matchingCmsVideo = cmsItems.find((docItem) => {
+      const p = docItem.payload;
+      const cat = docItem.materialCategory || p?.materialCategory;
+      const sub = docItem.subject || p?.subject;
+      const chNum = p?.chapterNumber;
+      return (
+        cat === 'video' &&
+        (!sub || sub === subject) &&
+        (!chNum || Number(chNum) === chapterNumber) &&
+        Boolean(p?.videoUrl || p?.externalUrl)
+      );
+    });
+    if (matchingCmsVideo) {
+      const cmsParsed = parseEmbeddableVideoUrl(
+        matchingCmsVideo.payload?.videoUrl || matchingCmsVideo.payload?.externalUrl
+      );
+      if (cmsParsed.embedUrl || cmsParsed.directVideoUrl) {
+        return {
+          ...(baseVideoLesson || {
+            id: `VID-CMS-${String(subject).toUpperCase()}-CH${chapterNumber}`,
+            board: 'CBSE',
+            classLevel: 'Class 5',
+            subject: subject as SubjectName,
+            chapterNumber,
+            chapterTitle: matchingCmsVideo.title || `Chapter ${chapterNumber}`,
+            lessonTitle: matchingCmsVideo.title || `Video Lesson ${chapterNumber}`,
+            durationLabel: 'YouTube Video Lesson',
+            mediums: ['English'],
+            providerName: 'Admin-Published Verified Video',
+            officialVideoPortalUrl: 'https://diksha.gov.in/explore',
+            dikshaSearchUrl: 'https://diksha.gov.in/explore',
+            learningObjectives: [],
+            lessonOutline: [],
+            keyTakeaway: 'Published curriculum video ready for playback.',
+          }),
+          embedUrl: cmsParsed.embedUrl,
+          directVideoUrl: cmsParsed.directVideoUrl,
+          verifiedVideoTitle:
+            matchingCmsVideo.title ||
+            baseVideoLesson?.verifiedVideoTitle ||
+            baseVideoLesson?.lessonTitle,
+          verifiedVideoChannel: 'Admin-Published Verified Video',
+          embeddingUnavailableReason: undefined,
+        };
+      }
+    }
+  }
+
+  return baseVideoLesson;
+}
+

@@ -17,10 +17,12 @@ import {
   LogIn,
   MonitorPlay,
   PenTool,
+  Search,
   SlidersHorizontal,
   Sparkles,
   Star,
   Trophy,
+  X,
   Zap,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
@@ -66,6 +68,7 @@ export const StudentPortalHome: React.FC<StudentPortalHomeProps> = ({
   } = useApp();
 
   const [showBoardSwitcher, setShowBoardSwitcher] = useState(false);
+  const [cardQuery, setCardQuery] = useState('');
 
   const effectiveBoard = currentStudent ? currentStudent.board || selectedBoard : selectedBoard;
   const effectiveClass = currentStudent ? currentStudent.classLevel : selectedClass;
@@ -225,6 +228,22 @@ export const StudentPortalHome: React.FC<StudentPortalHomeProps> = ({
     { id: 'shivaji', title: 'Shivaji Maharaj', badge: '50 Chapters', tab: 'shivaji' },
   ];
 
+  const normalizedCardQuery = cardQuery.trim().toLowerCase();
+  const filteredQuickCards = normalizedCardQuery
+    ? quickAccessCards.filter(
+        (c) =>
+          c.title.toLowerCase().includes(normalizedCardQuery) ||
+          c.desc.toLowerCase().includes(normalizedCardQuery)
+      )
+    : quickAccessCards;
+  const filteredSpecialCards = normalizedCardQuery
+    ? specialProgramCards.filter(
+        (sp) =>
+          sp.title.toLowerCase().includes(normalizedCardQuery) ||
+          sp.badge.toLowerCase().includes(normalizedCardQuery)
+      )
+    : specialProgramCards;
+
   return (
     <div className="space-y-5" data-testid="student-portal-dashboard">
       {/* Guest Sign-in Notice if visitor */}
@@ -289,6 +308,15 @@ export const StudentPortalHome: React.FC<StudentPortalHomeProps> = ({
               >
                 <span>Start Learning</span>
                 <ArrowRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                data-testid="student-dashboard-subscription-btn"
+                onClick={() => onOpenMembership(effectiveClass, effectiveBoard)}
+                className="px-4 py-2.5 rounded-full bg-[#0b2358] hover:bg-[#1d4ed8] text-amber-300 font-black text-xs sm:text-sm shadow-sm inline-flex items-center gap-1.5 cursor-pointer transition-all"
+              >
+                <Crown className="w-4 h-4" />
+                <span>Subscription Plans</span>
               </button>
               <button
                 type="button"
@@ -405,48 +433,37 @@ export const StudentPortalHome: React.FC<StudentPortalHomeProps> = ({
         </div>
       </div>
 
-      {/* DAILY ACTIVITY ZONE — Featured Dashboard Card with Official Icon */}
-      <section
-        data-testid="student-daily-activity-zone-banner"
-        className="rounded-2xl bg-gradient-to-r from-[#0f172a] via-[#1e3a8a] to-[#0284c7] text-white p-4 sm:p-5 shadow-md border border-sky-300/30"
-      >
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-            <DashboardCardIcon id="daily-activity" title="DAILY ACTIVITY ZONE" size="md" />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="px-2.5 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[10px] font-black uppercase tracking-wider">
-                  20 Fresh Activities Daily
-                </span>
-                <span className="text-[11px] font-bold text-sky-200">
-                  {getBoardShortLabel(effectiveBoard)} · {effectiveClass} · {effectiveMedium} Medium
-                </span>
-              </div>
-              <h2 className="text-base sm:text-lg font-display font-black tracking-tight mt-1">
-                DAILY ACTIVITY ZONE
-              </h2>
-              <p className="text-xs text-sky-100 mt-0.5 leading-relaxed">
-                Practice 20 mixed interactive tasks across Math, Languages, Science labs, Map puzzles, Money &amp; Logic — refreshed every day.
-              </p>
+      {/* MIDDLE ROW: 12 Quick Access Cards + Quick Links Sidebar */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+        {/* 12 Quick-Access Portal Cards + Clean Search Filter */}
+        <div className="xl:col-span-9 space-y-4">
+          <div className="bg-white rounded-2xl border border-sky-200 px-3.5 py-2.5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <span className="text-xs font-display font-black text-[#0b2358]">
+              Student Dashboard Sections ({filteredQuickCards.length})
+            </span>
+            <div className="relative w-full sm:w-72">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={cardQuery}
+                onChange={(e) => setCardQuery(e.target.value)}
+                placeholder="Search sections (Subjects, Quiz, Daily Activity...)"
+                className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-blue-500"
+              />
+              {cardQuery && (
+                <button
+                  type="button"
+                  onClick={() => setCardQuery('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => onOpenSidebarSection('daily-activity-zone')}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-amber-300 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm shadow-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <span>Start Today&apos;s 20 Activities</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
-      </section>
 
-      {/* MIDDLE ROW: 12 Quick Access Cards + Today's Activity & Quick Links Sidebar */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-        {/* 12 Quick-Access Portal Cards */}
-        <div className="xl:col-span-9 space-y-4">
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-            {quickAccessCards.map((card) => {
+            {filteredQuickCards.map((card) => {
               const Icon = card.icon;
               const customArtId = (card as { customArtworkId?: string }).customArtworkId;
               return (
@@ -480,6 +497,7 @@ export const StudentPortalHome: React.FC<StudentPortalHomeProps> = ({
           </div>
 
           {/* Special Learning Programmes & Extra Courses Strip */}
+          {filteredSpecialCards.length > 0 && (
           <div className="rounded-2xl bg-white border border-sky-200 p-4 shadow-xs space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -497,7 +515,7 @@ export const StudentPortalHome: React.FC<StudentPortalHomeProps> = ({
               </button>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              {specialProgramCards.map((sp) => (
+              {filteredSpecialCards.map((sp) => (
                 <button
                   key={sp.id}
                   type="button"
@@ -513,37 +531,11 @@ export const StudentPortalHome: React.FC<StudentPortalHomeProps> = ({
               ))}
             </div>
           </div>
+          )}
         </div>
 
-        {/* Right Rail: Today's Activity & Quick Links */}
+        {/* Right Rail: Quick Links */}
         <div className="xl:col-span-3 space-y-4">
-          {/* Today's Activity */}
-          <div className="rounded-2xl bg-white border border-sky-200 shadow-sm overflow-hidden">
-            <div className="bg-gradient-to-r from-[#1d4ed8] to-[#0284c7] text-white px-4 py-2.5 flex items-center gap-2">
-              <Star className="w-4 h-4 text-amber-300 fill-amber-300" />
-              <h2 className="text-sm font-display font-black">Daily Activity Zone</h2>
-            </div>
-            <div className="p-4 text-center space-y-3">
-              <div className="flex justify-center">
-                <DashboardCardIcon id="daily-activity" title="DAILY ACTIVITY ZONE" size="sm" />
-              </div>
-              <div>
-                <div className="text-sm font-display font-black text-slate-900">
-                  20 Daily Learning Tasks
-                </div>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  Daily {effectiveClass} practice challenge &amp; streak builder
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onOpenSidebarSection('daily-activity-zone')}
-                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] hover:from-[#1d4ed8] hover:to-[#1e40af] text-white text-xs font-black cursor-pointer shadow-sm"
-              >
-                Open Daily Activity Zone
-              </button>
-            </div>
-          </div>
 
           {/* Quick Links */}
           <div className="rounded-2xl bg-white border border-sky-200 shadow-sm overflow-hidden">
@@ -614,7 +606,7 @@ export const StudentPortalHome: React.FC<StudentPortalHomeProps> = ({
               >
                 <span className="flex items-center gap-2">
                   <Crown className="w-4 h-4 text-amber-600" />
-                  <span>Subscriptions (₹99/Yr)</span>
+                  <span>All Subscription Plans</span>
                 </span>
                 <ArrowRight className="w-3.5 h-3.5 text-amber-700" />
               </button>

@@ -18,6 +18,7 @@ import {
   ChevronRight,
   ClipboardList,
   Clock,
+  Crown,
   Flame,
   HeartHandshake,
   Link2,
@@ -66,6 +67,7 @@ function readJson<T>(key: string, fallback: T): T {
 
 export interface ParentZoneViewProps {
   onNavigateTab: (tab: string) => void;
+  onOpenMembership?: () => void;
   onOpenAuth?: (tab?: 'login' | 'parent' | 'register', registerRole?: 'student' | 'parent') => void;
   onBackHome: () => void;
   activeSidebarSection?: string;
@@ -75,6 +77,7 @@ export interface ParentZoneViewProps {
 
 export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
   onNavigateTab,
+  onOpenMembership,
   onOpenAuth,
   onBackHome,
   activeSidebarSection,
@@ -308,75 +311,88 @@ export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
       className={portalShellIntegrated ? 'space-y-5' : 'max-w-7xl mx-auto px-3 sm:px-6 py-6 space-y-6'}
       data-testid="parent-portal-workspace"
     >
-      {/* Parent Welcome Banner matching Image 1 */}
-      <div className="rounded-2xl bg-gradient-to-r from-[#bfe2ff] via-[#dff0ff] to-[#e9f7ff] border border-sky-200 p-5 sm:p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            {!portalShellIntegrated && (
+      {/* Parent Welcome Banner & Scoped Search Bar (Shown STRICTLY on Dashboard Overview) */}
+      {activeSection === 'dashboard' && (
+        <>
+          <div className="rounded-2xl bg-gradient-to-r from-[#bfe2ff] via-[#dff0ff] to-[#e9f7ff] border border-sky-200 p-5 sm:p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {!portalShellIntegrated && (
+                  <button
+                    type="button"
+                    onClick={onBackHome}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0b2358] text-white text-xs font-extrabold cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Back to Home</span>
+                  </button>
+                )}
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1d4ed8] text-white text-[11px] font-black">
+                  <HeartHandshake className="w-3.5 h-3.5" />
+                  <span>Parent Portal • Authorized Child View</span>
+                </span>
+                {activeChild && (
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-black">
+                    Child: {activeChild.name} ({activeChild.classLevel})
+                  </span>
+                )}
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-display font-black text-[#0b2358] tracking-tight">
+                Stay Connected... Track Your Child&apos;s Learning Journey
+              </h1>
+              <p className="text-xs sm:text-sm font-semibold text-slate-700 max-w-2xl">
+                Monitor attendance, homework feedback, daily learning activities, school circulars, and printable progress reports in one family dashboard.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {linkedChildren.length > 0 && (
+                <select
+                  aria-label="Select linked child"
+                  value={activeChild?.id || ''}
+                  onChange={(e) => setSelectedChildId(e.target.value)}
+                  className="bg-white text-slate-900 text-xs font-black rounded-xl px-3 py-2.5 border border-sky-300 cursor-pointer"
+                >
+                  {linkedChildren.map((child) => (
+                    <option key={child.id} value={child.id}>
+                      {child.name} ({child.board || 'MH'} · {child.classLevel})
+                    </option>
+                  ))}
+                </select>
+              )}
               <button
                 type="button"
-                onClick={onBackHome}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0b2358] text-white text-xs font-extrabold cursor-pointer"
+                onClick={() => setActiveSection('learning-progress')}
+                className="px-4 sm:px-5 py-2.5 rounded-full bg-gradient-to-r from-[#f59e0b] to-[#eab308] hover:from-[#d97706] hover:to-[#ca8a04] text-slate-950 text-xs sm:text-sm font-black inline-flex items-center gap-1.5 cursor-pointer shadow-md"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back to Home</span>
+                <span>View Progress</span>
+                <ArrowRight className="w-4 h-4" />
               </button>
-            )}
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1d4ed8] text-white text-[11px] font-black">
-              <HeartHandshake className="w-3.5 h-3.5" />
-              <span>Parent Portal • Authorized Child View</span>
-            </span>
-            {activeChild && (
-              <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-black">
-                Child: {activeChild.name} ({activeChild.classLevel})
-              </span>
-            )}
+              {onOpenMembership && (
+                <button
+                  type="button"
+                  data-testid="parent-dashboard-subscription-btn"
+                  onClick={onOpenMembership}
+                  className="px-4 py-2.5 rounded-xl bg-[#0b2358] hover:bg-[#1d4ed8] text-amber-300 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+                >
+                  <Crown className="w-3.5 h-3.5" />
+                  <span>Subscription Plans</span>
+                </button>
+              )}
+              {!isParentPortalAuthorized && onOpenAuth && (
+                <button
+                  type="button"
+                  onClick={() => onOpenAuth('parent')}
+                  className="px-4 py-2.5 rounded-xl bg-white hover:bg-sky-50 border border-sky-300 text-[#0b2358] text-xs font-black cursor-pointer"
+                >
+                  Parent Login
+                </button>
+              )}
+            </div>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-display font-black text-[#0b2358] tracking-tight">
-            Stay Connected... Track Your Child&apos;s Learning Journey
-          </h1>
-          <p className="text-xs sm:text-sm font-semibold text-slate-700 max-w-2xl">
-            Monitor attendance, homework feedback, daily learning activities, school circulars, and printable progress reports in one family dashboard.
-          </p>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          {linkedChildren.length > 0 && (
-            <select
-              aria-label="Select linked child"
-              value={activeChild?.id || ''}
-              onChange={(e) => setSelectedChildId(e.target.value)}
-              className="bg-white text-slate-900 text-xs font-black rounded-xl px-3 py-2.5 border border-sky-300 cursor-pointer"
-            >
-              {linkedChildren.map((child) => (
-                <option key={child.id} value={child.id}>
-                  {child.name} ({child.board || 'MH'} · {child.classLevel})
-                </option>
-              ))}
-            </select>
-          )}
-          <button
-            type="button"
-            onClick={() => setActiveSection('learning-progress')}
-            className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#f59e0b] to-[#eab308] hover:from-[#d97706] hover:to-[#ca8a04] text-slate-950 text-xs sm:text-sm font-black inline-flex items-center gap-1.5 cursor-pointer shadow-md"
-          >
-            <span>View Progress</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-          {!isParentPortalAuthorized && onOpenAuth && (
-            <button
-              type="button"
-              onClick={() => onOpenAuth('parent')}
-              className="px-4 py-2.5 rounded-xl bg-[#0b2358] hover:bg-[#1d4ed8] text-white text-xs font-black cursor-pointer"
-            >
-              Parent Login
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Parent Portal Scoped Search Bar */}
-      <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
+          {/* Parent Portal Scoped Search Bar */}
+          <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <span className="text-[10px] font-black uppercase tracking-wider text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full">
@@ -649,7 +665,9 @@ export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
             </div>
           );
         })()}
-      </div>
+          </div>
+        </>
+      )}
 
       {/* Sub-navigation Tabs (compact pill row; hides duplicate nav when inside sidebar shell unless non-dashboard drilldown) */}
       {!portalShellIntegrated && (
@@ -1091,8 +1109,9 @@ export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
                   </div>
                 </div>
 
-                {/* Homework + Subject Mastery */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                {/* Homework (Dedicated full-width when activeSection==='homework') + Subject Mastery */}
+                <div className={`grid grid-cols-1 ${activeSection === 'learning-progress' ? 'lg:grid-cols-2' : ''} gap-5`}>
+                  {(activeSection === 'homework' || activeSection === 'learning-progress') && (
                   <div className="bg-white rounded-3xl p-5 border border-slate-200 shadow-xs space-y-3">
                     <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
                       <ClipboardList className="w-4 h-4 text-teal-600" />
@@ -1101,7 +1120,7 @@ export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
                     {childStats.assignments.length === 0 ? (
                       <p className="text-xs text-slate-500">No homework items assigned yet.</p>
                     ) : (
-                      <div className="space-y-2.5 max-h-72 overflow-y-auto">
+                      <div className="space-y-2.5 max-h-80 overflow-y-auto">
                         {childStats.assignments.map((a) => (
                           <div key={a.id} className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-1">
                             <div className="flex items-center justify-between gap-2">
@@ -1124,7 +1143,9 @@ export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
                       </div>
                     )}
                   </div>
+                  )}
 
+                  {(activeSection === 'reports' || activeSection === 'learning-progress') && (
                   <div className="bg-white rounded-3xl p-5 border border-slate-200 shadow-xs space-y-3">
                     <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
                       <Award className="w-4 h-4 text-amber-500" />
@@ -1142,7 +1163,7 @@ export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
                         </button>
                       </div>
                     ) : (
-                      <div className="space-y-2 max-h-72 overflow-y-auto">
+                      <div className="space-y-2 max-h-80 overflow-y-auto">
                         {childStats.subjectEntries.map(([subjKey, prog]) => (
                           <div key={subjKey} className="p-3 rounded-2xl bg-indigo-50/60 border border-indigo-200 text-xs flex items-center justify-between gap-2">
                             <div>
@@ -1159,6 +1180,7 @@ export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
                       </div>
                     )}
                   </div>
+                  )}
                 </div>
               </div>
             )
@@ -1166,18 +1188,19 @@ export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
         </div>
       )}
 
-      {/* TAB 2: PARENTING & HOME-LEARNING MATERIALS */}
+      {/* TAB 2: PARENTING & HOME-LEARNING MATERIALS (Horizontal Guide Strip + Full-Screen Reading Content) */}
       {parentTab === 'materials' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-4 space-y-3">
-            <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-2.5">
-              <label className="block text-[11px] font-black uppercase text-slate-500">
-                Filter by Student Age / Stage
-              </label>
+        <div className="space-y-4">
+          <div className="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-black uppercase tracking-wider text-rose-800">
+                Parenting &amp; Daily Learning Guides ({filteredGuides.length})
+              </span>
               <select
+                aria-label="Filter by student stage"
                 value={stageFilter}
                 onChange={(e) => setStageFilter(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 cursor-pointer"
+                className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 cursor-pointer"
               >
                 <option value="All">All Stages (Classes 1–10)</option>
                 <option value="All Ages (Classes 1–10)">All Ages Essentials</option>
@@ -1185,32 +1208,38 @@ export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
                 <option value="Middle Years (Classes 5–7)">Middle Years (Classes 5–7)</option>
                 <option value="Board Prep (Classes 8–10)">Board Prep (Classes 8–10)</option>
               </select>
+            </div>
 
-              <div className="space-y-2 pt-1">
-                {filteredGuides.map((g) => (
+            <div
+              role="tablist"
+              aria-label="Parenting Guides horizontal navigation"
+              data-testid="parent-guides-horizontal-nav"
+              className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
+            >
+              {filteredGuides.map((g) => {
+                const isSel = selectedGuide.id === g.id;
+                return (
                   <button
                     key={g.id}
                     type="button"
+                    role="tab"
+                    aria-selected={isSel}
                     onClick={() => setSelectedGuide(g)}
-                    className={`group w-full p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
-                      selectedGuide.id === g.id
-                        ? 'bg-rose-50 border-rose-400 shadow-2xs'
-                        : 'bg-white hover:bg-slate-50 border-slate-200'
+                    className={`shrink-0 px-3 py-2 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap ${
+                      isSel
+                        ? 'bg-[#0b2358] border-[#0b2358] text-white shadow-sm'
+                        : 'bg-slate-50 hover:bg-rose-50 border-slate-200 text-slate-800'
                     }`}
                   >
                     <DashboardCardIcon id={g.id} title={`${g.category} ${g.title}`} size="xs" />
-                    <div className="min-w-0">
-                      <span className="text-[10px] font-black text-rose-800 uppercase block">{g.category}</span>
-                      <div className="text-xs font-black text-slate-900 leading-snug">{g.title}</div>
-                      <div className="text-[10px] text-slate-500 font-medium">{g.stage}</div>
-                    </div>
+                    <span className="text-xs font-black">{g.title}</span>
                   </button>
-                ))}
-              </div>
+                );
+              })}
             </div>
           </div>
 
-          <div className="lg:col-span-8 bg-white rounded-3xl p-6 border border-slate-200 shadow-xs space-y-5">
+          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-xs space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
               <div className="space-y-1">
                 <span className="text-[11px] font-black uppercase text-rose-700">
@@ -1252,7 +1281,7 @@ export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
               <h3 className="text-xs font-black uppercase text-slate-700">Research-Backed Principles</h3>
               <ul className="space-y-2">
                 {selectedGuide.keyPrinciples.map((p, i) => (
-                  <li key={i} className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-800 font-medium">
+                  <li key={i} className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-800 font-medium">
                     {p}
                   </li>
                 ))}
@@ -1261,7 +1290,7 @@ export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
 
             <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2">
               <h3 className="text-xs font-black uppercase text-emerald-950">Parent Weekly Checklist</h3>
-              <ul className="space-y-1.5 text-xs text-emerald-900 font-bold">
+              <ul className="space-y-1.5 text-xs sm:text-sm text-emerald-900 font-bold">
                 {selectedGuide.actionableChecklist.map((c, i) => (
                   <li key={i} className="flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -1283,7 +1312,7 @@ export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
               <p className="text-[11px] font-bold text-slate-700">
                 Materials: {selectedGuide.weeklyHomeActivity.materials}
               </p>
-              <ol className="list-decimal pl-5 space-y-1 text-xs text-slate-800">
+              <ol className="list-decimal pl-5 space-y-1 text-xs sm:text-sm text-slate-800">
                 {selectedGuide.weeklyHomeActivity.steps.map((s, i) => (
                   <li key={i}>{s}</li>
                 ))}

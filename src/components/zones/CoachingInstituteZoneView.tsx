@@ -28,6 +28,7 @@ import {
   ClipboardCheck,
   Clock,
   CreditCard,
+  Crown,
   Download,
   Eye,
   EyeOff,
@@ -107,6 +108,7 @@ export interface CoachingInstituteZoneViewProps {
   onOpenAuth?: (tab?: 'login' | 'teacher' | 'institute_admin' | 'register', registerRole?: 'student' | 'institute_admin') => void;
   onOpenCoreSkillLab?: (programId: 'vedic-maths' | 'abacus' | 'phonics') => void;
   onBackHome: () => void;
+  onOpenMembership?: () => void;
   activeSidebarSection?: string;
   onSelectSidebarSection?: (sectionId: string) => void;
   portalShellIntegrated?: boolean;
@@ -120,6 +122,7 @@ export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps>
   onOpenAuth,
   onOpenCoreSkillLab,
   onBackHome,
+  onOpenMembership,
   activeSidebarSection,
   onSelectSidebarSection,
   portalShellIntegrated = false,
@@ -544,25 +547,19 @@ export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps>
       className={portalShellIntegrated ? 'space-y-5' : 'max-w-7xl mx-auto px-3 sm:px-6 py-6 space-y-6'}
       data-testid="institute-portal-workspace"
     >
-      {/* Image-1 Institute Welcome Banner */}
+      {/* Image-1 Institute Welcome Banner (Only on Dashboard Overview) */}
+      {activeSection === 'dashboard' && !selectedProgram && (
       <div className="rounded-2xl bg-gradient-to-r from-[#bfe2ff] via-[#dff0ff] to-[#e9f7ff] border border-sky-200 p-5 sm:p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            {(!portalShellIntegrated || selectedProgram) && (
+            {!portalShellIntegrated && (
               <button
                 type="button"
-                onClick={() => {
-                  if (selectedProgram) {
-                    setSelectedProgram(null);
-                    setLoadedCurriculum(null);
-                  } else {
-                    onBackHome();
-                  }
-                }}
+                onClick={onBackHome}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0b2358] text-white text-xs font-extrabold cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>{selectedProgram ? 'All 18 Skill Programs' : 'Back to Home'}</span>
+                <span>Back to Home</span>
               </button>
             )}
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1d4ed8] text-white text-[11px] font-black">
@@ -574,16 +571,12 @@ export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps>
             </span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-display font-black text-[#0b2358] tracking-tight">
-            {selectedProgram
-              ? `${selectedProgram.number}. ${selectedProgram.title}`
-              : activeInstitute
+            {activeInstitute
               ? activeInstitute.instituteName
               : 'Build Knowledge... Build Success...'}
           </h1>
           <p className="text-xs sm:text-sm font-semibold text-slate-700 max-w-2xl">
-            {selectedProgram
-              ? selectedProgram.tagline
-              : 'Manage coaching batches, student admissions, faculty, fee ledgers, and 18 verified Abacus, Vedic Maths, Phonics, Coding & Skill programs.'}
+            Manage coaching batches, student admissions, faculty, fee ledgers, and 18 verified Abacus, Vedic Maths, Phonics, Coding &amp; Skill programs.
           </p>
         </div>
 
@@ -610,9 +603,20 @@ export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps>
             }}
             className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#f59e0b] to-[#eab308] hover:from-[#d97706] hover:to-[#ca8a04] text-slate-950 text-xs sm:text-sm font-black inline-flex items-center gap-1.5 cursor-pointer shadow-md"
           >
-            <span>View Details</span>
+            <span>Explore 18 Programs</span>
             <ArrowRight className="w-4 h-4" />
           </button>
+          {onOpenMembership && (
+            <button
+              type="button"
+              data-testid="institute-dashboard-subscription-btn"
+              onClick={onOpenMembership}
+              className="px-4 py-2.5 rounded-full bg-gradient-to-r from-indigo-700 to-purple-700 hover:from-indigo-800 hover:to-purple-800 text-white text-xs sm:text-sm font-black inline-flex items-center gap-1.5 cursor-pointer shadow-md"
+            >
+              <Crown className="w-4 h-4 text-amber-300" />
+              <span>Subscription Plans</span>
+            </button>
+          )}
           {!isInstituteAdminAuthorized && onOpenAuth && (
             <button
               type="button"
@@ -624,36 +628,55 @@ export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps>
           )}
         </div>
       </div>
+      )}
 
-      {activeSection !== 'dashboard' && (
+      {(activeSection !== 'dashboard' || Boolean(selectedProgram)) && (
         <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-sky-200 rounded-2xl px-4 py-2.5 text-xs shadow-2xs">
-          <div className="flex items-center gap-1.5 font-bold text-slate-600">
+          <div className="flex flex-wrap items-center gap-2 font-bold text-slate-600">
             <button
               type="button"
+              data-testid="institute-back-to-dashboard"
               onClick={() => {
                 setSelectedProgram(null);
+                setLoadedCurriculum(null);
                 setActiveSection('dashboard');
               }}
-              className="hover:text-[#0b2358] underline cursor-pointer"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0b2358] hover:bg-[#1d4ed8] text-white font-black cursor-pointer"
             >
-              Institute Portal Dashboard
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back to Dashboard</span>
             </button>
+            {selectedProgram && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedProgram(null);
+                  setLoadedCurriculum(null);
+                  setActiveSection('courses');
+                }}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-black cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>All 18 Skill Programs</span>
+              </button>
+            )}
             <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
             <span className="font-black text-[#0b2358] capitalize">
-              {selectedProgram ? selectedProgram.title : activeSection.replace(/-/g, ' ')}
+              {selectedProgram
+                ? `${selectedProgram.number}. ${selectedProgram.title}`
+                : activeSection.replace(/-/g, ' ')}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedProgram(null);
-              setActiveSection('dashboard');
-            }}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0b2358] hover:bg-[#1d4ed8] text-white font-black cursor-pointer"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Dashboard</span>
-          </button>
+          {onOpenMembership && (
+            <button
+              type="button"
+              onClick={onOpenMembership}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 font-black cursor-pointer"
+            >
+              <Crown className="w-3.5 h-3.5 text-amber-700" />
+              <span>All Plans</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -941,7 +964,8 @@ export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps>
         </div>
       )}
 
-      {/* Coaching & Skill Institute Portal Scoped Search Bar */}
+      {/* Coaching & Skill Institute Portal Scoped Search Bar (Only on Dashboard Overview) */}
+      {activeSection === 'dashboard' && !selectedProgram && (
       <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
@@ -1260,6 +1284,7 @@ export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps>
           );
         })()}
       </div>
+      )}
 
       {zoneNotice && (
         <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-950 text-xs font-bold flex items-center justify-between gap-2">
@@ -1355,93 +1380,93 @@ export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps>
             </div>
           )}
 
-          {/* LESSONS TAB */}
+          {/* LESSONS TAB (Horizontal Curriculum Levels Above Full-Width Reading Area) */}
           {!loadingCurriculum && loadedCurriculum && courseViewTab === 'lessons' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              {/* Left Module List */}
-              <div className="lg:col-span-4 space-y-3">
-                <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-xs font-black uppercase tracking-wider text-slate-700">
-                      Curriculum Levels
-                    </h2>
-                    <select
-                      value={levelFilter}
-                      onChange={(e) => {
-                        setLevelFilter(e.target.value as 'All' | SkillCourseLevel);
-                        setActiveLessonIndex(0);
-                      }}
-                      className="text-xs font-bold border border-slate-200 rounded-lg px-2 py-1 bg-slate-50 cursor-pointer"
-                    >
-                      <option value="All">All Levels (3)</option>
-                      <option value="Beginner">Beginner</option>
-                      <option value="Intermediate">Intermediate</option>
-                      <option value="Advanced">Advanced</option>
-                    </select>
+            <div className="space-y-4">
+              {/* Horizontal Module Selector Bar directly above Lesson Reader */}
+              <div className="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
+                    <span className="font-black uppercase tracking-wider text-slate-700">
+                      Curriculum Modules ({filteredModules.length})
+                    </span>
+                    <span className="hidden sm:inline text-slate-300">•</span>
+                    <span className="hidden md:inline">
+                      <strong>Prerequisites:</strong> {loadedCurriculum.prerequisites}
+                    </span>
                   </div>
+                  <select
+                    aria-label="Filter module level"
+                    value={levelFilter}
+                    onChange={(e) => {
+                      setLevelFilter(e.target.value as 'All' | SkillCourseLevel);
+                      setActiveLessonIndex(0);
+                    }}
+                    className="text-xs font-bold border border-slate-200 rounded-lg px-2.5 py-1 bg-slate-50 cursor-pointer"
+                  >
+                    <option value="All">All Levels (3)</option>
+                    <option value="Beginner">Beginner</option>
+                    <option value="Intermediate">Intermediate</option>
+                    <option value="Advanced">Advanced</option>
+                  </select>
+                </div>
 
-                  <div className="space-y-2">
-                    {filteredModules.map((mod, idx) => {
-                      const isDone = activeEnrollment?.completedModuleIds.includes(mod.id);
-                      const isSel = activeLessonIndex === idx;
-                      return (
-                        <button
-                          key={mod.id}
-                          type="button"
-                          onClick={() => {
-                            setActiveLessonIndex(idx);
-                            setRevealedExerciseAnswers({});
-                          }}
-                          className={`w-full p-3 rounded-xl border text-left transition-all cursor-pointer space-y-1 ${
+                <div
+                  role="tablist"
+                  aria-label="Skill Course Curriculum Modules"
+                  data-testid="institute-lessons-horizontal-nav"
+                  className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
+                >
+                  {filteredModules.map((mod, idx) => {
+                    const isDone = activeEnrollment?.completedModuleIds.includes(mod.id);
+                    const isSel = activeLessonIndex === idx;
+                    return (
+                      <button
+                        key={mod.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isSel}
+                        onClick={() => {
+                          setActiveLessonIndex(idx);
+                          setRevealedExerciseAnswers({});
+                        }}
+                        className={`shrink-0 flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          isSel
+                            ? 'bg-gradient-to-r from-[#0b2358] to-[#1d4ed8] border-[#0b2358] text-white shadow-sm'
+                            : 'bg-slate-50 hover:bg-sky-50 border-slate-200 text-slate-800'
+                        }`}
+                      >
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-black shrink-0 ${
                             isSel
-                              ? 'bg-indigo-50 border-indigo-400 shadow-2xs'
-                              : 'bg-white hover:bg-slate-50 border-slate-200'
+                              ? 'bg-amber-400 text-slate-950'
+                              : mod.level === 'Beginner'
+                              ? 'bg-emerald-100 text-emerald-900'
+                              : mod.level === 'Intermediate'
+                              ? 'bg-amber-100 text-amber-900'
+                              : 'bg-purple-100 text-purple-900'
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              className={`px-2 py-0.5 rounded-md text-[10px] font-black ${
-                                mod.level === 'Beginner'
-                                  ? 'bg-emerald-100 text-emerald-900'
-                                  : mod.level === 'Intermediate'
-                                  ? 'bg-amber-100 text-amber-900'
-                                  : 'bg-purple-100 text-purple-900'
-                              }`}
-                            >
-                              {mod.level}
-                            </span>
-                            <span className="text-[10px] font-bold text-slate-500 flex items-center gap-1">
-                              <Clock className="w-3 h-3" />
-                              {mod.durationMinutes} min
-                            </span>
-                          </div>
-                          <div className="text-xs font-black text-slate-900 leading-snug">
-                            {mod.title}
-                          </div>
-                          {isDone && (
-                            <div className="text-[10px] font-bold text-emerald-700 flex items-center gap-1">
-                              <CheckCircle2 className="w-3 h-3" />
-                              Completed
-                            </div>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-600 space-y-1">
-                    <div>
-                      <strong>Prerequisites:</strong> {loadedCurriculum.prerequisites}
-                    </div>
-                    <div>
-                      <strong>Materials:</strong> {loadedCurriculum.materialsNeeded.join(', ')}
-                    </div>
-                  </div>
+                          {mod.level}
+                        </span>
+                        <span className="text-xs font-black whitespace-nowrap">
+                          {mod.title}
+                        </span>
+                        <span className={`text-[10px] font-bold flex items-center gap-0.5 shrink-0 ${isSel ? 'text-sky-200' : 'text-slate-500'}`}>
+                          <Clock className="w-3 h-3" />
+                          {mod.durationMinutes}m
+                        </span>
+                        {isDone && (
+                          <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${isSel ? 'text-emerald-300' : 'text-emerald-600'}`} />
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              {/* Right Active Lesson Detail */}
-              <div className="lg:col-span-8">
+              {/* Full-Width Active Lesson Detail */}
+              <div>
                 {(() => {
                   const mod = filteredModules[activeLessonIndex] || filteredModules[0];
                   if (!mod) return null;

@@ -219,3 +219,98 @@ export function toggleNotebookWrittenExerciseItem(
   return updated;
 }
 
+export interface ChapterLinkedVideoEntry {
+  chapterKey: string;
+  board: EducationBoard;
+  classLevel: ClassLevel;
+  subject: string;
+  chapterNumber: number;
+  videoUrl: string;
+  title?: string;
+  linkedByRole?: 'student' | 'teacher';
+  linkedAt: string;
+}
+
+const CHAPTER_LINKED_VIDEOS_KEY = 'msz_classroom_linked_videos_v1';
+export const CLASSROOM_VIDEO_UPDATED_EVENT = 'msz-classroom-video-updated';
+
+export function buildClassroomChapterVideoKey(params: {
+  board: EducationBoard;
+  classLevel: ClassLevel;
+  subject: SubjectName | string;
+  chapterNumber: number;
+}): string {
+  const normSubj = String(params.subject || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '_');
+  return `${params.board}__${params.classLevel}__${normSubj}__ch${Number(params.chapterNumber) || 1}`;
+}
+
+export function getChapterLinkedVideosMap(): Record<string, ChapterLinkedVideoEntry> {
+  const map = readStorage<Record<string, ChapterLinkedVideoEntry>>(CHAPTER_LINKED_VIDEOS_KEY, {});
+  return map && typeof map === 'object' ? map : {};
+}
+
+export function getChapterLinkedVideo(params: {
+  board: EducationBoard;
+  classLevel: ClassLevel;
+  subject: SubjectName | string;
+  chapterNumber: number;
+}): ChapterLinkedVideoEntry | null {
+  const key = buildClassroomChapterVideoKey(params);
+  return getChapterLinkedVideosMap()[key] || null;
+}
+
+export function saveChapterLinkedVideo(params: {
+  board: EducationBoard;
+  classLevel: ClassLevel;
+  subject: SubjectName | string;
+  chapterNumber: number;
+  videoUrl: string;
+  title?: string;
+  linkedByRole?: 'student' | 'teacher';
+}): ChapterLinkedVideoEntry {
+  const chapterKey = buildClassroomChapterVideoKey(params);
+  const current = getChapterLinkedVideosMap();
+  const entry: ChapterLinkedVideoEntry = {
+    chapterKey,
+    board: params.board,
+    classLevel: params.classLevel,
+    subject: String(params.subject || ''),
+    chapterNumber: Number(params.chapterNumber) || 1,
+    videoUrl: params.videoUrl.trim(),
+    ...(params.title?.trim() ? { title: params.title.trim() } : {}),
+    ...(params.linkedByRole ? { linkedByRole: params.linkedByRole } : {}),
+    linkedAt: new Date().toISOString(),
+  };
+  writeStorage(CHAPTER_LINKED_VIDEOS_KEY, {
+    ...current,
+    [chapterKey]: entry,
+  });
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent(CLASSROOM_VIDEO_UPDATED_EVENT, { detail: { chapterKey } })
+    );
+  }
+  return entry;
+}
+
+export function removeChapterLinkedVideo(params: {
+  board: EducationBoard;
+  classLevel: ClassLevel;
+  subject: SubjectName | string;
+  chapterNumber: number;
+}): void {
+  const chapterKey = buildClassroomChapterVideoKey(params);
+  const current = getChapterLinkedVideosMap();
+  if (!(chapterKey in current)) return;
+  const next = { ...current };
+  delete next[chapterKey];
+  writeStorage(CHAPTER_LINKED_VIDEOS_KEY, next);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent(CLASSROOM_VIDEO_UPDATED_EVENT, { detail: { chapterKey } })
+    );
+  }
+}

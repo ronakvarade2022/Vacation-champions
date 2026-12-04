@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   Award,
@@ -8,6 +8,7 @@ import {
   CalendarDays,
   CheckCircle2,
   CheckSquare,
+  Crown,
   Eye,
   FileSpreadsheet,
   FileText,
@@ -15,10 +16,12 @@ import {
   Library,
   LogIn,
   MonitorPlay,
+  Search,
   Sparkles,
   Trophy,
   Users,
   Wrench,
+  X,
   Zap,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
@@ -29,6 +32,7 @@ export interface TeacherPortalHomeProps {
   onOpenSidebarSection: (menuId: string) => void;
   onNavigateTab: (tab: string) => void;
   onOpenAuth: () => void;
+  onOpenMembership?: () => void;
   onSwitchToStudentView?: () => void;
 }
 
@@ -36,9 +40,11 @@ export const TeacherPortalHome: React.FC<TeacherPortalHomeProps> = ({
   onOpenSidebarSection,
   onNavigateTab,
   onOpenAuth,
+  onOpenMembership,
   onSwitchToStudentView,
 }) => {
   const { currentStudent, studentsList, activeBoard, notifications } = useApp();
+  const [teacherCardQuery, setTeacherCardQuery] = useState('');
 
   const isSignedInTeacher = Boolean(
     currentStudent && currentStudent.accountRole === 'teacher'
@@ -143,6 +149,15 @@ export const TeacherPortalHome: React.FC<TeacherPortalHomeProps> = ({
     },
   ];
 
+  const normalizedTeacherQuery = teacherCardQuery.trim().toLowerCase();
+  const filteredTeacherGrid = normalizedTeacherQuery
+    ? teacherQuickGrid.filter(
+        (item) =>
+          item.title.toLowerCase().includes(normalizedTeacherQuery) ||
+          item.desc.toLowerCase().includes(normalizedTeacherQuery)
+      )
+    : teacherQuickGrid;
+
   const teacherName = currentStudent?.name || 'Educator';
 
   return (
@@ -203,6 +218,17 @@ export const TeacherPortalHome: React.FC<TeacherPortalHomeProps> = ({
               <GraduationCap className="w-4 h-4 text-amber-300" />
               <span>MAHA TET &amp; CTET (200 Mocks)</span>
             </button>
+            {onOpenMembership && (
+              <button
+                type="button"
+                data-testid="teacher-dashboard-subscription-btn"
+                onClick={onOpenMembership}
+                className="px-4 py-2.5 rounded-full bg-white hover:bg-amber-50 text-[#0b2358] text-xs font-black inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+              >
+                <Crown className="w-4 h-4 text-amber-600" />
+                <span>Subscription Plans</span>
+              </button>
+            )}
             {onSwitchToStudentView && (
               <button
                 type="button"
@@ -263,52 +289,50 @@ export const TeacherPortalHome: React.FC<TeacherPortalHomeProps> = ({
               <Zap className="w-4 h-4 text-orange-600 shrink-0" />
               <span className="text-xs font-black text-slate-900">Open Daily Activity Zone</span>
             </button>
+            {onOpenMembership && (
+              <button
+                type="button"
+                onClick={onOpenMembership}
+                className="w-full p-2.5 rounded-xl bg-amber-100/80 hover:bg-amber-200 border border-amber-300 flex items-center gap-3 text-left cursor-pointer"
+              >
+                <Crown className="w-4 h-4 text-amber-700 shrink-0" />
+                <span className="text-xs font-black text-amber-950">View All Subscription Plans</span>
+              </button>
+            )}
           </div>
         </div>
       </div>
 
-      {/* DAILY ACTIVITY ZONE — Shared Classroom Demonstration & Group Challenge Launcher */}
-      <section
-        data-testid="teacher-daily-activity-zone-banner"
-        className="rounded-2xl bg-gradient-to-r from-[#0b1930] via-[#0f2952] to-teal-900 text-white p-4 sm:p-5 shadow-md border border-teal-400/30"
-      >
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-            <DashboardCardIcon id="daily-activity" title="DAILY ACTIVITY ZONE" size="md" />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="px-2.5 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[10px] font-black uppercase tracking-wider">
-                  Classroom Demo &amp; Team Challenge
-                </span>
-                <span className="text-[11px] font-bold text-teal-200">
-                  {getBoardShortLabel(currentStudent?.board || activeBoard)} ·{' '}
-                  {currentStudent?.classLevel || 'Classes 1–10'}
-                </span>
-              </div>
-              <h2 className="text-base sm:text-lg font-display font-black tracking-tight mt-1">
-                DAILY ACTIVITY ZONE
-              </h2>
-              <p className="text-xs text-slate-200 mt-0.5 leading-relaxed">
-                Browse the Master Activity Bank by Board, Class, Subject &amp; Type. Present full-screen classroom demos or run Team A vs Team B group challenges.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => onOpenSidebarSection('daily-activity-zone')}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-amber-300 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm shadow-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <span>Open DAILY ACTIVITY ZONE</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
-      </section>
-
       {/* BOTTOM ROW: Teacher Quick-Access Grid + Class Overview Card */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
         <div className="xl:col-span-9 space-y-4">
+          <div className="bg-white rounded-2xl border border-sky-200 px-3.5 py-2.5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <span className="text-xs font-display font-black text-[#0b2358]">
+              Teacher Dashboard Sections ({filteredTeacherGrid.length})
+            </span>
+            <div className="relative w-full sm:w-72">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={teacherCardQuery}
+                onChange={(e) => setTeacherCardQuery(e.target.value)}
+                placeholder="Search teacher tools, papers, daily activity..."
+                className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-blue-500"
+              />
+              {teacherCardQuery && (
+                <button
+                  type="button"
+                  onClick={() => setTeacherCardQuery('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            {teacherQuickGrid.map((item) => {
+            {filteredTeacherGrid.map((item) => {
               const Icon = item.icon;
               const customArtId = (item as { customArtworkId?: string }).customArtworkId;
               return (
