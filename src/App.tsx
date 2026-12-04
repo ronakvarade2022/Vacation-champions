@@ -1832,7 +1832,8 @@ const AppContent: React.FC = () => {
       if (currentTab === 'study-materials' || currentTab === 'math-formula-library' || currentTab === 'grammar-centre' || currentTab === 'essay-writing-centre' || currentTab === 'additional-curriculum' || currentTab === 'trilingual-dictionary' || currentTab === 'thought-of-the-day') return 'teaching-resources';
       if (currentTab === 'ai-tools' || currentTab === 'snapsolve') return 'teacher-ai-tools';
       if (currentTab === 'document-studio' || currentTab === 'qr-barcode-centre' || currentTab === 'printable-centre' || currentTab === 'certificates') return 'professional-studio';
-      if (currentTab === 'daily-activity-zone' || currentTab === 'core-skills-lab') return 'teaching-tools';
+      if (currentTab === 'daily-activity-zone') return 'daily-activity-zone';
+      if (currentTab === 'core-skills-lab') return 'teaching-tools';
       if (currentTab === 'help-support' || currentTab === 'faqs' || currentTab === 'about' || currentTab === 'contact' || currentTab === 'grievance' || currentTab === 'terms' || currentTab === 'privacy' || currentTab === 'refund' || currentTab === 'disclaimer') return 'help-support';
       return teacherSidebarId;
     }
@@ -1869,8 +1870,10 @@ const AppContent: React.FC = () => {
     ) {
       return 'ai-learning-zone';
     }
+    if (currentTab === 'daily-activity-zone') {
+      return 'daily-activity-zone';
+    }
     if (
-      currentTab === 'daily-activity-zone' ||
       currentTab === 'daily-learning-corner' ||
       currentTab === 'trilingual-dictionary' ||
       currentTab === 'thought-of-the-day' ||
@@ -3002,6 +3005,18 @@ const AppContent: React.FC = () => {
                   </div>
                 );
               }
+              if (teacherSidebarId === 'daily-activity-zone') {
+                return (
+                  <DailyActivityZoneTeacherView
+                    teacherId={currentStudent?.id || currentUser?.uid || 'guest_teacher'}
+                    teacherName={currentStudent?.name || currentUser?.displayName || 'Teacher'}
+                    initialBoard={effectivePortalBoard}
+                    initialClass={effectivePortalClass}
+                    initialMedium={effectivePortalMedium}
+                    onBack={teacherCommonProps.onBackDashboard}
+                  />
+                );
+              }
               if (teacherSidebarId === 'teaching-tools') {
                 return <TeacherTeachingToolsWorkspace {...teacherCommonProps} />;
               }
@@ -3141,6 +3156,21 @@ const AppContent: React.FC = () => {
                     onNavigateTab={handleNavigateTab}
                     onOpenMembership={(tc, tb, sku) => openMembershipWithPlan('premium', tc, tb, sku)}
                     onOpenAuth={(tab) => openAuthModalWithTab(tab || 'login', 'student')}
+                  />
+                );
+              }
+              if (studentSidebarId === 'daily-activity-zone') {
+                return (
+                  <DailyActivityZoneStudentView
+                    studentId={currentStudent?.id || currentUser?.uid || 'guest_student'}
+                    studentName={currentStudent?.name || currentUser?.displayName || 'Student'}
+                    board={effectivePortalBoard}
+                    classLevel={effectivePortalClass}
+                    medium={effectivePortalMedium}
+                    streakDays={currentStudent?.streakDays || 0}
+                    totalPoints={currentStudent?.points || 0}
+                    onAwardCompletion={recordDailyActivityCompletion}
+                    onBack={backToStudentHome}
                   />
                 );
               }

@@ -29,6 +29,7 @@ import {
   UserCheck,
   Users,
   Wrench,
+  Zap,
 } from 'lucide-react';
 
 export type ActivePortalId =
@@ -63,6 +64,7 @@ export const PORTAL_NAV_DEFINITIONS: Record<ActivePortalId, PortalDefinition> = 
       { id: 'digital-classroom', label: 'Digital Classroom', icon: MonitorPlay },
       { id: 'practice-centre', label: 'Practice Centre', icon: PenTool },
       { id: 'ai-learning-zone', label: 'AI Learning Zone', icon: Bot },
+      { id: 'daily-activity-zone', label: 'Daily Activity Zone', icon: Zap, badgeText: '20' },
       { id: 'daily-learning', label: 'Daily Learning', icon: CalendarDays },
       { id: 'homework', label: 'Homework', icon: ClipboardList },
       { id: 'worksheets', label: 'Worksheets', icon: FileText },
@@ -79,6 +81,7 @@ export const PORTAL_NAV_DEFINITIONS: Record<ActivePortalId, PortalDefinition> = 
       { id: 'dashboard', label: 'Dashboard', icon: Home },
       { id: 'my-classes', label: 'My Classes', icon: Users },
       { id: 'lesson-planner', label: 'Lesson Planner', icon: CalendarDays },
+      { id: 'daily-activity-zone', label: 'Daily Activity Zone', icon: Zap, badgeText: '20' },
       { id: 'teaching-tools', label: 'Teaching Tools', icon: Wrench, badgeText: '130' },
       { id: 'worksheets', label: 'Worksheets', icon: FileText },
       { id: 'question-papers', label: 'Question Papers', icon: FileSpreadsheet },

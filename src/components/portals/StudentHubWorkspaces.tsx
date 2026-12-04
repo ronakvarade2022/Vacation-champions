@@ -581,7 +581,7 @@ export const StudentDailyLearningHub: React.FC<
   const [moduleId, setModuleId] = useState<string>(initialModule);
 
   const tabs = [
-    { id: 'daily-activity', label: 'Daily Challenge & Activity', icon: CalendarDays },
+    { id: 'daily-activity', label: 'Daily Activity Zone', icon: CalendarDays },
     { id: 'dictionary', label: 'Trilingual Dictionary', icon: BookOpen },
     { id: 'thought', label: 'Thought of the Day (1,085+)', icon: Star },
     { id: 'stories', label: 'Story World (45+)', icon: Sparkles },

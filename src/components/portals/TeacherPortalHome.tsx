@@ -19,9 +19,11 @@ import {
   Trophy,
   Users,
   Wrench,
+  Zap,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { getBoardShortLabel } from '../../utils/subscriptionAccess';
+import { DashboardCardIcon } from '../DashboardCardArtwork';
 
 export interface TeacherPortalHomeProps {
   onOpenSidebarSection: (menuId: string) => void;
@@ -129,6 +131,15 @@ export const TeacherPortalHome: React.FC<TeacherPortalHomeProps> = ({
       icon: Bot,
       tone: 'from-violet-500 to-purple-600 border-violet-200 bg-violet-50/70',
       onClick: () => onOpenSidebarSection('teacher-ai-tools'),
+    },
+    {
+      id: 'daily-activity-zone',
+      title: 'Daily Activity Zone',
+      desc: 'Classroom Demo & Team Challenge',
+      icon: Zap,
+      customArtworkId: 'daily-activity',
+      tone: 'from-amber-500 to-rose-500 border-amber-200 bg-amber-50/70',
+      onClick: () => onOpenSidebarSection('daily-activity-zone'),
     },
   ];
 
@@ -244,16 +255,62 @@ export const TeacherPortalHome: React.FC<TeacherPortalHomeProps> = ({
               <CalendarDays className="w-4 h-4 text-violet-600 shrink-0" />
               <span className="text-xs font-black text-slate-900">Open Lesson Planner</span>
             </button>
+            <button
+              type="button"
+              onClick={() => onOpenSidebarSection('daily-activity-zone')}
+              className="w-full p-2.5 rounded-xl bg-orange-50 hover:bg-orange-100 border border-orange-200 flex items-center gap-3 text-left cursor-pointer"
+            >
+              <Zap className="w-4 h-4 text-orange-600 shrink-0" />
+              <span className="text-xs font-black text-slate-900">Open Daily Activity Zone</span>
+            </button>
           </div>
         </div>
       </div>
 
+      {/* DAILY ACTIVITY ZONE — Shared Classroom Demonstration & Group Challenge Launcher */}
+      <section
+        data-testid="teacher-daily-activity-zone-banner"
+        className="rounded-2xl bg-gradient-to-r from-[#0b1930] via-[#0f2952] to-teal-900 text-white p-4 sm:p-5 shadow-md border border-teal-400/30"
+      >
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+            <DashboardCardIcon id="daily-activity" title="DAILY ACTIVITY ZONE" size="md" />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[10px] font-black uppercase tracking-wider">
+                  Classroom Demo &amp; Team Challenge
+                </span>
+                <span className="text-[11px] font-bold text-teal-200">
+                  {getBoardShortLabel(currentStudent?.board || activeBoard)} ·{' '}
+                  {currentStudent?.classLevel || 'Classes 1–10'}
+                </span>
+              </div>
+              <h2 className="text-base sm:text-lg font-display font-black tracking-tight mt-1">
+                DAILY ACTIVITY ZONE
+              </h2>
+              <p className="text-xs text-slate-200 mt-0.5 leading-relaxed">
+                Browse the Master Activity Bank by Board, Class, Subject &amp; Type. Present full-screen classroom demos or run Team A vs Team B group challenges.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenSidebarSection('daily-activity-zone')}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-amber-300 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm shadow-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <span>Open DAILY ACTIVITY ZONE</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      </section>
+
       {/* BOTTOM ROW: Teacher Quick-Access Grid + Class Overview Card */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
         <div className="xl:col-span-9 space-y-4">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {teacherQuickGrid.map((item) => {
               const Icon = item.icon;
+              const customArtId = (item as { customArtworkId?: string }).customArtworkId;
               return (
                 <button
                   key={item.id}
@@ -262,11 +319,15 @@ export const TeacherPortalHome: React.FC<TeacherPortalHomeProps> = ({
                   onClick={item.onClick}
                   className={`group rounded-2xl border p-4 text-left shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-2.5 bg-white hover:-translate-y-0.5 ${item.tone.split(' ').slice(2).join(' ')}`}
                 >
-                  <div
-                    className={`w-11 h-11 rounded-2xl bg-gradient-to-br ${item.tone.split(' ').slice(0, 2).join(' ')} text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform`}
-                  >
-                    <Icon className="w-5 h-5" />
-                  </div>
+                  {customArtId ? (
+                    <DashboardCardIcon id={customArtId} title={item.title} size="sm" />
+                  ) : (
+                    <div
+                      className={`w-11 h-11 rounded-2xl bg-gradient-to-br ${item.tone.split(' ').slice(0, 2).join(' ')} text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform`}
+                    >
+                      <Icon className="w-5 h-5" />
+                    </div>
+                  )}
                   <div>
                     <div className="text-sm font-display font-black text-slate-900 leading-snug">
                       {item.title}
