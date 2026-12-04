@@ -27,7 +27,12 @@ interface TeacherTeachingStudioPanelProps {
   classLevel: ClassLevel;
   division: string;
   availableSubjects: SubjectName[];
-  onNavigateTab: (tab: string, subjectParam?: SubjectName) => void;
+  onNavigateTab: (
+    tab: string,
+    subjectParam?: SubjectName,
+    levelParam?: any,
+    subSectionParam?: string
+  ) => void;
 }
 
 interface TimetableSlot {
@@ -314,8 +319,18 @@ export const TeacherTeachingStudioPanel: React.FC<TeacherTeachingStudioPanelProp
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={() =>
+                onNavigateTab('study-materials', activeSubject, undefined, 'master_chapter_teacher')
+              }
+              className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Master Teaching View (8-in-1)</span>
+            </button>
+            <button
+              type="button"
               onClick={() => onNavigateTab('subject-improvement', activeSubject)}
-              className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>Subject Improvement</span>
@@ -323,7 +338,7 @@ export const TeacherTeachingStudioPanel: React.FC<TeacherTeachingStudioPanelProp
             <button
               type="button"
               onClick={() => onNavigateTab('study-materials', activeSubject)}
-              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <BookOpen className="w-3.5 h-3.5" />
               <span>Notes &amp; Slides</span>

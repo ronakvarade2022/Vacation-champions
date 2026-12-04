@@ -1,15 +1,11 @@
 import React, { useState, useEffect, startTransition, Suspense, Component, type ErrorInfo, type ReactNode } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { Header } from './components/Header';
-import { StudentDashboard } from './components/StudentDashboard';
-import { PublicHomeDashboard } from './components/PublicHomeDashboard';
 import { PublicLandingHomepage } from './components/PublicLandingHomepage';
 import { HelpSupportAssistant } from './components/HelpSupportAssistant';
 import { PWAOfflineIndicator } from './components/PWAInstallButton';
-import { MobileBottomNav } from './components/MobileBottomNav';
 import { WhatsAppChannelButton } from './components/WhatsAppChannelButton';
 import { SectionLoadingFallback } from './components/SectionLoadingFallback';
-import { LiveAnnouncementTicker } from './components/LiveAnnouncementTicker';
 import { EXAM_RETURN_TO_DASHBOARD_EVENT } from './hooks/useExamFullscreen';
 import { speechService } from './services/speechService';
 import { lazyWithRetry, sanitizeDiagnosticErrorMessage } from './utils/lazyWithRetry';
@@ -19,6 +15,11 @@ import {
   safeScrollToElementById,
   isSmartTvOrSingleWindowBrowser,
 } from './utils/smartTvCompatibility';
+import { type ActivePortalId } from './components/portals/portalNavConfig';
+import {
+  getChapterTestLocalResults,
+  getChapterWorkflowProgressMap,
+} from './utils/studyLibraryLocalStore';
 
 import type { StudyLibrarySectionTab } from './components/StudyMaterialsView';
 const HelpSupportView = lazyWithRetry(() =>
@@ -140,9 +141,89 @@ const SchoolCollegeZoneView = lazyWithRetry(() =>
     default: m.SchoolCollegeZoneView,
   }))
 );
-const PortalLandingViews = lazyWithRetry(() =>
-  import('./components/portals/PortalLandingViews').then((m) => ({
-    default: m.PortalLandingViews,
+const PortalShellLayout = lazyWithRetry(() =>
+  import('./components/portals/PortalShellLayout').then((m) => ({
+    default: m.PortalShellLayout,
+  }))
+);
+const StudentPortalHome = lazyWithRetry(() =>
+  import('./components/portals/StudentPortalHome').then((m) => ({
+    default: m.StudentPortalHome,
+  }))
+);
+const StudentHomeworkWorkspace = lazyWithRetry(() =>
+  import('./components/portals/StudentHomeworkWorkspace').then((m) => ({
+    default: m.StudentHomeworkWorkspace,
+  }))
+);
+const TeacherPortalHome = lazyWithRetry(() =>
+  import('./components/portals/TeacherPortalHome').then((m) => ({
+    default: m.TeacherPortalHome,
+  }))
+);
+const EmbeddedDigitalClassroomStage = lazyWithRetry(() =>
+  import('./components/portals/EmbeddedDigitalClassroomStage').then((m) => ({
+    default: m.EmbeddedDigitalClassroomStage,
+  }))
+);
+const StudentSubjectsDirectoryWorkspace = lazyWithRetry(() =>
+  import('./components/portals/StudentHubWorkspaces').then((m) => ({
+    default: m.StudentSubjectsDirectoryWorkspace,
+  }))
+);
+const StudentPracticeCentreHub = lazyWithRetry(() =>
+  import('./components/portals/StudentHubWorkspaces').then((m) => ({
+    default: m.StudentPracticeCentreHub,
+  }))
+);
+const StudentAILearningZoneHub = lazyWithRetry(() =>
+  import('./components/portals/StudentHubWorkspaces').then((m) => ({
+    default: m.StudentAILearningZoneHub,
+  }))
+);
+const StudentDailyLearningHub = lazyWithRetry(() =>
+  import('./components/portals/StudentHubWorkspaces').then((m) => ({
+    default: m.StudentDailyLearningHub,
+  }))
+);
+const StudentRewardsWorkspace = lazyWithRetry(() =>
+  import('./components/portals/StudentHubWorkspaces').then((m) => ({
+    default: m.StudentRewardsWorkspace,
+  }))
+);
+const PortalHelpSupportWorkspace = lazyWithRetry(() =>
+  import('./components/portals/StudentHubWorkspaces').then((m) => ({
+    default: m.PortalHelpSupportWorkspace,
+  }))
+);
+const TeacherTeachingToolsWorkspace = lazyWithRetry(() =>
+  import('./components/portals/TeacherHubWorkspaces').then((m) => ({
+    default: m.TeacherTeachingToolsWorkspace,
+  }))
+);
+const TeacherQuestionPapersHub = lazyWithRetry(() =>
+  import('./components/portals/TeacherHubWorkspaces').then((m) => ({
+    default: m.TeacherQuestionPapersHub,
+  }))
+);
+const TeacherQuizAndTetHub = lazyWithRetry(() =>
+  import('./components/portals/TeacherHubWorkspaces').then((m) => ({
+    default: m.TeacherQuizAndTetHub,
+  }))
+);
+const TeacherResourcesHub = lazyWithRetry(() =>
+  import('./components/portals/TeacherHubWorkspaces').then((m) => ({
+    default: m.TeacherResourcesHub,
+  }))
+);
+const TeacherAIToolsWorkspace = lazyWithRetry(() =>
+  import('./components/portals/TeacherHubWorkspaces').then((m) => ({
+    default: m.TeacherAIToolsWorkspace,
+  }))
+);
+const TeacherProfessionalStudioHub = lazyWithRetry(() =>
+  import('./components/portals/TeacherHubWorkspaces').then((m) => ({
+    default: m.TeacherProfessionalStudioHub,
   }))
 );
 const AIToolsHubView = lazyWithRetry(() =>
@@ -227,27 +308,22 @@ const PortalLoadingCard: React.FC<{ onReturnHome?: () => void }> = ({ onReturnHo
 import { ClassLevel, EducationBoard, PlanSkuId, PortalRole, SubjectName, QuizLevel, SpecialLearningSectionId } from './types';
 import type { AuthModalTab, PortalRegisterRole } from './components/AuthModal';
 import type { InstructionMedium } from './types/lessonPlanner';
-import { MAIN_NAV_MENUS, MainMenuId, NavSubActionId } from './data/navigationConfig';
-import type { HomeScrollTarget } from './components/PublicHomeDashboard';
+import { MainMenuId, NavSubActionId } from './data/navigationConfig';
 import type { ExplorerZoneType } from './components/PublicZoneExplorerView';
 import type { SupportNavigationAction } from './data/helpSupportKnowledgeBase';
 import type { GlobalSearchJumpTarget } from './components/StudyLibraryGlobalSearch';
 import {
   canAccessFeature,
   canAccessSubject,
-  formatStandardOrdinal,
-  getActivatedBoardClassesList,
   getBoardShortLabel,
   getStudentPlanInfo,
-  getPremiumActivatedBannerMessage,
-  hasCategoryAccess,
 } from './utils/subscriptionAccess';
 import {
   sanitizeReferralCode,
   clearStoredBrowserReferralCodes,
   readActiveUrlReferralCode,
 } from './utils/referralCoding';
-import { Trophy, GraduationCap, BookOpen, FileText, Volume2, Activity, Award, Crown, Sparkles, ShieldCheck, ShieldAlert, X, Headphones, Lock, CheckCircle2, RefreshCw, WifiOff, CalendarDays } from 'lucide-react';
+import { Trophy, ShieldCheck, ShieldAlert, X, RefreshCw, WifiOff, LogIn, ArrowLeft } from 'lucide-react';
 import './firebase';
 
 const FEATURE_TITLES: Record<string, string> = {
@@ -285,6 +361,7 @@ const AppContent: React.FC = () => {
   const {
     activeRole,
     switchRole,
+    logout,
     currentUser,
     currentStudent,
     activeBoard,
@@ -310,6 +387,17 @@ const AppContent: React.FC = () => {
   const [currentTab, setCurrentTab] = useState<string>('public-home');
   const [subviewOriginTab, setSubviewOriginTab] = useState<'dashboard' | 'public-home'>('dashboard');
   const [activeLandingPortal, setActiveLandingPortal] = useState<Exclude<PortalRole, 'admin'>>('student');
+  const [activePortalWorkspace, setActivePortalWorkspace] = useState<ActivePortalId>('student');
+  const [studentSidebarId, setStudentSidebarId] = useState<string>('dashboard');
+  const [teacherSidebarId, setTeacherSidebarId] = useState<string>('dashboard');
+  const [parentSidebarId, setParentSidebarId] = useState<string>('dashboard');
+  const [schoolSidebarId, setSchoolSidebarId] = useState<string>('dashboard');
+  const [instituteSidebarId, setInstituteSidebarId] = useState<string>('dashboard');
+  const [dcInitialSubject, setDcInitialSubject] = useState<SubjectName | undefined>(undefined);
+  const [dcInitialChapter, setDcInitialChapter] = useState<number | undefined>(undefined);
+  const [studentPracticeModule, setStudentPracticeModule] = useState<string>('quizzes');
+  const [studentAIModule, setStudentAIModule] = useState<string>('ai-tools');
+  const [studentDailyModule, setStudentDailyModule] = useState<string>('daily-activity');
   const [initialCoreSkillProgram, setInitialCoreSkillProgram] = useState<'vedic-maths' | 'abacus' | 'phonics'>('vedic-maths');
   const [dictionaryInitialQuery, setDictionaryInitialQuery] = useState<string | undefined>(undefined);
   const [quizInitialSubject, setQuizInitialSubject] = useState<SubjectName | undefined>(undefined);
@@ -334,7 +422,7 @@ const AppContent: React.FC = () => {
   // Public Home Dashboard & Navigation Explorer State
   const [publicBoard, setPublicBoard] = useState<EducationBoard>('Maharashtra');
   const [publicClass, setPublicClass] = useState<ClassLevel>('Class 5');
-  const [homeScrollTarget, setHomeScrollTarget] = useState<HomeScrollTarget>(null);
+  const [homeScrollTarget, setHomeScrollTarget] = useState<string | null>(null);
   const [demoInitialTab, setDemoInitialTab] = useState<
     'overview' | 'live-curriculum' | 'live-quiz' | 'live-puzzles'
   >('overview');
@@ -352,6 +440,10 @@ const AppContent: React.FC = () => {
   );
   const [studyInitialSectionTab, setStudyInitialSectionTab] = useState<
     StudyLibrarySectionTab | undefined
+  >(undefined);
+  const [studyOpenMasterTemplate, setStudyOpenMasterTemplate] = useState<boolean>(false);
+  const [studyInitialPortalView, setStudyInitialPortalView] = useState<
+    'student' | 'teacher' | undefined
   >(undefined);
   const [docStudioInitialTab, setDocStudioInitialTab] = useState<
     'images' | 'pdf_office' | 'print_preview' | 'qr_barcode'
@@ -404,7 +496,22 @@ const AppContent: React.FC = () => {
 
   const returnToOriginTab = () => {
     setHomeScrollTarget('home-overview');
-    setCurrentTab(currentStudent ? 'dashboard' : subviewOriginTab);
+    if (activePortalWorkspace === 'parent') {
+      setParentSidebarId('dashboard');
+      setCurrentTab('parent-zone');
+    } else if (activePortalWorkspace === 'school_admin') {
+      setSchoolSidebarId('dashboard');
+      setCurrentTab('school-college-zone');
+    } else if (activePortalWorkspace === 'institute_admin') {
+      setInstituteSidebarId('dashboard');
+      setCurrentTab('coaching-zone');
+    } else if (activePortalWorkspace === 'teacher') {
+      setTeacherSidebarId('dashboard');
+      setCurrentTab('dashboard');
+    } else {
+      setStudentSidebarId('dashboard');
+      setCurrentTab(currentStudent || subviewOriginTab === 'dashboard' ? 'dashboard' : 'public-home');
+    }
     safeScrollToTop();
   };
 
@@ -494,6 +601,20 @@ const AppContent: React.FC = () => {
   }, [currentStudent?.id, activeBoard]);
 
   useEffect(() => {
+    if (activeRole === 'teacher' || currentStudent?.accountRole === 'teacher') {
+      setActivePortalWorkspace('teacher');
+    } else if (activeRole === 'parent') {
+      setActivePortalWorkspace('parent');
+    } else if (activeRole === 'school_admin') {
+      setActivePortalWorkspace('school_admin');
+    } else if (activeRole === 'institute_admin') {
+      setActivePortalWorkspace('institute_admin');
+    } else if (activeRole === 'student' && (currentStudent || currentUser)) {
+      setActivePortalWorkspace('student');
+    }
+  }, [activeRole, currentStudent?.accountRole, currentStudent?.id, currentUser?.uid]);
+
+  useEffect(() => {
     if (!hadExplicitAuthModalActionRef.current || !currentUser?.uid) return;
 
     if (activeRole === 'admin' && currentUser?.role === 'admin' && currentTab !== 'admin') {
@@ -503,16 +624,22 @@ const AppContent: React.FC = () => {
     }
     if (activeRole === 'parent' && currentUser && (currentTab === 'public-home' || currentTab === 'portal-landing' || currentTab === 'dashboard')) {
       hadExplicitAuthModalActionRef.current = false;
+      setActivePortalWorkspace('parent');
+      setParentSidebarId('dashboard');
       setCurrentTab('parent-zone');
       return;
     }
     if (activeRole === 'school_admin' && currentUser && (currentTab === 'public-home' || currentTab === 'portal-landing' || currentTab === 'dashboard')) {
       hadExplicitAuthModalActionRef.current = false;
+      setActivePortalWorkspace('school_admin');
+      setSchoolSidebarId('dashboard');
       setCurrentTab('school-college-zone');
       return;
     }
     if (activeRole === 'institute_admin' && currentUser && (currentTab === 'public-home' || currentTab === 'portal-landing' || currentTab === 'dashboard')) {
       hadExplicitAuthModalActionRef.current = false;
+      setActivePortalWorkspace('institute_admin');
+      setInstituteSidebarId('dashboard');
       setCurrentTab('coaching-zone');
     }
   }, [activeRole, currentUser?.uid, currentUser?.role]);
@@ -636,6 +763,61 @@ const AppContent: React.FC = () => {
         setAuthDefaultTab('register');
         setIsAuthOpen(true);
         setIsAuthModalOpen(true);
+      } else if (pathname.startsWith('/study/')) {
+        const parts = window.location.pathname
+          .split('/')
+          .filter(Boolean)
+          .slice(1)
+          .map((seg) => decodeURIComponent(seg));
+        if (parts.length >= 3) {
+          const [rawClass, rawSubject, rawChapter] = parts;
+          const classNumMatch = rawClass.match(/\d+/);
+          const resolvedNum = classNumMatch ? Math.min(10, Math.max(1, parseInt(classNumMatch[0], 10))) : 5;
+          const resolvedClass = `Class ${resolvedNum}` as ClassLevel;
+          const resolvedBoard = currentStudent ? activeBoard : publicBoard;
+
+          void Promise.all([
+            import('./data/classCurriculumConfig'),
+            import('./data/notes/studyMaterialsData'),
+          ]).then(([{ getSubjectsForClass }, { getStudyMaterialChaptersIndex }]) => {
+            const availSubjects = getSubjectsForClass(resolvedClass, resolvedBoard);
+            const normSubj = rawSubject.toLowerCase().replace(/[-_\s]+/g, '');
+            const matchedSubject =
+              availSubjects.find(
+                (s) => s.toLowerCase().replace(/[-_\s–]+/g, '') === normSubj
+              ) ||
+              availSubjects.find((s) =>
+                s.toLowerCase().replace(/[-_\s–]+/g, '').includes(normSubj)
+              ) ||
+              availSubjects[0] ||
+              'English';
+
+            const chList = getStudyMaterialChaptersIndex(
+              resolvedBoard,
+              resolvedClass,
+              matchedSubject,
+              currentStudent?.medium || 'English'
+            );
+            const chapNumParsed = /^\d+$/.test(rawChapter.trim())
+              ? parseInt(rawChapter.trim(), 10)
+              : null;
+            const normChap = rawChapter.toLowerCase().replace(/[-_\s]+/g, '');
+            const matchedChap = chapNumParsed
+              ? chList.find((c) => c.chapterNumber === chapNumParsed)
+              : chList.find((c) =>
+                  c.chapterTitle.toLowerCase().replace(/[^a-z0-9]+/g, '').includes(normChap)
+                );
+
+            setStudyInitialBoard(resolvedBoard);
+            setStudyInitialClass(resolvedClass);
+            setQuizInitialSubject(matchedSubject);
+            setStudyInitialChapterNumber(matchedChap?.chapterNumber || chapNumParsed || 1);
+            setStudyInitialSectionTab('chapter_explanation');
+            setStudyOpenMasterTemplate(true);
+            setStudyInitialPortalView(isTeacherPortal ? 'teacher' : 'student');
+            setCurrentTab('study-materials');
+          });
+        }
       } else if (emailParam) {
         setAuthInitialEmail(emailParam);
       }
@@ -749,7 +931,23 @@ const AppContent: React.FC = () => {
     subSectionParam?: string
   ) => {
     if (tab === 'help-support') {
-      setIsHelpDrawerOpen(true);
+      if (currentTab === 'public-home') {
+        setIsHelpDrawerOpen(true);
+        return;
+      }
+      if (activePortalWorkspace === 'student') {
+        setStudentSidebarId('help-support');
+        setCurrentTab('dashboard');
+      } else if (activePortalWorkspace === 'teacher') {
+        setTeacherSidebarId('help-support');
+        setCurrentTab('dashboard');
+      } else if (activePortalWorkspace === 'parent') {
+        setParentSidebarId('help-support');
+        setCurrentTab('parent-zone');
+      } else {
+        setIsHelpDrawerOpen(true);
+      }
+      safeScrollToTop();
       return;
     }
 
@@ -761,6 +959,11 @@ const AppContent: React.FC = () => {
     }
 
     if (tab === 'lesson-planner' && (!isTeacherPortal || !currentStudent)) {
+      if (activePortalWorkspace === 'teacher') {
+        setTeacherSidebarId('lesson-planner');
+        setCurrentTab('dashboard');
+        safeScrollToTop();
+      }
       return;
     }
 
@@ -830,7 +1033,19 @@ const AppContent: React.FC = () => {
         setStudyInitialClass(undefined);
         setStudyInitialBoard(undefined);
         setStudyInitialSectionTab(undefined);
+        setStudyOpenMasterTemplate(false);
+        setStudyInitialPortalView(undefined);
+      } else if (subSectionParam === 'master_chapter_student') {
+        setStudyInitialSectionTab('chapter_explanation');
+        setStudyOpenMasterTemplate(true);
+        setStudyInitialPortalView('student');
+      } else if (subSectionParam === 'master_chapter_teacher') {
+        setStudyInitialSectionTab('chapter_explanation');
+        setStudyOpenMasterTemplate(true);
+        setStudyInitialPortalView('teacher');
       } else if (subSectionParam) {
+        setStudyOpenMasterTemplate(false);
+        setStudyInitialPortalView(undefined);
         const subTabMap: Record<string, StudyLibrarySectionTab> = {
           textbooks: 'textbooks',
           chapter_notes: 'chapter_notes',
@@ -853,6 +1068,9 @@ const AppContent: React.FC = () => {
         if (subTabMap[subSectionParam]) {
           setStudyInitialSectionTab(subTabMap[subSectionParam]);
         }
+      } else {
+        setStudyOpenMasterTemplate(false);
+        setStudyInitialPortalView(undefined);
       }
       if (tab === 'ai-tools') {
         setAiToolsInitialTarget(null);
@@ -1485,71 +1703,275 @@ const AppContent: React.FC = () => {
   };
 
   const handleOpenPortalLanding = (portalRole: Exclude<PortalRole, 'admin'>) => {
-    // 1. Student Portal card -> Opens the complete existing Student Portal Overview / Dashboard
+    setSubviewOriginTab('dashboard');
+    setActiveLandingPortal(portalRole);
+    setActivePortalWorkspace(portalRole);
+
     if (portalRole === 'student') {
-      if (activeRole !== 'student') {
+      if (!currentUser && activeRole !== 'student') {
+        switchRole('student');
+      } else if (currentStudent && currentStudent.accountRole !== 'teacher' && activeRole !== 'student') {
         switchRole('student');
       }
-      setSubviewOriginTab('dashboard');
+      setStudentSidebarId('dashboard');
       setCurrentTab('dashboard');
       safeScrollToTop();
       return;
     }
 
-    // 2. Teacher Portal card -> Opens the Teacher Portal Dashboard (if signed in as teacher) or Teacher Portal Overview
     if (portalRole === 'teacher') {
-      if (currentStudent && currentStudent.accountRole === 'teacher') {
+      if (!currentUser && activeRole !== 'teacher') {
         switchRole('teacher');
-        setCurrentTab('dashboard');
-        safeScrollToTop();
-        return;
+      } else if (currentStudent && currentStudent.accountRole === 'teacher' && activeRole !== 'teacher') {
+        switchRole('teacher');
       }
-      setActiveLandingPortal('teacher');
-      setCurrentTab('portal-landing');
+      setTeacherSidebarId('dashboard');
+      setCurrentTab('dashboard');
       safeScrollToTop();
       return;
     }
 
-    // 3. Parent Portal card -> Opens the complete existing Parent & Family Zone Overview
     if (portalRole === 'parent') {
+      if (!currentUser && activeRole !== 'parent') {
+        switchRole('parent');
+      }
+      setParentSidebarId('dashboard');
       setCurrentTab('parent-zone');
       safeScrollToTop();
       return;
     }
 
-    // 4. College Portal card -> Opens the complete existing School & College Zone Overview
     if (portalRole === 'school_admin') {
+      if (!currentUser && activeRole !== 'school_admin') {
+        switchRole('school_admin');
+      }
+      setSchoolSidebarId('dashboard');
       setCurrentTab('school-college-zone');
       safeScrollToTop();
       return;
     }
 
-    // 5. Institute Portal card -> Opens the complete existing Coaching & Skill Institute Zone Overview
-    if (portalRole === 'institute_admin') {
-      setCurrentTab('coaching-zone');
+    if (!currentUser && activeRole !== 'institute_admin') {
+      switchRole('institute_admin');
+    }
+    setInstituteSidebarId('dashboard');
+    setCurrentTab('coaching-zone');
+    safeScrollToTop();
+  };
+
+  const handlePortalLogout = async () => {
+    speechService.stop();
+    if (currentStudent || currentUser) {
+      await logout();
+    } else if (activeRole !== 'student') {
+      switchRole('student');
+    }
+    setStudentSidebarId('dashboard');
+    setTeacherSidebarId('dashboard');
+    setParentSidebarId('dashboard');
+    setSchoolSidebarId('dashboard');
+    setInstituteSidebarId('dashboard');
+    setCurrentTab('public-home');
+    safeScrollToTop();
+  };
+
+  const handlePortalSidebarSelect = (menuId: string) => {
+    speechService.stop();
+    if (activePortalWorkspace === 'student') {
+      setStudentSidebarId(menuId);
+      if (menuId === 'worksheets') {
+        handleNavigateTab('worksheets');
+        return;
+      }
+      if (menuId === 'practice-centre') setStudentPracticeModule('quizzes');
+      if (menuId === 'ai-learning-zone') setStudentAIModule('ai-tools');
+      if (menuId === 'daily-learning') setStudentDailyModule('daily-activity');
+      setCurrentTab('dashboard');
       safeScrollToTop();
       return;
     }
+    if (activePortalWorkspace === 'teacher') {
+      setTeacherSidebarId(menuId);
+      if (menuId === 'worksheets') {
+        handleNavigateTab('worksheets');
+        return;
+      }
+      setCurrentTab('dashboard');
+      safeScrollToTop();
+      return;
+    }
+    if (activePortalWorkspace === 'parent') {
+      setParentSidebarId(menuId);
+      setCurrentTab('parent-zone');
+      safeScrollToTop();
+      return;
+    }
+    if (activePortalWorkspace === 'school_admin') {
+      setSchoolSidebarId(menuId);
+      setCurrentTab('school-college-zone');
+      safeScrollToTop();
+      return;
+    }
+    if (activePortalWorkspace === 'institute_admin') {
+      setInstituteSidebarId(menuId);
+      setCurrentTab('coaching-zone');
+      safeScrollToTop();
+    }
+  };
 
-    setActiveLandingPortal(portalRole);
-    setCurrentTab('portal-landing');
-    safeScrollToTop();
+  const getActivePortalMenuId = (): string => {
+    if (activePortalWorkspace === 'parent') return parentSidebarId;
+    if (activePortalWorkspace === 'school_admin') return schoolSidebarId;
+    if (activePortalWorkspace === 'institute_admin') return instituteSidebarId;
+    if (activePortalWorkspace === 'teacher') {
+      if (currentTab === 'dashboard' || currentTab === 'portal-landing') return teacherSidebarId;
+      if (currentTab === 'teacher-dashboard') return teacherSidebarId === 'dashboard' ? 'my-classes' : teacherSidebarId;
+      if (currentTab === 'lesson-planner') return 'lesson-planner';
+      if (currentTab === 'worksheets') return 'worksheets';
+      if (currentTab === 'quizzes' || currentTab === 'tet-ctet') return 'quiz-creator';
+      if (currentTab === 'study-materials' || currentTab === 'math-formula-library' || currentTab === 'grammar-centre' || currentTab === 'essay-writing-centre' || currentTab === 'additional-curriculum' || currentTab === 'trilingual-dictionary' || currentTab === 'thought-of-the-day') return 'teaching-resources';
+      if (currentTab === 'ai-tools' || currentTab === 'snapsolve') return 'teacher-ai-tools';
+      if (currentTab === 'document-studio' || currentTab === 'qr-barcode-centre' || currentTab === 'printable-centre' || currentTab === 'certificates') return 'professional-studio';
+      if (currentTab === 'daily-activity-zone' || currentTab === 'core-skills-lab') return 'teaching-tools';
+      if (currentTab === 'help-support' || currentTab === 'faqs' || currentTab === 'about' || currentTab === 'contact' || currentTab === 'grievance' || currentTab === 'terms' || currentTab === 'privacy' || currentTab === 'refund' || currentTab === 'disclaimer') return 'help-support';
+      return teacherSidebarId;
+    }
+    // Student portal
+    if (currentTab === 'dashboard' || currentTab === 'portal-landing') return studentSidebarId;
+    if (currentTab === 'study-materials') {
+      return studyOpenMasterTemplate ? 'digital-classroom' : 'my-subjects';
+    }
+    if (currentTab === 'worksheets') return 'worksheets';
+    if (
+      currentTab === 'quizzes' ||
+      currentTab === 'scholarship' ||
+      currentTab === 'puzzles' ||
+      currentTab === 'sudoku' ||
+      currentTab === 'grammar-centre' ||
+      currentTab === 'essay-writing-centre' ||
+      currentTab === 'math-formula-library' ||
+      currentTab === 'subject-improvement' ||
+      currentTab === 'educational-games' ||
+      currentTab === 'core-skills-lab' ||
+      currentTab === 'additional-curriculum' ||
+      currentTab === 'all-courses'
+    ) {
+      return 'practice-centre';
+    }
+    if (
+      currentTab === 'ai-tools' ||
+      currentTab === 'snapsolve' ||
+      currentTab === 'document-studio' ||
+      currentTab === 'qr-barcode-centre' ||
+      currentTab === 'future-skills' ||
+      currentTab === 'ai-academy' ||
+      currentTab === 'printable-centre'
+    ) {
+      return 'ai-learning-zone';
+    }
+    if (
+      currentTab === 'daily-activity-zone' ||
+      currentTab === 'daily-learning-corner' ||
+      currentTab === 'trilingual-dictionary' ||
+      currentTab === 'thought-of-the-day' ||
+      currentTab === 'stories' ||
+      currentTab === 'shivaji' ||
+      currentTab === 'drawing' ||
+      currentTab === 'cricket' ||
+      currentTab === 'other-programs'
+    ) {
+      return 'daily-learning';
+    }
+    if (currentTab === 'profile' || currentTab === 'account' || currentTab === 'subscription') {
+      return 'my-progress';
+    }
+    if (currentTab === 'certificates' || currentTab === 'leaderboard' || currentTab === 'referrals') {
+      return 'rewards';
+    }
+    if (
+      currentTab === 'help-support' ||
+      currentTab === 'faqs' ||
+      currentTab === 'about' ||
+      currentTab === 'contact' ||
+      currentTab === 'grievance' ||
+      currentTab === 'terms' ||
+      currentTab === 'privacy' ||
+      currentTab === 'refund' ||
+      currentTab === 'disclaimer'
+    ) {
+      return 'help-support';
+    }
+    return studentSidebarId;
   };
 
   const planInfo = getStudentPlanInfo(currentStudent, undefined, currentStudent?.classLevel, activeBoard);
   const isPremiumActive = planInfo.effectivePlan === 'premium' || planInfo.effectivePlan === 'basic';
   const isPublicHomepageView = currentTab === 'public-home';
+  const isAdminWorkspace =
+    currentTab === 'admin' || (activeRole === 'admin' && currentUser?.role === 'admin');
+  const isStandalonePublicSubpage =
+    !currentStudent &&
+    !currentUser &&
+    [
+      'demo',
+      'explore-zone',
+      'grievance',
+      'terms',
+      'privacy',
+      'refund',
+      'disclaimer',
+      'about',
+      'contact',
+      'faqs',
+    ].includes(currentTab) &&
+    subviewOriginTab === 'public-home';
+  const usePortalShell =
+    !isPublicHomepageView && !isAdminWorkspace && !isStandalonePublicSubpage;
+
+  const effectivePortalBoard = currentStudent ? activeBoard : publicBoard;
+  const effectivePortalClass = currentStudent?.classLevel || publicClass;
+  const effectivePortalMedium = (currentStudent?.medium as InstructionMedium | undefined) || 'English';
+
+  const portalShellUserTitle = (() => {
+    if (currentStudent) return currentStudent.name;
+    if (currentUser?.displayName) return currentUser.displayName;
+    if (activePortalWorkspace === 'teacher') return 'Educator Preview';
+    if (activePortalWorkspace === 'parent') return 'Parent Preview';
+    if (activePortalWorkspace === 'school_admin') return 'Campus Admin';
+    if (activePortalWorkspace === 'institute_admin') return 'Institute Preview';
+    return 'Guest Learner';
+  })();
+
+  const portalShellUserSubtitle = (() => {
+    if (activePortalWorkspace === 'teacher') {
+      return currentStudent?.accountRole === 'teacher'
+        ? `${effectivePortalClass} • ${getBoardShortLabel(effectivePortalBoard)}`
+        : 'Teacher Preview';
+    }
+    if (activePortalWorkspace === 'parent') {
+      return currentUser ? 'Parent Account' : 'Parent Preview';
+    }
+    if (activePortalWorkspace === 'school_admin') {
+      return currentUser ? 'Campus Principal / Admin' : 'School & College Preview';
+    }
+    if (activePortalWorkspace === 'institute_admin') {
+      return currentUser ? 'Director / Academy Admin' : '18 Skill Programs';
+    }
+    return `${effectivePortalClass} • ${getBoardShortLabel(effectivePortalBoard)}`;
+  })();
+
+  const portalShellAuthenticated = Boolean(currentStudent || currentUser);
 
   return (
     <div
       className={`flex flex-col font-sans ${
         isPublicHomepageView
           ? 'min-h-screen bg-[#e0f2fe] text-slate-900'
-          : 'min-h-screen bg-amber-50/30 text-slate-900'
+          : 'min-h-screen bg-[#e9f2fe] text-slate-900'
       }`}
     >
-      {/* Header (Shown inside Portals & Subpages; hidden on the initial full-screen Public Wallpaper Homepage) */}
-      {!isPublicHomepageView && (
+      {/* Legacy Header only on unauthenticated standalone public subpages */}
+      {isStandalonePublicSubpage && (
         <Header
           currentTab={currentTab}
           setCurrentTab={(tab) => handleNavigateTab(tab)}
@@ -1570,133 +1992,40 @@ const AppContent: React.FC = () => {
         />
       )}
 
-      {/* Live Announcement Ticker across Portals (Hidden on initial full-screen Public Wallpaper Homepage) */}
-      {!isPublicHomepageView && !(activeRole === 'admin' && currentUser?.role === 'admin') && (
-        <LiveAnnouncementTicker
-          audience={
-            !currentStudent
-              ? 'website'
-              : isTeacherPortal
-              ? 'teachers'
-              : 'students'
-          }
-          onActionNavigate={(target) => {
-            if (target === 'membership') {
-              openMembershipWithPlan('premium', currentStudent?.classLevel || publicClass, activeBoard);
-            } else if (target === 'demo') {
-              openDemoWithTab('overview');
-            } else if (target !== 'none') {
-              handleNavigateTab(target);
-            }
-          }}
-        />
-      )}
-
-      {/* Main Content Arena */}
-      <main
-        className={
-          isPublicHomepageView
-            ? 'msz-public-home-main w-full p-0 m-0'
-            : `flex-1 w-full mx-auto pt-4 sm:pt-6 pb-10 ${
-                viewMode === 'desktop'
-                  ? 'max-w-[1840px] px-4 sm:px-6 lg:px-8 2xl:px-10'
-                  : 'msz-container px-4 sm:px-6 lg:px-8 2xl:px-10'
-              }`
-        }
-      >
-        {!isPublicHomepageView && sessionSecurityNotice && (
-          <div className="mb-6 rounded-2xl bg-rose-50 border-2 border-rose-300 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <div className="p-2 rounded-xl bg-rose-100 text-rose-700 shrink-0">
-                <ShieldAlert className="w-5 h-5" />
-              </div>
-              <div className="space-y-0.5">
-                <p className="text-xs font-black uppercase tracking-wider text-rose-900">
-                  Single-Device Session Notice
-                </p>
-                <p className="text-xs sm:text-sm font-bold text-rose-800 leading-snug">
-                  {sessionSecurityNotice}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-              <button
-                type="button"
-                onClick={() => {
-                  clearSessionSecurityNotice();
-                  openAuthModalWithTab(activeRole === 'teacher' ? 'teacher' : 'login');
-                }}
-                className="px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-black text-xs cursor-pointer transition-colors"
-              >
-                Sign In Again
-              </button>
-              <button
-                type="button"
-                aria-label="Dismiss session notice"
-                onClick={clearSessionSecurityNotice}
-                className="p-2 rounded-xl text-rose-700 hover:bg-rose-100 cursor-pointer transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {!isPublicHomepageView &&
-          !dismissedConnBanner &&
-          (firebaseConnectionStatus === 'offline' ||
-            firebaseConnectionStatus === 'error' ||
-            firebaseConnectionStatus === 'reconnecting') && (
-            <div
-              role="status"
-              data-testid="firebase-connection-banner"
-              className={`mb-5 rounded-2xl border p-3.5 sm:p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                firebaseConnectionStatus === 'reconnecting'
-                  ? 'bg-sky-50 border-sky-200 text-sky-950'
-                  : 'bg-amber-50 border-amber-300 text-amber-950'
-              }`}
-            >
+      {/* Global System Banners (when outside PortalShell or standalone subpages) */}
+      {!isPublicHomepageView && (sessionSecurityNotice || (!dismissedConnBanner && (firebaseConnectionStatus === 'offline' || firebaseConnectionStatus === 'error' || firebaseConnectionStatus === 'reconnecting'))) && (
+        <div className="max-w-[1600px] w-full mx-auto px-4 pt-3 space-y-2">
+          {sessionSecurityNotice && (
+            <div className="rounded-2xl bg-rose-50 border-2 border-rose-300 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-start gap-3">
-                <div
-                  className={`p-2 rounded-xl shrink-0 ${
-                    firebaseConnectionStatus === 'reconnecting'
-                      ? 'bg-sky-100 text-sky-700'
-                      : 'bg-amber-100 text-amber-800'
-                  }`}
-                >
-                  {firebaseConnectionStatus === 'reconnecting' ? (
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <WifiOff className="w-4 h-4" />
-                  )}
+                <div className="p-2 rounded-xl bg-rose-100 text-rose-700 shrink-0">
+                  <ShieldAlert className="w-5 h-5" />
                 </div>
                 <div className="space-y-0.5">
-                  <p className="text-xs font-black uppercase tracking-wider">
-                    {firebaseConnectionStatus === 'reconnecting'
-                      ? 'Reconnecting to Cloud Sync...'
-                      : 'Cloud Connection Notice'}
+                  <p className="text-xs font-black uppercase tracking-wider text-rose-900">
+                    Single-Device Session Notice
                   </p>
-                  <p className="text-xs sm:text-sm font-medium leading-snug">
-                    {firebaseConnectionError ||
-                      'Live cloud synchronization is temporarily unavailable. Saved study materials remain active and will sync automatically when online.'}
+                  <p className="text-xs sm:text-sm font-bold text-rose-800 leading-snug">
+                    {sessionSecurityNotice}
                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
                 <button
                   type="button"
-                  disabled={isFirebaseReconnecting}
-                  onClick={() => void retryFirebaseConnection()}
-                  className="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                  onClick={() => {
+                    clearSessionSecurityNotice();
+                    openAuthModalWithTab(activeRole === 'teacher' ? 'teacher' : 'login');
+                  }}
+                  className="px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-black text-xs cursor-pointer transition-colors"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isFirebaseReconnecting ? 'animate-spin' : ''}`} />
-                  <span>{isFirebaseReconnecting ? 'Connecting...' : 'Retry Sync'}</span>
+                  Sign In Again
                 </button>
                 <button
                   type="button"
-                  aria-label="Dismiss connection notice"
-                  onClick={() => setDismissedConnBanner(true)}
-                  className="p-1.5 rounded-xl hover:bg-black/5 cursor-pointer transition-colors"
+                  aria-label="Dismiss session notice"
+                  onClick={clearSessionSecurityNotice}
+                  className="p-2 rounded-xl text-rose-700 hover:bg-rose-100 cursor-pointer transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1704,47 +2033,73 @@ const AppContent: React.FC = () => {
             </div>
           )}
 
-        {/* Clean App-Like Back Navigation Bar on Subpages (ONE SECTION OPEN AT A TIME) */}
-        {currentTab !== 'public-home' &&
-          currentTab !== 'dashboard' &&
-          currentTab !== 'portal-landing' &&
-          currentTab !== 'dashboard-student-preview' &&
-          currentTab !== 'parent-zone' &&
-          currentTab !== 'school-college-zone' &&
-          currentTab !== 'coaching-zone' && (
-            <div className="mb-4 rounded-2xl bg-white border border-slate-200 px-4 py-2.5 shadow-xs flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setHomeScrollTarget('home-overview');
-                    setCurrentTab('dashboard');
-                    safeScrollToTop();
-                  }}
-                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs sm:text-sm cursor-pointer transition-colors"
-                >
-                  &larr; Back to {isTeacherPortal ? 'Teacher' : 'Student'} Dashboard
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCurrentTab('public-home');
-                    safeScrollToTop();
-                  }}
-                  className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
-                >
-                  Public Homepage
-                </button>
+          {!dismissedConnBanner &&
+            (firebaseConnectionStatus === 'offline' ||
+              firebaseConnectionStatus === 'error' ||
+              firebaseConnectionStatus === 'reconnecting') && (
+              <div
+                role="status"
+                data-testid="firebase-connection-banner"
+                className={`rounded-2xl border p-3.5 sm:p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                  firebaseConnectionStatus === 'reconnecting'
+                    ? 'bg-sky-50 border-sky-200 text-sky-950'
+                    : 'bg-amber-50 border-amber-300 text-amber-950'
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <div
+                    className={`p-2 rounded-xl shrink-0 ${
+                      firebaseConnectionStatus === 'reconnecting'
+                        ? 'bg-sky-100 text-sky-700'
+                        : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    {firebaseConnectionStatus === 'reconnecting' ? (
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <WifiOff className="w-4 h-4" />
+                    )}
+                  </div>
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-black uppercase tracking-wider">
+                      {firebaseConnectionStatus === 'reconnecting'
+                        ? 'Reconnecting to Cloud Sync...'
+                        : 'Cloud Connection Notice'}
+                    </p>
+                    <p className="text-xs sm:text-sm font-medium leading-snug">
+                      {firebaseConnectionError ||
+                        'Live cloud synchronization is temporarily unavailable. Saved study materials remain active and will sync automatically when online.'}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                  <button
+                    type="button"
+                    disabled={isFirebaseReconnecting}
+                    onClick={() => void retryFirebaseConnection()}
+                    className="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isFirebaseReconnecting ? 'animate-spin' : ''}`} />
+                    <span>{isFirebaseReconnecting ? 'Connecting...' : 'Retry Sync'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Dismiss connection notice"
+                    onClick={() => setDismissedConnBanner(true)}
+                    className="p-1.5 rounded-xl hover:bg-black/5 cursor-pointer transition-colors"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
-              <div className="text-xs font-extrabold text-slate-600">
-                {FEATURE_TITLES[currentTab] || 'Active Section'}
-              </div>
-            </div>
-          )}
+            )}
+        </div>
+      )}
 
-        {/* Live Interactive Visitor Demo Dashboard (All Classes 1st–10th preview, zero DB writes) */}
+      {/* Main Content Arena */}
+      <div className="w-full p-0 m-0 flex-1 flex flex-col">
         <AppErrorBoundary
-          resetKey={currentTab}
+          resetKey={`${currentTab}_${activePortalWorkspace}_${studentSidebarId}_${teacherSidebarId}_${parentSidebarId}_${schoolSidebarId}_${instituteSidebarId}`}
           onResetToHome={returnToOriginTab}
         >
         <Suspense
@@ -1758,7 +2113,39 @@ const AppContent: React.FC = () => {
             />
           }
         >
-          {currentTab === 'demo' ? (
+          {(() => {
+            const showPortalSubpageBackStrip =
+              usePortalShell &&
+              [
+                'worksheets',
+                'quizzes',
+                'tet-ctet',
+                'scholarship',
+                'certificates',
+                'leaderboard',
+                'referrals',
+                'help-support',
+                'faqs',
+                'about',
+                'contact',
+                'grievance',
+                'terms',
+                'privacy',
+                'refund',
+                'disclaimer',
+                'demo',
+                'drawing',
+                'stories',
+                'shivaji',
+                'cricket',
+                'puzzles',
+                'sudoku',
+                'future-skills',
+                'ai-academy',
+              ].includes(currentTab);
+
+            const workspaceContent = (
+              currentTab === 'demo' ? (
             <DemoSectionView
               onUpgradeClick={() => openMembershipWithPlan('premium', publicClass, publicBoard)}
               onRegisterClick={() => openAuthModalWithTab('register')}
@@ -1923,39 +2310,28 @@ const AppContent: React.FC = () => {
               onBackHome={returnToOriginTab}
             />
           ) : currentTab === 'portal-landing' ? (
-            <PortalLandingViews
-              portalRole={activeLandingPortal}
-              onSelectPortalRole={(role) => setActiveLandingPortal(role)}
-              isSignedInAsThisPortal={Boolean(
-                currentUser &&
-                  (activeRole === activeLandingPortal ||
-                    (activeLandingPortal === 'teacher' && currentStudent?.accountRole === 'teacher') ||
-                    (activeLandingPortal === 'student' && currentStudent && currentStudent.accountRole !== 'teacher'))
-              )}
-              onOpenActiveDashboard={() => {
-                if (activeLandingPortal === 'parent') setCurrentTab('parent-zone');
-                else if (activeLandingPortal === 'school_admin') setCurrentTab('school-college-zone');
-                else if (activeLandingPortal === 'institute_admin') setCurrentTab('coaching-zone');
-                else setCurrentTab('dashboard');
-                safeScrollToTop();
-              }}
-              onLoginPortal={(role) => {
-                if (role === 'student') openAuthModalWithTab('login', 'student');
-                else if (role === 'teacher') openAuthModalWithTab('teacher', 'teacher');
-                else if (role === 'parent') openAuthModalWithTab('parent', 'parent');
-                else if (role === 'school_admin') openAuthModalWithTab('school_admin', 'school_admin');
-                else openAuthModalWithTab('institute_admin', 'institute_admin');
-              }}
-              onRegisterPortal={(role) => {
-                openAuthModalWithTab('register', role);
-              }}
-              onExploreResources={(targetTab) => handleNavigateTab(targetTab)}
-              onBackHome={() => {
-                setHomeScrollTarget('home-overview');
-                setCurrentTab(isLearningPortal && currentStudent ? 'dashboard' : 'public-home');
-                safeScrollToTop();
-              }}
-            />
+            activePortalWorkspace === 'teacher' ? (
+              <TeacherPortalHome
+                onOpenSidebarSection={handlePortalSidebarSelect}
+                onNavigateTab={handleNavigateTab}
+                onOpenAuth={() => openAuthModalWithTab('teacher', 'teacher')}
+                onSwitchToStudentView={() => {
+                  setCurrentTab('dashboard-student-preview');
+                  safeScrollToTop();
+                }}
+              />
+            ) : (
+              <StudentPortalHome
+                selectedBoard={effectivePortalBoard}
+                selectedClass={effectivePortalClass}
+                onSelectBoard={setPublicBoard}
+                onSelectClass={setPublicClass}
+                onOpenSidebarSection={handlePortalSidebarSelect}
+                onNavigateTab={handleNavigateTab}
+                onOpenMembership={(tc, tb) => openMembershipWithPlan('premium', tc, tb)}
+                onOpenAuth={(tab) => openAuthModalWithTab(tab || 'login', 'student')}
+              />
+            )
           ) : currentTab === 'ai-tools' ? (
             <AIToolsHubView
               portalMode={
@@ -2126,6 +2502,9 @@ const AppContent: React.FC = () => {
               userId={currentStudent?.id || currentUser?.uid || 'guest_learner'}
               userName={currentStudent?.name || currentUser?.displayName || 'Learner'}
               initialMode={activeRole === 'institute_admin' ? 'institute' : 'programs'}
+              activeSidebarSection={instituteSidebarId}
+              onSelectSidebarSection={setInstituteSidebarId}
+              portalShellIntegrated
               onNavigateTab={(t) => handleNavigateTab(t)}
               onOpenCoreSkillLab={(programId) => {
                 setInitialCoreSkillProgram(programId);
@@ -2133,31 +2512,45 @@ const AppContent: React.FC = () => {
               }}
               onOpenAuth={(tab, regRole) => openAuthModalWithTab(tab || 'login', regRole || 'student')}
               onBackHome={() => {
-                setHomeScrollTarget('home-overview');
-                setCurrentTab(isLearningPortal && currentStudent ? 'dashboard' : 'public-home');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                setInstituteSidebarId('dashboard');
+                setCurrentTab('public-home');
+                safeScrollToTop();
               }}
             />
           ) : currentTab === 'parent-zone' ? (
-            <ParentZoneView
-              onNavigateTab={(t) => handleNavigateTab(t)}
-              onOpenAuth={(tab, regRole) => openAuthModalWithTab(tab || 'parent', regRole || 'parent')}
-              onBackHome={() => {
-                setHomeScrollTarget('home-overview');
-                setCurrentTab(isLearningPortal && currentStudent ? 'dashboard' : 'public-home');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-            />
+            parentSidebarId === 'help-support' ? (
+              <PortalHelpSupportWorkspace
+                onBackDashboard={() => setParentSidebarId('dashboard')}
+                onNavigateTab={handleNavigateTab}
+                onOpenMembership={() => openMembershipWithPlan('premium')}
+              />
+            ) : (
+              <ParentZoneView
+                activeSidebarSection={parentSidebarId}
+                onSelectSidebarSection={setParentSidebarId}
+                portalShellIntegrated
+                onNavigateTab={(t) => handleNavigateTab(t)}
+                onOpenAuth={(tab, regRole) => openAuthModalWithTab(tab || 'parent', regRole || 'parent')}
+                onBackHome={() => {
+                  setParentSidebarId('dashboard');
+                  setCurrentTab('public-home');
+                  safeScrollToTop();
+                }}
+              />
+            )
           ) : currentTab === 'school-college-zone' ? (
             <SchoolCollegeZoneView
               userId={currentStudent?.id || currentUser?.uid || 'guest_admin'}
               userName={currentStudent?.name || currentUser?.displayName || 'Institution Admin'}
+              activeSidebarSection={schoolSidebarId}
+              onSelectSidebarSection={setSchoolSidebarId}
+              portalShellIntegrated
               onNavigateTab={(t) => handleNavigateTab(t)}
               onOpenAuth={(tab, regRole) => openAuthModalWithTab(tab || 'school_admin', regRole || 'school_admin')}
               onBackHome={() => {
-                setHomeScrollTarget('home-overview');
-                setCurrentTab(isLearningPortal && currentStudent ? 'dashboard' : 'public-home');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                setSchoolSidebarId('dashboard');
+                setCurrentTab('public-home');
+                safeScrollToTop();
               }}
             />
           ) : currentTab === 'tet-ctet' ? (
@@ -2194,7 +2587,30 @@ const AppContent: React.FC = () => {
               initialSubject={quizInitialSubject}
               initialChapterNumber={studyInitialChapterNumber}
               initialSectionTab={studyInitialSectionTab}
+              initialOpenMasterTemplate={studyOpenMasterTemplate}
+              initialPortalView={
+                studyInitialPortalView ||
+                (isTeacherPortal || activePortalWorkspace === 'teacher'
+                  ? 'teacher'
+                  : 'student')
+              }
+              onMasterStudioChange={(open) => setStudyOpenMasterTemplate(open)}
+              onCloseMasterTemplate={() => {
+                setStudyOpenMasterTemplate(false);
+                setStudyInitialPortalView(undefined);
+              }}
+              onBackToDashboard={() => {
+                speechService.stop();
+                setStudyOpenMasterTemplate(false);
+                setStudyInitialPortalView(undefined);
+                returnToOriginTab();
+              }}
               onNavigateTab={handleNavigateTab}
+              onOpenFullSnapSolve={() => {
+                setStudyOpenMasterTemplate(false);
+                setStudyInitialPortalView(undefined);
+                handleNavigateTab('snapsolve', quizInitialSubject);
+              }}
               onOpenMembership={(plan, targetClass, targetBoard) =>
                 openMembershipWithPlan(plan || 'premium', targetClass, targetBoard)
               }
@@ -2239,7 +2655,7 @@ const AppContent: React.FC = () => {
                 'English'
               }
               initialSubjectId={additionalCurriculumContext?.subjectId}
-              portalMode={isTeacherPortal ? 'teacher' : 'student'}
+              portalMode={isTeacherPortal || activePortalWorkspace === 'teacher' ? 'teacher' : 'student'}
               userId={currentStudent?.id || 'guest-student'}
               userName={currentStudent?.name || (isTeacherPortal ? 'Teacher' : 'Student')}
               onNavigateTab={handleNavigateTab}
@@ -2328,284 +2744,122 @@ const AppContent: React.FC = () => {
                 />
               );
             })()
-          ) : (
-          <>
-            {/* Signed-Out Public Home Dashboard */}
-            {isLearningPortal && !currentStudent && (
-              <PublicHomeDashboard
-                selectedBoard={publicBoard}
-                selectedClass={publicClass}
+          ) : currentTab === 'dashboard-student-preview' ? (
+            <div className="space-y-4">
+              <div className="rounded-2xl bg-[#0b2358] text-white px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs font-semibold">
+                  Educator Student-View Preview • Currently viewing {getBoardShortLabel(effectivePortalBoard)} {effectivePortalClass}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActivePortalWorkspace('teacher');
+                    setTeacherSidebarId('dashboard');
+                    setCurrentTab('dashboard');
+                    safeScrollToTop();
+                  }}
+                  className="px-4 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer"
+                >
+                  Return to Teacher Dashboard
+                </button>
+              </div>
+              <StudentPortalHome
+                selectedBoard={effectivePortalBoard}
+                selectedClass={effectivePortalClass}
                 onSelectBoard={setPublicBoard}
                 onSelectClass={setPublicClass}
-                scrollTarget={homeScrollTarget}
-                onClearScrollTarget={() => setHomeScrollTarget(null)}
-                onOpenDemo={(demoTab) => openDemoWithTab(demoTab || 'overview')}
-                onNavigateZone={(tab, subSection, subject) => {
-                  const directStudioTabs = new Set([
-                    'all-courses',
-                    'other-programs',
-                    'coaching-zone',
-                    'parent-zone',
-                    'school-college-zone',
-                    'teacher-dashboard',
-                    'scholarship',
-                    'tet-ctet',
-                    'drawing',
-                    'stories',
-                    'shivaji',
-                    'cricket',
-                    'puzzles',
-                    'sudoku',
-                    'future-skills',
-                    'ai-academy',
-                    'ai-tools',
-                    'snapsolve',
-                    'document-studio',
-                    'qr-barcode-centre',
-                    'core-skills-lab',
-                    'core-skills-lab-vedic',
-                    'core-skills-lab-abacus',
-                    'core-skills-lab-phonics',
-                    'trilingual-dictionary',
-                    'thought-of-the-day',
-                    'daily-learning-corner',
-                    'daily-activity-zone',
-                    'math-formula-library',
-                    'grammar-centre',
-                    'essay-writing-centre',
-                    'subject-improvement',
-                    'educational-games',
-                    'printable-centre',
-                    'referrals',
-                    'faqs',
-                  ]);
-                  if (directStudioTabs.has(tab)) {
-                    handleNavigateTab(tab, subject);
-                    return;
-                  }
-                  if (tab === 'worksheets' || tab === 'study-materials') {
-                    if (tab === 'study-materials' && subSection) {
-                      const subTabMap: Record<string, StudyLibrarySectionTab> = {
-                        textbooks: 'textbooks',
-                        chapter_notes: 'chapter_notes',
-                        textbook_solutions: 'textbook_solutions',
-                        class_notebook: 'class_notebook',
-                        word_meanings: 'word_meanings',
-                        practice_questions: 'practice_questions',
-                        'sm-notes': 'chapter_notes',
-                        'sm-textbook-solutions': 'textbook_solutions',
-                        'sm-class-notebook': 'class_notebook',
-                        'sm-summaries': 'short_revision',
-                        'sm-question-banks': 'qa_bank',
-                        short_revision: 'short_revision',
-                        qa_bank: 'qa_bank',
-                        chapter_test: 'chapter_test',
-                        model_papers: 'model_papers',
-                        pyq_papers: 'pyq_papers',
-                        video_lessons: 'video_lessons',
-                        math_hub: 'math_hub',
-                        science_diagrams: 'science_diagrams',
-                        english_grammar: 'english_grammar',
-                        scholarship_olympiad: 'scholarship_olympiad',
-                      };
-                      if (subTabMap[subSection]) {
-                        setStudyInitialSectionTab(subTabMap[subSection]);
-                      }
-                    }
-                    handleNavigateTab(tab, subject);
-                    return;
-                  }
-                  if (tab === 'quizzes') {
-                    handleNavigateTab('quizzes', subject);
-                  } else if (tab === 'performance') {
-                    setExplorerZone('performance');
-                    setExplorerSubFocus(subSection || 'overview');
-                    setCurrentTab('explore-zone');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  } else {
-                    handleNavigateTab('study-materials', subject, undefined, subSection);
-                  }
+                onOpenSidebarSection={(menuId) => {
+                  setActivePortalWorkspace('student');
+                  handlePortalSidebarSelect(menuId);
                 }}
-                onOpenAuth={(tab, regRole) => openAuthModalWithTab(tab, regRole || 'student')}
-                onOpenPanel={handleOpenRolePanel}
-                onOpenPortalLanding={handleOpenPortalLanding}
-                onOpenMembership={(targetClass, targetBoard) =>
-                  openMembershipWithPlan('premium', targetClass, targetBoard)
-                }
-                isAuthenticated={false}
-                currentRole={activeRole}
-                isDesktopMode={viewMode === 'desktop'}
-                onToggleViewMode={() => setViewMode((prev) => (prev === 'desktop' ? 'auto' : 'desktop'))}
-                onSetViewMode={(mode) => setViewMode(mode)}
-                onMenuAction={handleMenuAction}
-                onGlobalSearchJump={handleGlobalSearchRoute}
-                activeMainSection={dashboardMainSection}
-                onSelectMainSection={handleSelectDashboardSection}
-                activeSubActionId={activeSubActionId || undefined}
+                onNavigateTab={handleNavigateTab}
+                onOpenMembership={(tc, tb) => openMembershipWithPlan('premium', tc, tb)}
+                onOpenAuth={(tab) => openAuthModalWithTab(tab || 'login', 'student')}
               />
-            )}
-
-            {/* Isolated Portal Views for Parent, School & College, and Coaching Institute Roles */}
-            {activeRole === 'parent' && (
-              <ParentZoneView
+            </div>
+          ) : (currentTab === 'profile' || currentTab === 'account' || currentTab === 'subscription') ? (
+            currentStudent ? (
+              <StudentProfileView
+                onOpenMembership={(plan, targetClass, targetBoard) => openMembershipWithPlan(plan || 'premium', targetClass, targetBoard)}
                 onNavigateTab={(t) => handleNavigateTab(t)}
-                onOpenAuth={(tab, regRole) => openAuthModalWithTab(tab || 'parent', regRole || 'parent')}
-                onBackHome={() => {
-                  handleOpenPortalLanding('parent');
-                }}
               />
-            )}
-            {activeRole === 'school_admin' && (
-              <SchoolCollegeZoneView
-                userId={currentUser?.uid || 'guest_admin'}
-                userName={currentUser?.displayName || 'Institution Admin'}
-                onNavigateTab={(t) => handleNavigateTab(t)}
-                onOpenAuth={(tab, regRole) => openAuthModalWithTab(tab || 'school_admin', regRole || 'school_admin')}
-                onBackHome={() => {
-                  handleOpenPortalLanding('school_admin');
-                }}
+            ) : (
+              <div className="bg-white rounded-2xl border border-sky-200 p-8 text-center space-y-4 shadow-sm">
+                <h2 className="text-lg font-display font-black text-[#0b2358]">
+                  Sign In to Sync Your Profile &amp; Subscriptions
+                </h2>
+                <p className="text-xs text-slate-600 max-w-md mx-auto">
+                  Your local study progress ({Object.keys(getChapterWorkflowProgressMap()).length} chapters explored, {Object.keys(getChapterTestLocalResults()).length} chapter tests) is saved on this device. Sign in to sync across devices.
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => openAuthModalWithTab('login', 'student')}
+                    className="px-5 py-2.5 rounded-xl bg-[#1d4ed8] text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <LogIn className="w-4 h-4" />
+                    <span>Sign In / Register</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={returnToOriginTab}
+                    className="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Back to Dashboard</span>
+                  </button>
+                </div>
+              </div>
+            )
+          ) : currentTab === 'teacher-dashboard' ? (
+            <TeacherDashboard
+              onNavigateTab={handleNavigateTab}
+              onGlobalSearchJump={handleGlobalSearchRoute}
+              onOpenAdditionalCurriculum={openAdditionalCurriculum}
+              onSwitchToStudentView={() => {
+                setCurrentTab('dashboard-student-preview');
+                safeScrollToTop();
+              }}
+            />
+          ) : currentTab === 'lesson-planner' ? (
+            currentStudent && isTeacherPortal ? (
+              <TeacherLessonPlannerView
+                currentTeacher={currentStudent}
+                initialBoard={activeBoard}
+                initialClass={currentStudent.classLevel}
+                onReturnOverview={returnToOriginTab}
+                onOpenAdditionalCurriculum={openAdditionalCurriculum}
               />
-            )}
-            {activeRole === 'institute_admin' && (
-              <CoachingInstituteZoneView
-                userId={currentUser?.uid || 'guest_institute'}
-                userName={currentUser?.displayName || 'Institute Admin'}
-                initialMode="institute"
-                onNavigateTab={(t) => handleNavigateTab(t)}
-                onOpenCoreSkillLab={(programId) => {
-                  setInitialCoreSkillProgram(programId);
-                  handleNavigateTab('core-skills-lab');
-                }}
-                onOpenAuth={(tab, regRole) => openAuthModalWithTab(tab || 'institute_admin', regRole || 'institute_admin')}
-                onBackHome={() => {
-                  handleOpenPortalLanding('institute_admin');
-                }}
-              />
-            )}
-
-            {/* Authenticated Student Portal & Teacher Portal Content */}
-            {isLearningPortal && currentStudent && (
-              <>
-                {/* Isolated Teacher Subpage Breadcrumb Bar (No multi-module switcher on open subpages) */}
-                {isTeacherPortal && currentTab !== 'dashboard' && currentTab !== 'teacher-dashboard' && (
-                  <div className="mb-4 rounded-2xl bg-slate-900 text-white px-4 py-3 shadow-sm border border-slate-700/90 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => handleNavigateTab('dashboard')}
-                        className="px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-all bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-2xs"
-                      >
-                        <span>← Back to Teacher Dashboard</span>
-                      </button>
-                      <span className="text-xs font-bold text-teal-200">
-                        Teacher Portal &bull; {getBoardShortLabel(activeBoard)} &bull; {currentStudent.classLevel}
-                      </span>
-                    </div>
-                    <span className="px-3 py-1 rounded-full bg-white/10 border border-white/15 text-amber-300 text-[11px] font-extrabold uppercase tracking-wider">
-                      Active Module: {currentTab.replace(/-/g, ' ')}
-                    </span>
-                  </div>
-                )}
-
-                {/* Isolated Portal Dashboards: Teachers get TeacherDashboard directly on 'dashboard'; Students get StudentDashboard */}
-                {currentTab === 'dashboard' && isTeacherPortal && (
-                  <TeacherDashboard
-                    onNavigateTab={handleNavigateTab}
-                    onGlobalSearchJump={handleGlobalSearchRoute}
-                    onOpenAdditionalCurriculum={openAdditionalCurriculum}
-                    onSwitchToStudentView={() => {
-                      setCurrentTab('dashboard-student-preview');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                  />
-                )}
-
-                {currentTab === 'dashboard' && !isTeacherPortal && (
-                  <StudentDashboard
-                    onNavigateTab={handleNavigateTab}
-                    onOpenMembership={(plan, targetClass, targetBoard, planSku) =>
-                      openMembershipWithPlan(plan || 'premium', targetClass, targetBoard, planSku)
-                    }
-                    viewMode={viewMode}
-                    onToggleViewMode={() => setViewMode((prev) => (prev === 'desktop' ? 'auto' : 'desktop'))}
-                    onMenuAction={handleMenuAction}
-                    onGlobalSearchJump={handleGlobalSearchRoute}
-                    onOpenDemo={(demoTab) => openDemoWithTab(demoTab || 'overview')}
-                    activeMainSection={dashboardMainSection}
-                    onSelectMainSection={handleSelectDashboardSection}
-                    activeSubActionId={activeSubActionId || undefined}
-                    onOpenPanel={handleOpenRolePanel}
-                  />
-                )}
-
-                {currentTab === 'dashboard-student-preview' && isTeacherPortal && (
-                  <div className="space-y-4">
-                    <div className="rounded-2xl bg-emerald-950 text-white px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-                      <div className="text-xs font-semibold">
-                        Educator Student-View Preview · Currently viewing as {getBoardShortLabel(activeBoard)} {currentStudent.classLevel}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCurrentTab('dashboard');
-                          safeScrollToTop();
-                        }}
-                        className="px-4 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold cursor-pointer"
-                      >
-                        Return to Teacher Command Center
-                      </button>
-                    </div>
-                    <StudentDashboard
-                      onNavigateTab={handleNavigateTab}
-                      onOpenMembership={(plan, targetClass, targetBoard, planSku) =>
-                        openMembershipWithPlan(plan || 'premium', targetClass, targetBoard, planSku)
-                      }
-                      viewMode={viewMode}
-                      onToggleViewMode={() => setViewMode((prev) => (prev === 'desktop' ? 'auto' : 'desktop'))}
-                      onMenuAction={handleMenuAction}
-                      onGlobalSearchJump={handleGlobalSearchRoute}
-                      onOpenDemo={(demoTab) => openDemoWithTab(demoTab || 'overview')}
-                      activeMainSection={dashboardMainSection}
-                      onSelectMainSection={handleSelectDashboardSection}
-                      activeSubActionId={activeSubActionId || undefined}
-                      onOpenPanel={handleOpenRolePanel}
-                    />
-                  </div>
-                )}
-
-                {(currentTab === 'profile' || currentTab === 'account' || currentTab === 'subscription') && (
-                  <StudentProfileView
-                    onOpenMembership={(plan, targetClass, targetBoard) => openMembershipWithPlan(plan || 'premium', targetClass, targetBoard)}
-                    onNavigateTab={(t) => handleNavigateTab(t)}
-                  />
-                )}
-
-                {currentTab === 'teacher-dashboard' && isTeacherPortal && (
-                  <TeacherDashboard
-                    onNavigateTab={handleNavigateTab}
-                    onGlobalSearchJump={handleGlobalSearchRoute}
-                    onOpenAdditionalCurriculum={openAdditionalCurriculum}
-                    onSwitchToStudentView={() => {
-                      setCurrentTab('dashboard-student-preview');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                  />
-                )}
-
-                {currentTab === 'lesson-planner' && isTeacherPortal && (
-                  <TeacherLessonPlannerView
-                    currentTeacher={currentStudent}
-                    initialBoard={activeBoard}
-                    initialClass={currentStudent.classLevel}
-                    onReturnOverview={() => handleNavigateTab('teacher-dashboard')}
-                    onOpenAdditionalCurriculum={openAdditionalCurriculum}
-                  />
-                )}
-              </>
-            )}
-
-            {activeRole === 'admin' && currentUser?.role === 'admin' && <AdminDashboard />}
-            {activeRole === 'admin' && currentUser?.role !== 'admin' && (
+            ) : (
+              <div className="bg-white rounded-2xl border border-sky-200 p-8 text-center space-y-4 shadow-sm">
+                <h2 className="text-lg font-display font-black text-[#0b2358]">
+                  Teacher Sign In Required for Lesson Planner
+                </h2>
+                <p className="text-xs text-slate-600 max-w-md mx-auto">
+                  Sign in with your Teacher account to save annual, monthly, and daily chapter lesson plans and export official PDFs.
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openAuthModalWithTab('teacher', 'teacher')}
+                    className="px-5 py-2.5 rounded-xl bg-[#1d4ed8] text-white text-xs font-black cursor-pointer"
+                  >
+                    Teacher Sign In
+                  </button>
+                  <button
+                    type="button"
+                    onClick={returnToOriginTab}
+                    className="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-black cursor-pointer"
+                  >
+                    Back to Dashboard
+                  </button>
+                </div>
+              </div>
+            )
+          ) : isAdminWorkspace ? (
+            activeRole === 'admin' && currentUser?.role === 'admin' ? (
+              <AdminDashboard />
+            ) : (
               <div className="max-w-md mx-auto my-16 bg-white rounded-3xl p-8 border border-rose-200 shadow-lg text-center space-y-4">
                 <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center">
                   <ShieldCheck className="w-7 h-7" />
@@ -2624,12 +2878,452 @@ const AppContent: React.FC = () => {
                   Open Admin Sign In
                 </button>
               </div>
-            )}
-          </>
-        )}
+            )
+          ) : activePortalWorkspace === 'parent' ? (
+            parentSidebarId === 'help-support' ? (
+              <PortalHelpSupportWorkspace
+                onBackDashboard={() => setParentSidebarId('dashboard')}
+                onNavigateTab={handleNavigateTab}
+                onOpenMembership={() => openMembershipWithPlan('premium')}
+              />
+            ) : (
+              <ParentZoneView
+                activeSidebarSection={parentSidebarId}
+                onSelectSidebarSection={setParentSidebarId}
+                portalShellIntegrated
+                onNavigateTab={(t) => handleNavigateTab(t)}
+                onOpenAuth={(tab, regRole) => openAuthModalWithTab(tab || 'parent', regRole || 'parent')}
+                onBackHome={() => {
+                  setParentSidebarId('dashboard');
+                  setCurrentTab('public-home');
+                  safeScrollToTop();
+                }}
+              />
+            )
+          ) : activePortalWorkspace === 'school_admin' ? (
+            <SchoolCollegeZoneView
+              userId={currentStudent?.id || currentUser?.uid || 'guest_admin'}
+              userName={currentStudent?.name || currentUser?.displayName || 'Institution Admin'}
+              activeSidebarSection={schoolSidebarId}
+              onSelectSidebarSection={setSchoolSidebarId}
+              portalShellIntegrated
+              onNavigateTab={(t) => handleNavigateTab(t)}
+              onOpenAuth={(tab, regRole) => openAuthModalWithTab(tab || 'school_admin', regRole || 'school_admin')}
+              onBackHome={() => {
+                setSchoolSidebarId('dashboard');
+                setCurrentTab('public-home');
+                safeScrollToTop();
+              }}
+            />
+          ) : activePortalWorkspace === 'institute_admin' ? (
+            <CoachingInstituteZoneView
+              userId={currentStudent?.id || currentUser?.uid || 'guest_learner'}
+              userName={currentStudent?.name || currentUser?.displayName || 'Learner'}
+              initialMode="institute"
+              activeSidebarSection={instituteSidebarId}
+              onSelectSidebarSection={setInstituteSidebarId}
+              portalShellIntegrated
+              onNavigateTab={(t) => handleNavigateTab(t)}
+              onOpenCoreSkillLab={(programId) => {
+                setInitialCoreSkillProgram(programId);
+                handleNavigateTab('core-skills-lab');
+              }}
+              onOpenAuth={(tab, regRole) => openAuthModalWithTab(tab || 'institute_admin', regRole || 'institute_admin')}
+              onBackHome={() => {
+                setInstituteSidebarId('dashboard');
+                setCurrentTab('public-home');
+                safeScrollToTop();
+              }}
+            />
+          ) : activePortalWorkspace === 'teacher' ? (
+            (() => {
+              const teacherCommonProps = {
+                board: effectivePortalBoard,
+                classLevel: effectivePortalClass,
+                medium: effectivePortalMedium,
+                onBackDashboard: () => {
+                  setTeacherSidebarId('dashboard');
+                  setCurrentTab('dashboard');
+                  safeScrollToTop();
+                },
+                onNavigateTab: handleNavigateTab,
+                onGlobalSearchJump: handleGlobalSearchRoute,
+                onOpenAdditionalCurriculum: openAdditionalCurriculum,
+                onOpenMembership: (tc?: ClassLevel, tb?: EducationBoard, sku?: any) =>
+                  openMembershipWithPlan('premium', tc, tb, sku),
+                onOpenAuth: () => openAuthModalWithTab('teacher', 'teacher'),
+              };
+
+              if (teacherSidebarId === 'my-classes') {
+                return (
+                  <TeacherDashboard
+                    controlledTab="roster"
+                    hideBackToOverviewBar
+                    onNavigateTab={handleNavigateTab}
+                    onGlobalSearchJump={handleGlobalSearchRoute}
+                    onOpenAdditionalCurriculum={openAdditionalCurriculum}
+                    onSwitchToStudentView={() => setCurrentTab('dashboard-student-preview')}
+                  />
+                );
+              }
+              if (teacherSidebarId === 'lesson-planner') {
+                return currentStudent && isTeacherPortal ? (
+                  <TeacherLessonPlannerView
+                    currentTeacher={currentStudent}
+                    initialBoard={activeBoard}
+                    initialClass={currentStudent.classLevel}
+                    onReturnOverview={teacherCommonProps.onBackDashboard}
+                    onOpenAdditionalCurriculum={openAdditionalCurriculum}
+                  />
+                ) : (
+                  <div className="bg-white rounded-2xl border border-sky-200 p-8 text-center space-y-4 shadow-sm">
+                    <h2 className="text-lg font-display font-black text-[#0b2358]">
+                      Teacher Sign In Required for Lesson Planner
+                    </h2>
+                    <p className="text-xs text-slate-600 max-w-md mx-auto">
+                      Sign in with your Teacher account to create, edit, and export Annual, Monthly, and Daily Lesson Plans.
+                    </p>
+                    <div className="flex flex-wrap justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openAuthModalWithTab('teacher', 'teacher')}
+                        className="px-5 py-2.5 rounded-xl bg-[#1d4ed8] text-white text-xs font-black cursor-pointer"
+                      >
+                        Teacher Sign In / Register
+                      </button>
+                      <button
+                        type="button"
+                        onClick={teacherCommonProps.onBackDashboard}
+                        className="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-black cursor-pointer"
+                      >
+                        Back to Dashboard
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
+              if (teacherSidebarId === 'teaching-tools') {
+                return <TeacherTeachingToolsWorkspace {...teacherCommonProps} />;
+              }
+              if (teacherSidebarId === 'question-papers') {
+                return <TeacherQuestionPapersHub {...teacherCommonProps} />;
+              }
+              if (teacherSidebarId === 'quiz-creator') {
+                return <TeacherQuizAndTetHub {...teacherCommonProps} />;
+              }
+              if (teacherSidebarId === 'student-reports') {
+                return (
+                  <TeacherDashboard
+                    controlledTab="analytics"
+                    hideBackToOverviewBar
+                    onNavigateTab={handleNavigateTab}
+                    onGlobalSearchJump={handleGlobalSearchRoute}
+                    onOpenAdditionalCurriculum={openAdditionalCurriculum}
+                  />
+                );
+              }
+              if (teacherSidebarId === 'homework') {
+                return (
+                  <TeacherDashboard
+                    controlledTab="assignments"
+                    hideBackToOverviewBar
+                    onNavigateTab={handleNavigateTab}
+                    onGlobalSearchJump={handleGlobalSearchRoute}
+                    onOpenAdditionalCurriculum={openAdditionalCurriculum}
+                  />
+                );
+              }
+              if (teacherSidebarId === 'teaching-resources') {
+                return <TeacherResourcesHub {...teacherCommonProps} />;
+              }
+              if (teacherSidebarId === 'teacher-ai-tools') {
+                return <TeacherAIToolsWorkspace {...teacherCommonProps} />;
+              }
+              if (teacherSidebarId === 'professional-studio') {
+                return <TeacherProfessionalStudioHub {...teacherCommonProps} />;
+              }
+              if (teacherSidebarId === 'help-support') {
+                return (
+                  <PortalHelpSupportWorkspace
+                    onBackDashboard={teacherCommonProps.onBackDashboard}
+                    onNavigateTab={handleNavigateTab}
+                    onOpenMembership={() => openMembershipWithPlan('premium')}
+                  />
+                );
+              }
+              return (
+                <TeacherPortalHome
+                  onOpenSidebarSection={handlePortalSidebarSelect}
+                  onNavigateTab={handleNavigateTab}
+                  onOpenAuth={() => openAuthModalWithTab('teacher', 'teacher')}
+                  onSwitchToStudentView={() => {
+                    setCurrentTab('dashboard-student-preview');
+                    safeScrollToTop();
+                  }}
+                />
+              );
+            })()
+          ) : (
+            (() => {
+              const backToStudentHome = () => {
+                setStudentSidebarId('dashboard');
+                setCurrentTab('dashboard');
+                safeScrollToTop();
+              };
+
+              if (studentSidebarId === 'my-subjects') {
+                return (
+                  <StudentSubjectsDirectoryWorkspace
+                    board={effectivePortalBoard}
+                    classLevel={effectivePortalClass}
+                    medium={effectivePortalMedium}
+                    onOpenDigitalClassroom={(subj, chNum) => {
+                      setDcInitialSubject(subj);
+                      setDcInitialChapter(chNum);
+                      setStudentSidebarId('digital-classroom');
+                      setCurrentTab('dashboard');
+                      safeScrollToTop();
+                    }}
+                    onOpenStudyLibrary={(subj) => {
+                      handleNavigateTab('study-materials', subj);
+                    }}
+                    onBackDashboard={backToStudentHome}
+                  />
+                );
+              }
+              if (studentSidebarId === 'digital-classroom') {
+                return (
+                  <EmbeddedDigitalClassroomStage
+                    board={effectivePortalBoard}
+                    classLevel={effectivePortalClass}
+                    medium={effectivePortalMedium}
+                    portalRole="student"
+                    initialSubject={dcInitialSubject}
+                    initialChapterNumber={dcInitialChapter}
+                    onBackToDashboard={backToStudentHome}
+                    onOpenFullSnapSolve={() => handleNavigateTab('snapsolve', dcInitialSubject)}
+                    onNavigateTab={handleNavigateTab}
+                    onViewFullReport={() => setStudentSidebarId('my-progress')}
+                  />
+                );
+              }
+              if (studentSidebarId === 'practice-centre') {
+                return (
+                  <StudentPracticeCentreHub
+                    board={effectivePortalBoard}
+                    classLevel={effectivePortalClass}
+                    medium={effectivePortalMedium}
+                    initialModule={studentPracticeModule}
+                    onBackDashboard={backToStudentHome}
+                    onNavigateTab={handleNavigateTab}
+                    onOpenMembership={(tc, tb, sku) => openMembershipWithPlan('premium', tc, tb, sku)}
+                    onOpenAuth={(tab) => openAuthModalWithTab(tab || 'login', 'student')}
+                    onOpenStudyLibrary={(b, cls, subj, studyTab) => {
+                      setStudyInitialBoard(b);
+                      setStudyInitialClass(cls);
+                      setQuizInitialSubject(subj);
+                      setStudyInitialSectionTab(studyTab);
+                      setCurrentTab('study-materials');
+                      safeScrollToTop();
+                    }}
+                    onOpenAdditionalCurriculum={openAdditionalCurriculum}
+                  />
+                );
+              }
+              if (studentSidebarId === 'ai-learning-zone') {
+                return (
+                  <StudentAILearningZoneHub
+                    board={effectivePortalBoard}
+                    classLevel={effectivePortalClass}
+                    medium={effectivePortalMedium}
+                    initialModule={studentAIModule}
+                    onBackDashboard={backToStudentHome}
+                    onNavigateTab={handleNavigateTab}
+                    onOpenMembership={(tc, tb, sku) => openMembershipWithPlan('premium', tc, tb, sku)}
+                    onOpenAuth={(tab) => openAuthModalWithTab(tab || 'login', 'student')}
+                  />
+                );
+              }
+              if (studentSidebarId === 'daily-learning') {
+                return (
+                  <StudentDailyLearningHub
+                    board={effectivePortalBoard}
+                    classLevel={effectivePortalClass}
+                    medium={effectivePortalMedium}
+                    initialModule={studentDailyModule}
+                    onBackDashboard={backToStudentHome}
+                    onNavigateTab={handleNavigateTab}
+                    onOpenMembership={(tc, tb, sku) => openMembershipWithPlan('premium', tc, tb, sku)}
+                    onOpenAuth={(tab) => openAuthModalWithTab(tab || 'login', 'student')}
+                  />
+                );
+              }
+              if (studentSidebarId === 'homework') {
+                return (
+                  <StudentHomeworkWorkspace
+                    onBackToDashboard={backToStudentHome}
+                    onOpenAuth={() => openAuthModalWithTab('login', 'student')}
+                    onOpenWorksheets={() => handlePortalSidebarSelect('worksheets')}
+                  />
+                );
+              }
+              if (studentSidebarId === 'my-progress') {
+                if (currentStudent) {
+                  return (
+                    <StudentProfileView
+                      onOpenMembership={(plan, tc, tb) => openMembershipWithPlan(plan || 'premium', tc, tb)}
+                      onNavigateTab={(t) => handleNavigateTab(t)}
+                    />
+                  );
+                }
+                const wfCount = Object.keys(getChapterWorkflowProgressMap()).length;
+                const localTestCount = Object.keys(getChapterTestLocalResults()).length;
+                return (
+                  <div className="space-y-4" data-testid="student-guest-progress-view">
+                    <div className="rounded-2xl bg-white border border-sky-200 p-6 shadow-xs space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="text-lg font-display font-black text-[#0b2358]">
+                          My Learning Progress ({effectivePortalClass} • {getBoardShortLabel(effectivePortalBoard)})
+                        </h2>
+                        <button
+                          type="button"
+                          onClick={backToStudentHome}
+                          className="px-3.5 py-1.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-black cursor-pointer"
+                        >
+                          ← Back to Dashboard
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                        <div className="p-4 rounded-xl bg-sky-50 border border-sky-200">
+                          <div className="font-bold text-slate-600">Chapters Practiced (Device)</div>
+                          <div className="text-2xl font-display font-black text-[#0b2358] mt-1">{wfCount}</div>
+                        </div>
+                        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
+                          <div className="font-bold text-slate-600">Chapter Tests Attempted</div>
+                          <div className="text-2xl font-display font-black text-emerald-900 mt-1">{localTestCount}</div>
+                        </div>
+                        <div className="p-4 rounded-xl bg-amber-50 border border-amber-200">
+                          <div className="font-bold text-slate-600">Cloud Account Sync</div>
+                          <div className="text-sm font-black text-amber-900 mt-1">Sign in to save XP &amp; Certificates</div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openAuthModalWithTab('login', 'student')}
+                        className="px-5 py-2.5 rounded-xl bg-[#1d4ed8] hover:bg-blue-800 text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <LogIn className="w-4 h-4" />
+                        <span>Student Sign In / Register</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
+              if (studentSidebarId === 'rewards') {
+                return (
+                  <StudentRewardsWorkspace
+                    onBackDashboard={backToStudentHome}
+                    onOpenMembership={() => openMembershipWithPlan('premium', effectivePortalClass, effectivePortalBoard)}
+                    onOpenAuth={(tab) => openAuthModalWithTab(tab || 'login', 'student')}
+                  />
+                );
+              }
+              if (studentSidebarId === 'help-support') {
+                return (
+                  <PortalHelpSupportWorkspace
+                    onBackDashboard={backToStudentHome}
+                    onNavigateTab={handleNavigateTab}
+                    onOpenMembership={() => openMembershipWithPlan('premium')}
+                  />
+                );
+              }
+              return (
+                <StudentPortalHome
+                  selectedBoard={effectivePortalBoard}
+                  selectedClass={effectivePortalClass}
+                  onSelectBoard={setPublicBoard}
+                  onSelectClass={setPublicClass}
+                  onOpenSidebarSection={handlePortalSidebarSelect}
+                  onNavigateTab={handleNavigateTab}
+                  onOpenMembership={(tc, tb) => openMembershipWithPlan('premium', tc, tb)}
+                  onOpenAuth={(tab) => openAuthModalWithTab(tab || 'login', 'student')}
+                />
+              );
+            })()
+          )
+            );
+
+            if (usePortalShell) {
+              return (
+                <PortalShellLayout
+                  portalId={activePortalWorkspace}
+                  activeMenuId={getActivePortalMenuId()}
+                  onSelectMenu={handlePortalSidebarSelect}
+                  userDisplayName={portalShellUserTitle}
+                  userSubtitle={portalShellUserSubtitle}
+                  isAuthenticated={portalShellAuthenticated}
+                  onOpenAuth={() => {
+                    const role = activePortalWorkspace;
+                    openAuthModalWithTab(role === 'student' ? 'login' : role, role);
+                  }}
+                  onOpenProfile={() => handleNavigateTab('profile')}
+                  onOpenMembership={() =>
+                    openMembershipWithPlan('premium', effectivePortalClass, effectivePortalBoard)
+                  }
+                  onOpenHelpSupport={() => handlePortalSidebarSelect('help-support')}
+                  onGoPublicHome={() => {
+                    speechService.stop();
+                    setCurrentTab('public-home');
+                    safeScrollToTop();
+                  }}
+                  onLogout={() => {
+                    void handlePortalLogout();
+                  }}
+                  quickHeaderPillText={
+                    activePortalWorkspace === 'teacher' ? 'Student Preview' : undefined
+                  }
+                  onQuickHeaderPillClick={
+                    activePortalWorkspace === 'teacher'
+                      ? () => {
+                          setCurrentTab('dashboard-student-preview');
+                          safeScrollToTop();
+                        }
+                      : undefined
+                  }
+                >
+                  {showPortalSubpageBackStrip && (
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white/95 border border-sky-200 px-4 py-2.5 shadow-xs">
+                      <button
+                        type="button"
+                        onClick={returnToOriginTab}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0b2358] hover:bg-[#1342a0] text-white text-xs font-black cursor-pointer transition-colors"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                        <span>Back to Portal Dashboard</span>
+                      </button>
+                      <span className="text-xs font-bold text-slate-600">
+                        {FEATURE_TITLES[currentTab] || 'MyStudyZone Workspace'}
+                      </span>
+                    </div>
+                  )}
+                  {workspaceContent}
+                </PortalShellLayout>
+              );
+            }
+
+            if (isPublicHomepageView) {
+              return workspaceContent;
+            }
+
+            return (
+              <main className="w-full p-0 m-0 flex-1 flex flex-col">
+                {workspaceContent}
+              </main>
+            );
+          })()}
         </Suspense>
         </AppErrorBoundary>
-      </main>
+      </div>
 
       {/* Global Modals (Mounted on-demand inside Suspense so initial page render is ultra-fast) */}
       <Suspense fallback={null}>
@@ -2681,11 +3375,25 @@ const AppContent: React.FC = () => {
             initialReferralCode={capturedReferralCode}
             onClearReferralCode={() => setCapturedReferralCode('')}
             onPortalAuthSuccess={(role) => {
-              if (role === 'parent') setCurrentTab('parent-zone');
-              else if (role === 'school_admin') setCurrentTab('school-college-zone');
-              else if (role === 'institute_admin') setCurrentTab('coaching-zone');
-              else if (role === 'admin') setCurrentTab('admin');
-              else setCurrentTab('dashboard');
+              setActivePortalWorkspace(role === 'admin' ? 'student' : role);
+              if (role === 'parent') {
+                setParentSidebarId('dashboard');
+                setCurrentTab('parent-zone');
+              } else if (role === 'school_admin') {
+                setSchoolSidebarId('dashboard');
+                setCurrentTab('school-college-zone');
+              } else if (role === 'institute_admin') {
+                setInstituteSidebarId('dashboard');
+                setCurrentTab('coaching-zone');
+              } else if (role === 'admin') {
+                setCurrentTab('admin');
+              } else if (role === 'teacher') {
+                setTeacherSidebarId('dashboard');
+                setCurrentTab('dashboard');
+              } else {
+                setStudentSidebarId('dashboard');
+                setCurrentTab('dashboard');
+              }
               safeScrollToTop();
             }}
             onExistingAccountProceedToSubscription={(targetClass, targetBoard) => {
@@ -2726,7 +3434,7 @@ const AppContent: React.FC = () => {
         )}
       </Suspense>
 
-      {/* Unified AI-Powered Help & Support Assistant (Accessible from Homepage and all 5 Portals) */}
+      {/* Unified AI-Powered Help & Support Assistant */}
       <HelpSupportAssistant
         isOpen={isHelpDrawerOpen}
         onOpenChange={setIsHelpDrawerOpen}
@@ -2735,24 +3443,14 @@ const AppContent: React.FC = () => {
         activePortalContext={
           currentTab === 'public-home'
             ? 'homepage'
-            : currentTab === 'parent-zone' || activeRole === 'parent'
+            : activePortalWorkspace === 'parent'
             ? 'parent'
-            : currentTab === 'school-college-zone' || activeRole === 'school_admin'
+            : activePortalWorkspace === 'school_admin'
             ? 'college'
-            : currentTab === 'coaching-zone' || activeRole === 'institute_admin'
+            : activePortalWorkspace === 'institute_admin'
             ? 'institute'
-            : isTeacherPortal
+            : activePortalWorkspace === 'teacher'
             ? 'teacher'
-            : currentTab === 'portal-landing' || (!currentStudent && !currentUser)
-            ? activeLandingPortal === 'teacher'
-              ? 'teacher'
-              : activeLandingPortal === 'parent'
-              ? 'parent'
-              : activeLandingPortal === 'school_admin'
-              ? 'college'
-              : activeLandingPortal === 'institute_admin'
-              ? 'institute'
-              : 'student'
             : 'student'
         }
       />
@@ -2760,21 +3458,8 @@ const AppContent: React.FC = () => {
       {/* Non-intrusive PWA Offline Connectivity Banner */}
       <PWAOfflineIndicator />
 
-      {/* Mobile & Installed PWA Native Bottom Navigation Bar (Visible inside portals, hidden on initial full-screen homepage) */}
-      {!isPublicHomepageView && (
-        <MobileBottomNav
-          currentTab={currentTab}
-          activeRole={activeRole}
-          isTeacherPortal={isTeacherPortal}
-          isAuthenticated={Boolean(currentStudent || currentUser)}
-          viewMode={viewMode}
-          onNavigateTab={(t) => handleNavigateTab(t)}
-          onOpenAuth={() => openAuthModalWithTab(isTeacherPortal ? 'teacher' : 'login', isTeacherPortal ? 'teacher' : 'student')}
-        />
-      )}
-
-      {/* Isolated Single-Line Copyright Bar on Active Portals & Dedicated Subpages (No unrelated cross-portal or promotional footer links) */}
-      {!isPublicHomepageView && (
+      {/* Standalone Footer ONLY on unauthenticated standalone public subpages (Portals use PortalShellLayout's footer) */}
+      {isStandalonePublicSubpage && (
         <footer className="bg-slate-950 text-slate-400 border-t border-slate-800 py-4 text-[11px]">
           <div
             className={`mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 ${

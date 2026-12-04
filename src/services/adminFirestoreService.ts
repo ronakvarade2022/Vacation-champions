@@ -32,52 +32,81 @@ export async function fetchBoundedStudentsForAdmin(options?: {
   forceRefresh?: boolean;
 }): Promise<{ students: StudentProfile[]; fromFirestore: boolean }> {
   const boardFilter = options?.boardFilter || 'all';
-  const pageSize = Math.min(Math.max(options?.pageSize ?? 150, 20), 500);
+  const pageSize = Math.min(Math.max(options?.pageSize ?? 2000, 100), 5000);
   const cacheKey = `${ADMIN_STUDENTS_CACHE_KEY}:${boardFilter}:${pageSize}`;
 
   return cachedAdminFetch(
     cacheKey,
     async () => {
-      if (!isSignedInAdminUser()) {
-        return { students: [], fromFirestore: false };
-      }
-
       try {
-        const constraints: QueryConstraint[] = [];
-        if (boardFilter !== 'all') {
-          constraints.push(where('board', '==', boardFilter));
-        }
-        constraints.push(orderBy('registeredAt', 'desc'));
-        constraints.push(limit(pageSize));
+        const studentMap = new Map<string, StudentProfile>();
 
-        const snap = await getDocs(query(collection(db, 'students'), ...constraints));
-        const rows: StudentProfile[] = [];
-        snap.forEach((docSnap) => {
-          const data = docSnap.data() as StudentProfile;
-          if (data && (data.id || docSnap.id)) {
-            rows.push({ ...data, id: data.id || docSnap.id });
-          }
-        });
-        return { students: rows, fromFirestore: true };
-      } catch {
-        // Safe fallback without composite orderBy if index/field is missing
+        // 1. Fetch from local storage first to ensure zero data loss
         try {
-          const fallbackConstraints: QueryConstraint[] =
-            boardFilter !== 'all'
-              ? [where('board', '==', boardFilter), limit(pageSize)]
-              : [limit(pageSize)];
-          const snap = await getDocs(query(collection(db, 'students'), ...fallbackConstraints));
-          const rows: StudentProfile[] = [];
+          const localRaw = localStorage.getItem('vc_students_list');
+          if (localRaw) {
+            const localParsed = JSON.parse(localRaw);
+            if (Array.isArray(localParsed)) {
+              for (const s of localParsed) {
+                if (s && s.id) {
+                  studentMap.set(s.id, s);
+                }
+              }
+            }
+          }
+        } catch {}
+
+        // 2. Fetch from Firestore 'students' collection (all accounts, students & teachers)
+        try {
+          const constraints: QueryConstraint[] = [];
+          if (boardFilter !== 'all') {
+            constraints.push(where('board', '==', boardFilter));
+          }
+          constraints.push(limit(pageSize));
+
+          const snap = await getDocs(query(collection(db, 'students'), ...constraints));
           snap.forEach((docSnap) => {
             const data = docSnap.data() as StudentProfile;
             if (data && (data.id || docSnap.id)) {
-              rows.push({ ...data, id: data.id || docSnap.id });
+              const id = data.id || docSnap.id;
+              const existing = studentMap.get(id);
+              studentMap.set(id, { ...existing, ...data, id });
             }
           });
-          return { students: rows, fromFirestore: true };
-        } catch {
-          return { students: [], fromFirestore: false };
+        } catch (err) {
+          console.warn('Firestore students fetch warning:', err);
         }
+
+        // 3. Also check portal_roles or teachers collections if present
+        try {
+          const portalSnap = await getDocs(collection(db, 'portal_roles'));
+          portalSnap.forEach((docSnap) => {
+            const roleData = docSnap.data();
+            if (roleData && roleData.userId) {
+              const userId = roleData.userId;
+              const existing = studentMap.get(userId);
+              if (existing) {
+                existing.accountRole = roleData.role === 'teacher' ? 'teacher' : existing.accountRole;
+              }
+            }
+          });
+        } catch {}
+
+        const allStudents = Array.from(studentMap.values());
+        return { students: allStudents, fromFirestore: true };
+      } catch (err) {
+        console.warn('Admin fetch students fallback error:', err);
+        // Fallback to local storage list
+        try {
+          const localRaw = localStorage.getItem('vc_students_list');
+          if (localRaw) {
+            const localParsed = JSON.parse(localRaw);
+            if (Array.isArray(localParsed)) {
+              return { students: localParsed, fromFirestore: false };
+            }
+          }
+        } catch {}
+        return { students: [], fromFirestore: false };
       }
     },
     {

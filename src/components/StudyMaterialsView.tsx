@@ -121,6 +121,10 @@ import {
   mergeSingleExternalVerifiedChapter,
   type ExternalChapterBundlePayload,
 } from '../services/studyContentDeliveryService';
+import {
+  DigitalClassroomChapterView,
+} from './DigitalClassroomChapterView';
+import { buildMasterChapterSchema, type MasterChapterSchema } from '../utils/masterChapterAdapter';
 
 export type StudyLibrarySectionTab =
   | 'textbooks'
@@ -149,7 +153,13 @@ interface StudyMaterialsViewProps {
   initialSubject?: SubjectName;
   initialChapterNumber?: number;
   initialSectionTab?: StudyLibrarySectionTab;
+  initialOpenMasterTemplate?: boolean;
+  initialPortalView?: 'student' | 'teacher';
+  onCloseMasterTemplate?: () => void;
+  onMasterStudioChange?: (open: boolean) => void;
+  onBackToDashboard?: () => void;
   onNavigateTab: (tab: string, subjectParam?: SubjectName) => void;
+  onOpenFullSnapSolve?: () => void;
   onOpenMembership?: (
     plan?: 'basic' | 'premium',
     targetClass?: ClassLevel,
@@ -182,10 +192,16 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
   initialSubject,
   initialChapterNumber,
   initialSectionTab,
+  initialOpenMasterTemplate,
+  initialPortalView,
+  onCloseMasterTemplate,
+  onMasterStudioChange,
+  onBackToDashboard,
   onNavigateTab,
+  onOpenFullSnapSolve,
   onOpenAdditionalCurriculum,
 }) => {
-  const { currentStudent, activeBoard, updateStudentMedium } = useApp();
+  const { currentStudent, activeBoard, activeRole, updateStudentMedium } = useApp();
 
   const [selectedBoard, setSelectedBoard] = useState<EducationBoard>(
     normalizeBoardValue(initialBoard || activeBoard || 'Maharashtra')
@@ -226,6 +242,15 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
   const [dynamicAdminItems, setDynamicAdminItems] = useState<
     SpecialContentDocument<StudyLibraryDynamicItemPayload>[]
   >([]);
+  const [showMasterStudio, setShowMasterStudio] = useState<boolean>(
+    Boolean(initialOpenMasterTemplate)
+  );
+
+  useEffect(() => {
+    if (initialOpenMasterTemplate !== undefined) {
+      setShowMasterStudio(Boolean(initialOpenMasterTemplate));
+    }
+  }, [initialOpenMasterTemplate]);
 
   useEffect(() => {
     if (initialSectionTab) {
@@ -646,6 +671,33 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
     );
   }, [videoLessons, activeChapter?.chapterNumber]);
 
+  const masterChapterPayload = useMemo<MasterChapterSchema>(() => {
+    return buildMasterChapterSchema({
+      chapter: activeChapter,
+      chapterTest: activeChapterTest,
+      videoLesson: activeVideoLesson,
+      modelPapers: examPapersBundle.modelPapers,
+      board: selectedBoard,
+      classLevel: selectedClass,
+      subject: selectedSubject,
+      medium: effectiveMedium,
+      fallbackChapterNumber: pendingChapterNumber || initialChapterNumber || 1,
+      fallbackChapterTitle: activeChapterSummary?.chapterTitle || `${selectedSubject} Chapter`,
+    });
+  }, [
+    activeChapter,
+    activeChapterTest,
+    activeVideoLesson,
+    examPapersBundle.modelPapers,
+    selectedBoard,
+    selectedClass,
+    selectedSubject,
+    effectiveMedium,
+    pendingChapterNumber,
+    initialChapterNumber,
+    activeChapterSummary?.chapterTitle,
+  ]);
+
   const testScoreSummary = useMemo(() => {
     if (!activeChapterTest) return { correct: 0, answered: 0, total: 0, percentage: 0 };
     let correct = 0;
@@ -678,11 +730,29 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
     setTestSubmitted(false);
   };
 
-  // Study Notes Audio Narration (Listen / Pause / Resume / Stop)
+  const audioNarrationLanguage: StoryLanguage =
+    selectedMedium === 'Marathi' || selectedSubject === 'Marathi'
+      ? 'Marathi'
+      : selectedMedium === 'Hindi' || selectedSubject === 'Hindi'
+      ? 'Hindi'
+      : 'English';
+
+  // Study Notes Audio Narration (Listen / Pause / Resume / Stop) + Synced Paragraph State
   const [notesAudioState, setNotesAudioState] = useState<SpeechParagraphState | null>(null);
+  const [activeSyncedParaIdx, setActiveSyncedParaIdx] = useState<number | null>(null);
+  const [activeSyncedTopicIdx, setActiveSyncedTopicIdx] = useState<number | null>(null);
+  const [std1PracticePick, setStd1PracticePick] = useState<{
+    wordIdx: number;
+    selectedIdx: number;
+    isCorrect: boolean;
+  } | null>(null);
+
   useEffect(() => {
     speechService.stop();
     setNotesAudioState(null);
+    setActiveSyncedParaIdx(null);
+    setActiveSyncedTopicIdx(null);
+    setStd1PracticePick(null);
   }, [activeChapter?.id, activeSectionTab]);
   useEffect(() => {
     return () => {
@@ -705,19 +775,15 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
       activeChapter.overview,
       ...(activeChapter.detailedExplanation || []),
       ...(activeChapter.chapterSummary ? [activeChapter.chapterSummary] : []),
+      ...(activeChapter.topicWiseExplanations || []).map(
+        (t) => `${t.topicTitle}. ${t.explanation}. ${t.keyTakeaway}`
+      ),
       ...activeChapter.keyPoints,
     ].filter((t) => typeof t === 'string' && t.trim().length > 0);
 
-    const lang: StoryLanguage =
-      selectedMedium === 'Marathi' || selectedSubject === 'Marathi'
-        ? 'Marathi'
-        : selectedMedium === 'Hindi' || selectedSubject === 'Hindi'
-        ? 'Hindi'
-        : 'English';
-
     void speechService.startStoryNarration(
       paragraphs,
-      lang,
+      audioNarrationLanguage,
       (st) => setNotesAudioState(st),
       () => setNotesAudioState(null)
     );
@@ -792,6 +858,111 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
     if (qaFormatFilter === 'all') return list;
     return list.filter((item) => item.format === qaFormatFilter);
   }, [activeChapter?.qaBank, qaFormatFilter]);
+
+  if (showMasterStudio) {
+    const resolvedPortalRole: 'student' | 'teacher' =
+      initialPortalView ||
+      (activeRole === 'teacher' || currentStudent?.accountRole === 'teacher'
+        ? 'teacher'
+        : 'student');
+
+    const safeChapter = activeChapter || {
+      id: masterChapterPayload.id,
+      board: selectedBoard,
+      classLevel: selectedClass,
+      subject: selectedSubject,
+      chapterNumber: masterChapterPayload.chapterNumber,
+      chapterTitle: masterChapterPayload.chapterTitle,
+      textbookRef: masterChapterPayload.textbookRef || `${selectedBoard} Official Textbook`,
+      overview: masterChapterPayload.overview,
+      detailedExplanation: masterChapterPayload.smartExplanation.blocks.map(
+        (b) => `${b.title}: ${b.content}`
+      ),
+      keyPoints: masterChapterPayload.revisionNotes.summaryPoints,
+      keyDefinitions: masterChapterPayload.game.pairs.map((p) => ({
+        term: p.term,
+        meaning: p.match,
+      })),
+      formulasAndRules: masterChapterPayload.revisionNotes.formulas.map(
+        (f) => `${f.name}: ${f.formula} — ${f.description}`
+      ),
+      solvedExamples: masterChapterPayload.textbookSolutions.map((s) => ({
+        prompt: s.question,
+        solution: s.solution,
+      })),
+      revisionChecklist: masterChapterPayload.revisionNotes.summaryPoints,
+      qaBank: [],
+    };
+
+    return (
+      <DigitalClassroomChapterView
+        chapter={safeChapter}
+        masterChapter={masterChapterPayload}
+        chapterTest={activeChapterTest}
+        videoLesson={activeVideoLesson}
+        board={selectedBoard}
+        classLevel={selectedClass}
+        subject={selectedSubject}
+        medium={effectiveMedium}
+        portalRole={resolvedPortalRole}
+        subjectsList={subjects}
+        chaptersList={chapters.map((c) => ({
+          chapterNumber: c.chapterNumber,
+          chapterTitle: c.chapterTitle,
+        }))}
+        onSelectSubject={(nextSubj) => {
+          setSelectedSubject(nextSubj);
+          setSelectedChapterIdx(0);
+          setPendingChapterNumber(1);
+        }}
+        onSelectChapterNumber={(chNum) => {
+          const foundIdx = chapters.findIndex((c) => c.chapterNumber === chNum);
+          if (foundIdx >= 0) {
+            setSelectedChapterIdx(foundIdx);
+          } else {
+            setPendingChapterNumber(chNum);
+          }
+        }}
+        onNavigateTab={(tab, subj) => {
+          speechService.stop();
+          setShowMasterStudio(false);
+          onMasterStudioChange?.(false);
+          onCloseMasterTemplate?.();
+          onNavigateTab(tab, subj);
+        }}
+        onViewFullReport={() => {
+          speechService.stop();
+          setShowMasterStudio(false);
+          onMasterStudioChange?.(false);
+          onCloseMasterTemplate?.();
+          onNavigateTab('certificates');
+        }}
+        onBackToDashboard={() => {
+          speechService.stop();
+          setShowMasterStudio(false);
+          setBookmarks(getStudyLibraryBookmarks());
+          onMasterStudioChange?.(false);
+          onCloseMasterTemplate?.();
+          if (onBackToDashboard) {
+            onBackToDashboard();
+          } else {
+            onNavigateTab('dashboard');
+          }
+        }}
+        onOpenFullSnapSolve={() => {
+          speechService.stop();
+          setShowMasterStudio(false);
+          onMasterStudioChange?.(false);
+          onCloseMasterTemplate?.();
+          if (onOpenFullSnapSolve) {
+            onOpenFullSnapSolve();
+          } else {
+            onNavigateTab('snapsolve', selectedSubject);
+          }
+        }}
+      />
+    );
+  }
 
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
@@ -969,7 +1140,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <div className="flex flex-col gap-3 max-w-4xl">
               {subjects.map((sub, idx) => {
                 const sMeta = getSubjectMeta(sub, selectedBoard);
                 const subChapters = getStudyMaterialChaptersIndex(
@@ -1139,22 +1310,20 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
               {filteredChapters.map((ch) => {
                 const realIdx = chapters.findIndex((c) => c.id === ch.id);
+                const openDigitalChapter = () => {
+                  setSelectedChapterIdx(realIdx >= 0 ? realIdx : 0);
+                  setActiveSectionTab('chapter_explanation');
+                  setDrillStage('content');
+                  setShowMasterStudio(true);
+                  onMasterStudioChange?.(true);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                };
                 return (
                   <button
                     key={ch.id}
                     type="button"
-                    onClick={() => {
-                      setSelectedChapterIdx(realIdx >= 0 ? realIdx : 0);
-                      if (
-                        activeSectionTab === 'textbooks' ||
-                        activeSectionTab === 'model_papers' ||
-                        activeSectionTab === 'pyq_papers'
-                      ) {
-                        setActiveSectionTab('chapter_explanation');
-                      }
-                      setDrillStage('content');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
+                    data-testid={`chapter-item-${ch.chapterNumber}`}
+                    onClick={openDigitalChapter}
                     className="group p-5 rounded-3xl bg-white border-2 border-slate-200 hover:border-indigo-500 text-left transition-all duration-200 hover:-translate-y-1 hover:shadow-xl flex flex-col justify-between gap-3 cursor-pointer"
                   >
                     <div>
@@ -1163,7 +1332,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                           Chapter {String(ch.chapterNumber).padStart(2, '0')}
                         </span>
                         <span className="text-[11px] font-bold text-emerald-700 flex items-center gap-1">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Notes &amp; Solutions
+                          <CheckCircle2 className="w-3.5 h-3.5" /> 8 Learning Sections
                         </span>
                       </div>
                       <h3 className="text-base sm:text-lg font-black text-slate-900 group-hover:text-indigo-700 leading-snug">
@@ -1176,9 +1345,15 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                       )}
                     </div>
 
-                    <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs font-extrabold text-indigo-700">
-                      <span>Open Chapter Notes &amp; Exercises</span>
-                      <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                    <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 w-full">
+                      <span className="text-xs font-extrabold text-indigo-700 group-hover:text-indigo-900 flex items-center gap-1">
+                        <span>Open Chapter Classroom</span>
+                        <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                      </span>
+                      <span className="px-2.5 py-1 rounded-xl bg-amber-400 text-slate-950 text-[11px] font-black flex items-center gap-1 whitespace-nowrap shrink-0">
+                        <Sparkles className="w-3 h-3" />
+                        <span>Open Lesson</span>
+                      </span>
                     </div>
                   </button>
                 );
@@ -1229,9 +1404,25 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
               </button>
             </div>
 
-            <div className="text-xs sm:text-sm font-black text-slate-700 truncate">
-              {selectedBoard} • {selectedClass} • {subjectMeta.icon} {selectedSubject}
-              {activeChapter ? ` • Ch ${String(activeChapter.chapterNumber).padStart(2, '0')}` : ''}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="text-xs sm:text-sm font-black text-slate-700 truncate">
+                {selectedBoard} • {selectedClass} • {subjectMeta.icon} {selectedSubject}
+                {activeChapter ? ` • Ch ${String(activeChapter.chapterNumber).padStart(2, '0')}` : ''}
+              </div>
+              {activeChapter && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMasterStudio(true);
+                    onMasterStudioChange?.(true);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Open 8-in-1 Master Studio</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -1593,6 +1784,14 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                       }`}
                     />
                     <span>{isCurrentBookmarked ? 'Bookmarked' : 'Bookmark Chapter'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowMasterStudio(true)}
+                    className="px-3.5 py-2 rounded-xl border border-amber-400 bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Master Chapter View (8-in-1)</span>
                   </button>
                 </div>
               </div>
@@ -1988,6 +2187,8 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
               {activeSectionTab === 'chapter_explanation' && (() => {
                 const sq = inChapterSearchQuery.trim().toLowerCase();
                 const matchesSearch = (text: string) => !sq || text.toLowerCase().includes(sq);
+                const activeOverviewSpeak =
+                  Boolean(notesAudioState?.isPlaying) && notesAudioState?.currentParagraphIndex === 0;
                 return (
                   <div className="space-y-6">
                     {/* Chapter Explanation Audio Player Bar */}
@@ -1996,16 +2197,16 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                         <Volume2 className="w-4 h-4 text-indigo-700 shrink-0" />
                         <div className="min-w-0">
                           <p className="text-xs font-black text-indigo-950 truncate">
-                            Listen to Chapter Explanation Audio ({selectedMedium})
+                            Teacher Female Voice Explanation ({audioNarrationLanguage})
                           </p>
                           <p className="text-[11px] text-indigo-700 truncate">
-                            {notesAudioState?.error
-                              ? notesAudioState.error
+                            {notesAudioState?.error || notesAudioState?.voiceWarning
+                              ? notesAudioState.error || notesAudioState.voiceWarning
                               : notesAudioState?.isPlaying
                               ? `Playing (${notesAudioState.progressPercent}%) • ${notesAudioState.voiceName || 'Active Voice'}`
                               : notesAudioState?.isPaused
                               ? 'Audio paused — tap Resume to continue'
-                              : 'Play clear narration of Chapter Introduction, Explanation, Summary & Topic Breakdown'}
+                              : 'Play clear teacher narration synced with Introduction, Explanation, Summary & Topics'}
                           </p>
                         </div>
                       </div>
@@ -2070,9 +2271,26 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                       />
                     )}
 
+                    {/* Topic-Based Interactive Visual Lab */}
+                    <SubjectVisualDiagramCard
+                      subject={selectedSubject}
+                      chapterTitle={activeChapter.chapterTitle}
+                      classLevel={selectedClass}
+                      chapterLabels={activeChapter.diagramsAndVisuals?.[0]?.labels}
+                      visualTitle={activeChapter.diagramsAndVisuals?.[0]?.title}
+                      visualDescription={activeChapter.diagramsAndVisuals?.[0]?.description}
+                      narrationLanguage={audioNarrationLanguage}
+                    />
+
                     {/* A. Chapter Introduction */}
                     {matchesSearch(activeChapter.overview) && (
-                      <section className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                      <section
+                        className={`p-4 rounded-xl border space-y-1.5 transition-colors ${
+                          activeOverviewSpeak
+                            ? 'bg-amber-50 border-amber-400'
+                            : 'bg-slate-50 border-slate-200'
+                        }`}
+                      >
                         <span className="inline-block text-[11px] font-black uppercase tracking-wider text-indigo-800">
                           A. Chapter Introduction
                         </span>
@@ -2093,11 +2311,23 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                           <div className="space-y-2.5 text-sm text-slate-700 leading-relaxed">
                             {activeChapter.detailedExplanation
                               .filter(matchesSearch)
-                              .map((para, idx) => (
-                                <p key={idx} className="p-3.5 rounded-xl bg-white border border-slate-200">
-                                  {para}
-                                </p>
-                              ))}
+                              .map((para, idx) => {
+                                const isActiveSpeak =
+                                  Boolean(notesAudioState?.isPlaying) &&
+                                  notesAudioState?.currentParagraphIndex === idx + 1;
+                                return (
+                                  <p
+                                    key={idx}
+                                    className={`p-3.5 rounded-xl border transition-colors ${
+                                      isActiveSpeak
+                                        ? 'bg-amber-50 border-amber-400 text-slate-950 font-medium'
+                                        : 'bg-white border-slate-200'
+                                    }`}
+                                  >
+                                    {para}
+                                  </p>
+                                );
+                              })}
                           </div>
                         </section>
                       )}
@@ -2131,7 +2361,9 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                             narrationParagraphs={activeChapter.topicWiseExplanations.map(
                               (t) => `${t.topicTitle}. ${t.explanation}. Key Takeaway: ${t.keyTakeaway}`
                             )}
-                            languageOrMedium={selectedMedium}
+                            languageOrMedium={audioNarrationLanguage}
+                            classLevelLabel={selectedClass === 'Class 1' ? 'Std 1 Teacher Voice' : undefined}
+                            onActiveParagraphChange={setActiveSyncedTopicIdx}
                             compact
                           />
                           <div className="grid grid-cols-1 gap-3">
@@ -2145,7 +2377,11 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                               .map((topic, i) => (
                                 <div
                                   key={i}
-                                  className="p-4 rounded-xl bg-white border border-slate-200 space-y-2 shadow-2xs"
+                                  className={`p-4 rounded-xl border space-y-2 shadow-2xs transition-colors ${
+                                    activeSyncedTopicIdx === i
+                                      ? 'bg-amber-50 border-amber-400'
+                                      : 'bg-white border-slate-200'
+                                  }`}
                                 >
                                   <h4 className="text-xs sm:text-sm font-black text-[#0f2952]">
                                     {topic.topicTitle}
@@ -2167,12 +2403,224 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                 );
               })()}
 
-              {/* TAB 2B: ISOLATED STUDY NOTES (IMPORTANT CONCEPTS, DEFINITIONS, SOLVED EXAMPLES, FORMULAS & DIAGRAMS ONLY) */}
+              {/* TAB 2B: ISOLATED STUDY NOTES (WITH COMPLETE STD-1 TEACHING EXPLANATIONS, AUDIO SYNC, PICTURE LAB & ACTIVITY) */}
               {activeSectionTab === 'chapter_notes' && (() => {
                 const sq = inChapterSearchQuery.trim().toLowerCase();
                 const matchesSearch = (text: string) => !sq || text.toLowerCase().includes(sq);
+                const isStd1Primary = selectedClass === 'Class 1';
+                const std1Words = activeChapter.difficultWordsAndMeanings || [];
+                const std1TargetWord = std1Words[0];
+                const std1NarrationBlocks = [
+                  activeChapter.overview,
+                  ...(activeChapter.detailedExplanation || []),
+                  ...(activeChapter.topicWiseExplanations || []).map(
+                    (t) => `${t.topicTitle}. ${t.explanation}`
+                  ),
+                ].filter((p) => typeof p === 'string' && p.trim().length > 0);
+                const detOffset = 1;
+                const topicOffset = 1 + (activeChapter.detailedExplanation?.length || 0);
+
                 return (
                   <div className="space-y-6">
+                    {/* Standard 1 Child-Friendly Complete Teaching Banner: Synchronized Female Teacher Audio + Visual Lab + Step-by-Step Explanations */}
+                    {isStd1Primary && (
+                      <div className="space-y-5">
+                        <LessonAudioNarratorBar
+                          lessonTitle={`${activeChapter.chapterTitle} — Complete Teacher Explanation`}
+                          narrationParagraphs={std1NarrationBlocks}
+                          languageOrMedium={audioNarrationLanguage}
+                          classLevelLabel="Standard 1 Interactive Audio"
+                          onActiveParagraphChange={setActiveSyncedParaIdx}
+                        />
+
+                        <SubjectVisualDiagramCard
+                          subject={selectedSubject}
+                          chapterTitle={activeChapter.chapterTitle}
+                          classLevel={selectedClass}
+                          chapterLabels={activeChapter.diagramsAndVisuals?.[0]?.labels}
+                          visualTitle={activeChapter.diagramsAndVisuals?.[0]?.title}
+                          visualDescription={activeChapter.diagramsAndVisuals?.[0]?.description}
+                          narrationLanguage={audioNarrationLanguage}
+                        />
+
+                        {/* Complete Step-by-Step Teacher Explanations (Directly Visible on Notes) */}
+                        <section className="space-y-3">
+                          <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                            <BookOpen className="w-4 h-4 text-indigo-600" />
+                            <span>Teacher Step-by-Step Teaching Explanation</span>
+                          </h3>
+                          {matchesSearch(activeChapter.overview) && (
+                            <p
+                              className={`p-3.5 rounded-xl border text-xs sm:text-sm leading-relaxed transition-colors ${
+                                activeSyncedParaIdx === 0
+                                  ? 'bg-amber-50 border-amber-400 text-slate-950 font-semibold'
+                                  : 'bg-indigo-50/50 border-indigo-200 text-slate-800'
+                              }`}
+                            >
+                              {activeChapter.overview}
+                            </p>
+                          )}
+                          {(activeChapter.detailedExplanation || [])
+                            .filter(matchesSearch)
+                            .map((para, idx) => (
+                              <p
+                                key={idx}
+                                className={`p-3.5 rounded-xl border text-xs sm:text-sm leading-relaxed transition-colors ${
+                                  activeSyncedParaIdx === detOffset + idx
+                                    ? 'bg-amber-50 border-amber-400 text-slate-950 font-semibold'
+                                    : 'bg-white border-slate-200 text-slate-700'
+                                }`}
+                              >
+                                {para}
+                              </p>
+                            ))}
+
+                          {Array.isArray(activeChapter.topicWiseExplanations) &&
+                            activeChapter.topicWiseExplanations.length > 0 && (
+                              <div className="grid grid-cols-1 gap-3 pt-1">
+                                {activeChapter.topicWiseExplanations
+                                  .filter(
+                                    (t) =>
+                                      matchesSearch(t.topicTitle) ||
+                                      matchesSearch(t.explanation) ||
+                                      matchesSearch(t.keyTakeaway)
+                                  )
+                                  .map((topic, tIdx) => (
+                                    <div
+                                      key={tIdx}
+                                      className={`p-4 rounded-xl border space-y-1.5 transition-colors ${
+                                        activeSyncedParaIdx === topicOffset + tIdx
+                                          ? 'bg-amber-50 border-amber-400'
+                                          : 'bg-slate-50/70 border-slate-200'
+                                      }`}
+                                    >
+                                      <h4 className="text-xs sm:text-sm font-black text-[#0f2952]">
+                                        {topic.topicTitle}
+                                      </h4>
+                                      <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                                        {topic.explanation}
+                                      </p>
+                                      <p className="text-[11px] font-bold text-emerald-800">
+                                        Remember: {topic.keyTakeaway}
+                                      </p>
+                                    </div>
+                                  ))}
+                              </div>
+                            )}
+                        </section>
+
+                        {/* Picture-Word Vocabulary Cards with Tap-to-Speak */}
+                        {std1Words.length > 0 && (
+                          <section className="space-y-2.5 pt-3 border-t border-slate-100">
+                            <h3 className="text-sm font-black text-slate-900">
+                              Picture-Word &amp; Real-Life Examples ({std1Words.length})
+                            </h3>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              {std1Words
+                                .filter(
+                                  (w) =>
+                                    matchesSearch(w.word) ||
+                                    matchesSearch(w.meaning) ||
+                                    matchesSearch(w.usageExample)
+                                )
+                                .map((wm, wIdx) => (
+                                  <div
+                                    key={wIdx}
+                                    className="p-3.5 rounded-xl bg-amber-50/50 border border-amber-200 space-y-1.5"
+                                  >
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-xs sm:text-sm font-black text-slate-900">
+                                        {wm.word}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          void speechService.startStoryNarration(
+                                            [`${wm.word}. ${wm.meaning}. Example: ${wm.usageExample}`],
+                                            audioNarrationLanguage,
+                                            () => {}
+                                          )
+                                        }
+                                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-amber-300 text-[11px] font-bold text-amber-950 hover:bg-amber-100 cursor-pointer"
+                                      >
+                                        <Volume2 className="w-3 h-3" />
+                                        <span>Hear</span>
+                                      </button>
+                                    </div>
+                                    <p className="text-xs text-slate-800">{wm.meaning}</p>
+                                    <p className="text-[11px] text-slate-600 italic">
+                                      Example: {wm.usageExample}
+                                    </p>
+                                  </div>
+                                ))}
+                            </div>
+                          </section>
+                        )}
+
+                        {/* Interactive Std-1 Mini-Practice Activity */}
+                        {std1Words.length >= 2 && std1TargetWord && (
+                          <section className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <h3 className="text-xs sm:text-sm font-black text-emerald-950">
+                                  Interactive Chapter Activity — Match Word &amp; Meaning
+                                </h3>
+                                <p className="text-[11px] text-emerald-800">
+                                  Tap the meaning that matches <strong>&ldquo;{std1TargetWord.word}&rdquo;</strong>
+                                </p>
+                              </div>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              {std1Words.slice(0, 4).map((opt, optIdx) => {
+                                const isChosen =
+                                  std1PracticePick?.wordIdx === 0 &&
+                                  std1PracticePick.selectedIdx === optIdx;
+                                const isRight = optIdx === 0;
+                                return (
+                                  <button
+                                    key={optIdx}
+                                    type="button"
+                                    onClick={() => {
+                                      setStd1PracticePick({
+                                        wordIdx: 0,
+                                        selectedIdx: optIdx,
+                                        isCorrect: isRight,
+                                      });
+                                      void speechService.startStoryNarration(
+                                        [
+                                          isRight
+                                            ? `Well done! ${std1TargetWord.word} means ${opt.meaning}`
+                                            : `Try again! That one means ${opt.word}`,
+                                        ],
+                                        audioNarrationLanguage,
+                                        () => {}
+                                      );
+                                    }}
+                                    className={`p-3 rounded-xl border text-left text-xs font-bold transition cursor-pointer ${
+                                      isChosen
+                                        ? isRight
+                                          ? 'bg-emerald-600 text-white border-emerald-700'
+                                          : 'bg-rose-600 text-white border-rose-700'
+                                        : 'bg-white hover:bg-emerald-100/60 text-slate-800 border-emerald-200'
+                                    }`}
+                                  >
+                                    {opt.meaning}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            {std1PracticePick && (
+                              <p className="text-xs font-bold text-slate-800">
+                                {std1PracticePick.isCorrect
+                                  ? `Correct! "${std1TargetWord.word}" — ${std1TargetWord.usageExample}`
+                                  : `Not quite! Hint: Think about "${std1TargetWord.usageExample}"`}
+                              </p>
+                            )}
+                          </section>
+                        )}
+                      </div>
+                    )}
+
                     {/* E & F. Important Concepts & Important Facts */}
                     {Array.isArray(activeChapter.keyPoints) &&
                       activeChapter.keyPoints.some(matchesSearch) && (
@@ -2207,7 +2655,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                             narrationParagraphs={activeChapter.keyDefinitions.map(
                               (d) => `${d.term}: ${d.meaning}`
                             )}
-                            languageOrMedium={selectedMedium}
+                            languageOrMedium={audioNarrationLanguage}
                             compact
                           />
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2242,7 +2690,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                           narrationParagraphs={activeChapter.solvedExamples.map(
                             (ex, idx) => `Example ${idx + 1}: ${ex.prompt}. Solution: ${ex.solution}`
                           )}
-                          languageOrMedium={selectedMedium}
+                          languageOrMedium={audioNarrationLanguage}
                           compact
                         />
                         <div className="space-y-3">
@@ -2250,7 +2698,9 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                             .filter((ex) => matchesSearch(ex.prompt) || matchesSearch(ex.solution))
                             .map((ex, i) => {
                               const key = `${activeChapter.id}-ex-${i}`;
-                              const isRevealed = Boolean(revealedSolutions[key]);
+                              const isRevealed = isStd1Primary
+                                ? revealedSolutions[key] !== false
+                                : Boolean(revealedSolutions[key]);
                               return (
                                 <div
                                   key={key}
@@ -2265,7 +2715,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                                       onClick={() =>
                                         setRevealedSolutions((prev) => ({
                                           ...prev,
-                                          [key]: !prev[key],
+                                          [key]: isStd1Primary ? !isRevealed : !prev[key],
                                         }))
                                       }
                                       className="px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-50 border border-slate-300 text-xs font-bold text-indigo-700 cursor-pointer shrink-0 self-start sm:self-center"
@@ -2296,7 +2746,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                         <LessonAudioNarratorBar
                           lessonTitle={`${activeChapter.chapterTitle} — Formulas, Rules & Laws`}
                           narrationParagraphs={activeChapter.formulasAndRules}
-                          languageOrMedium={selectedMedium}
+                          languageOrMedium={audioNarrationLanguage}
                           compact
                         />
                         <div className="grid grid-cols-1 gap-2.5">
@@ -2332,13 +2782,20 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                                   d.labels || []
                                 ).join(', ')}`
                             )}
-                            languageOrMedium={selectedMedium}
+                            languageOrMedium={audioNarrationLanguage}
                             compact
                           />
-                          <SubjectVisualDiagramCard
-                            subject={selectedSubject}
-                            chapterTitle={activeChapter.chapterTitle}
-                          />
+                          {!isStd1Primary && (
+                            <SubjectVisualDiagramCard
+                              subject={selectedSubject}
+                              chapterTitle={activeChapter.chapterTitle}
+                              classLevel={selectedClass}
+                              chapterLabels={activeChapter.diagramsAndVisuals?.[0]?.labels}
+                              visualTitle={activeChapter.diagramsAndVisuals?.[0]?.title}
+                              visualDescription={activeChapter.diagramsAndVisuals?.[0]?.description}
+                              narrationLanguage={audioNarrationLanguage}
+                            />
+                          )}
                           <div className="grid grid-cols-1 gap-3">
                             {activeChapter.diagramsAndVisuals
                               .filter(
@@ -2506,7 +2963,10 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
 
                     <div className="space-y-3">
                       {filteredSolutions.map((sol) => {
-                        const isOpen = Boolean(revealedTextbookAnswers[sol.id]);
+                        const isOpen =
+                          selectedClass === 'Class 1'
+                            ? revealedTextbookAnswers[sol.id] !== false
+                            : Boolean(revealedTextbookAnswers[sol.id]);
                         return (
                           <div
                             key={sol.id}
@@ -2562,7 +3022,8 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                                 onClick={() =>
                                   setRevealedTextbookAnswers((prev) => ({
                                     ...prev,
-                                    [sol.id]: !prev[sol.id],
+                                    [sol.id]:
+                                      selectedClass === 'Class 1' ? !isOpen : !prev[sol.id],
                                   }))
                                 }
                                 className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 border border-slate-300 text-xs font-bold text-indigo-800 cursor-pointer"

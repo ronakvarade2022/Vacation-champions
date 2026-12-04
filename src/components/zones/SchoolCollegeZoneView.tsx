@@ -4,23 +4,29 @@ import { INSTITUTION_ACADEMIC_MATERIALS, type InstitutionAcademicMaterial } from
 import { downloadTextAsPdf } from '../../utils/realFileExports';
 import { UniversalPrintPreviewModal } from '../productivity/UniversalPrintPreviewModal';
 import type { UniversalPdfDocument } from '../../utils/universalPdfPrintEngine';
-import { WhatsAppChannelButton } from '../WhatsAppChannelButton';
 import { DashboardCardIcon } from '../DashboardCardArtwork';
+import { EmbeddedDigitalClassroomStage } from '../portals/EmbeddedDigitalClassroomStage';
 import {
   ArrowLeft,
   ArrowRight,
   Award,
+  BarChart3,
   Bell,
   BookOpen,
   Building2,
   Calendar,
   CheckCircle2,
   ChevronRight,
+  ClipboardCheck,
   Download,
+  GraduationCap,
+  Layers,
   Lock,
+  MonitorPlay,
   Plus,
   Printer,
   Search,
+  Settings,
   ShieldCheck,
   Trash2,
   Users,
@@ -83,6 +89,9 @@ export interface SchoolCollegeZoneViewProps {
   onNavigateTab?: (tab: string) => void;
   onOpenAuth?: (tab?: 'school_admin' | 'register', registerRole?: 'school_admin') => void;
   onBackHome: () => void;
+  activeSidebarSection?: string;
+  onSelectSidebarSection?: (sectionId: string) => void;
+  portalShellIntegrated?: boolean;
 }
 
 export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
@@ -91,8 +100,11 @@ export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
   onNavigateTab,
   onOpenAuth,
   onBackHome,
+  activeSidebarSection,
+  onSelectSidebarSection,
+  portalShellIntegrated = false,
 }) => {
-  const { activeRole } = useApp();
+  const { activeRole, activeBoard } = useApp();
   const isSchoolAdminAuthorized =
     activeRole === 'school_admin' || activeRole === 'admin';
 
@@ -111,13 +123,40 @@ export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
     return list[0]?.id || '';
   });
 
-  const [zoneTab, setZoneTab] = useState<
-    'overview' | 'roster' | 'timetable' | 'exams' | 'notices' | 'materials' | 'register'
-  >(() =>
-    !isSchoolAdminAuthorized || readJson<InstitutionRecord[]>(INST_LIST_KEY, []).length === 0
+  const [internalSection, setInternalSection] = useState<string>('dashboard');
+  const activeSection = activeSidebarSection || internalSection;
+  const setActiveSection = (sec: string) => {
+    setInternalSection(sec);
+    onSelectSidebarSection?.(sec);
+  };
+
+  // Backwards-compatible mapper for internal search / form switches
+  const zoneTab: 'overview' | 'roster' | 'timetable' | 'exams' | 'notices' | 'materials' | 'register' =
+    activeSection === 'student-management' || activeSection === 'teacher-management'
+      ? 'roster'
+      : activeSection === 'class-management'
+      ? 'timetable'
+      : activeSection === 'examination-centre' || activeSection === 'reports'
+      ? 'exams'
+      : activeSection === 'announcements'
+      ? 'notices'
+      : activeSection === 'academic-management'
       ? 'materials'
-      : 'overview'
-  );
+      : activeSection === 'settings'
+      ? 'register'
+      : 'overview';
+
+  const setZoneTab = (
+    tab: 'overview' | 'roster' | 'timetable' | 'exams' | 'notices' | 'materials' | 'register'
+  ) => {
+    if (tab === 'roster') setActiveSection('student-management');
+    else if (tab === 'timetable') setActiveSection('class-management');
+    else if (tab === 'exams') setActiveSection('examination-centre');
+    else if (tab === 'notices') setActiveSection('announcements');
+    else if (tab === 'materials') setActiveSection('academic-management');
+    else if (tab === 'register') setActiveSection('settings');
+    else setActiveSection('dashboard');
+  };
 
   const [newDivisionInput, setNewDivisionInput] = useState<string>('');
   const [regAcademicYear, setRegAcademicYear] = useState<string>('2026–27');
@@ -319,104 +358,93 @@ export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
     return { grade: 'Needs Improvement', gpa: '4.0' };
   };
 
-  return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-6 py-6 space-y-6">
-      {/* Banner */}
-      <div className="bg-gradient-to-br from-slate-900 via-sky-950 to-indigo-950 text-white rounded-3xl p-6 sm:p-8 shadow-xl border border-sky-700/40 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={onBackHome}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-extrabold text-white cursor-pointer"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Home</span>
-          </button>
+  const [reportDivisionFilter, setReportDivisionFilter] = useState<string>('All');
+  const [hwSubject, setHwSubject] = useState<string>('Mathematics');
+  const [hwClassDiv, setHwClassDiv] = useState<string>('Std 8 Div A');
+  const [hwDetails, setHwDetails] = useState<string>('');
 
+  const avgAttendancePct = useMemo(() => {
+    const totals = instStudents.reduce(
+      (acc, s) => {
+        acc.present += s.attendancePresent;
+        acc.total += s.attendanceTotal;
+        return acc;
+      },
+      { present: 0, total: 0 }
+    );
+    return totals.total > 0 ? Math.round((totals.present / totals.total) * 100) : 0;
+  }, [instStudents]);
+
+  return (
+    <div
+      className={portalShellIntegrated ? 'space-y-5' : 'max-w-7xl mx-auto px-3 sm:px-6 py-6 space-y-6'}
+      data-testid="school-college-portal-workspace"
+    >
+      {/* Image-1 College & School Welcome Banner */}
+      <div className="rounded-2xl bg-gradient-to-r from-[#bfe2ff] via-[#dff0ff] to-[#e9f7ff] border border-sky-200 p-5 sm:p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <WhatsAppChannelButton variant="primary" testId="school-portal-whatsapp-btn" />
-            {activeInstitution && (
-              <span className="px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/30 text-amber-200 text-xs font-bold">
-                Status: {activeInstitution.verificationStatus || 'PENDING_VERIFICATION'}
-              </span>
-            )}
-            <span className="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-xs font-bold flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Multi-Tenant Campus Isolation</span>
-            </span>
-            {isSchoolAdminAuthorized ? (
+            {!portalShellIntegrated && (
               <button
                 type="button"
-                onClick={() => setZoneTab('register')}
-                className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer"
+                onClick={onBackHome}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0b2358] text-white text-xs font-extrabold cursor-pointer"
               >
-                + Register School / College
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to Home</span>
               </button>
-            ) : (
-              onOpenAuth && (
-                <button
-                  type="button"
-                  onClick={() => onOpenAuth('school_admin')}
-                  className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer"
-                >
-                  Institution Admin Login
-                </button>
-              )
             )}
-            {onNavigateTab && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab('document-studio')}
-                  className="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-100 text-xs font-extrabold cursor-pointer"
-                >
-                  PDF &amp; Print Studio
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab('qr-barcode-centre')}
-                  className="px-3 py-1.5 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 text-amber-100 text-xs font-extrabold cursor-pointer"
-                >
-                  School &amp; ID QR Maker
-                </button>
-              </>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1d4ed8] text-white text-[11px] font-black">
+              <Building2 className="w-3.5 h-3.5" />
+              <span>College &amp; School Portal</span>
+            </span>
+            {activeInstitution && (
+              <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-black">
+                {activeInstitution.institutionType} • {activeInstitution.academicYear || '2026–27'}
+              </span>
             )}
           </div>
+          <h1 className="text-2xl sm:text-3xl font-display font-black text-[#0b2358] tracking-tight">
+            {activeInstitution
+              ? activeInstitution.institutionName
+              : 'Smart School & College... Digital Campus...'}
+          </h1>
+          <p className="text-xs sm:text-sm font-semibold text-slate-700 max-w-2xl">
+            Unified administration for Schools (Std 1–10), Junior Colleges (Std 11–12), and Degree Colleges — rosters, timetables, Digital Classroom, GPA report cards, and practical manuals.
+          </p>
         </div>
 
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div className="space-y-1.5">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-500/20 border border-sky-400/30 text-sky-200 text-xs font-black uppercase tracking-wider">
-              <Building2 className="w-3.5 h-3.5" />
-              <span>School, Higher Secondary &amp; College Zone</span>
-            </span>
-            <h1 className="text-2xl sm:text-3xl font-display font-black tracking-tight">
-              {activeInstitution
-                ? activeInstitution.institutionName
-                : 'Institution Management & Academic Resources'}
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed">
-              Manage schools, junior colleges (Std 11–12), and degree colleges with tenant-isolated rosters, timetables, attendance, report cards, notices, and practical academic manuals.
-            </p>
-          </div>
-
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           {institutions.length > 0 && (
-            <div className="bg-white/10 border border-white/20 rounded-2xl p-2.5 min-w-[230px]">
-              <label className="block text-[10px] font-black uppercase tracking-wider text-amber-300 mb-1">
-                Active Institution ({institutions.length})
-              </label>
-              <select
-                value={activeInstitution?.id || ''}
-                onChange={(e) => setActiveInstitutionId(e.target.value)}
-                className="w-full bg-slate-900 text-white text-xs font-bold rounded-xl px-2.5 py-1.5 border border-white/20 cursor-pointer"
-              >
-                {institutions.map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {i.institutionName} ({i.city})
-                  </option>
-                ))}
-              </select>
-            </div>
+            <select
+              aria-label="Select active institution"
+              value={activeInstitution?.id || ''}
+              onChange={(e) => setActiveInstitutionId(e.target.value)}
+              className="bg-white text-slate-900 text-xs font-black rounded-xl px-3 py-2.5 border border-sky-300 cursor-pointer"
+            >
+              {institutions.map((i) => (
+                <option key={i.id} value={i.id}>
+                  {i.institutionName} ({i.city})
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            onClick={() => setActiveSection('reports')}
+            className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#f59e0b] to-[#eab308] hover:from-[#d97706] hover:to-[#ca8a04] text-slate-950 text-xs sm:text-sm font-black inline-flex items-center gap-1.5 cursor-pointer shadow-md"
+          >
+            <span>View Reports</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+          {!isSchoolAdminAuthorized && onOpenAuth && (
+            <button
+              type="button"
+              onClick={() => onOpenAuth('school_admin')}
+              className="px-4 py-2.5 rounded-xl bg-[#0b2358] hover:bg-[#1d4ed8] text-white text-xs font-black cursor-pointer"
+            >
+              Campus Login
+            </button>
           )}
         </div>
       </div>
@@ -691,68 +719,64 @@ export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
         })()}
       </div>
 
-      {/* Sub-Tabs */}
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 pb-2.5">
-        {[
-          { id: 'overview' as const, label: 'Campus Overview', icon: Building2 },
-          { id: 'roster' as const, label: `Students & Faculty (${instMembers.length})`, icon: Users },
-          { id: 'timetable' as const, label: 'Timetable & Calendar', icon: Calendar },
-          { id: 'exams' as const, label: 'Exams, GPA & Report Cards', icon: Award },
-          { id: 'notices' as const, label: `Notices (${instNotices.length})`, icon: Bell },
-          { id: 'materials' as const, label: `Academic Manuals (${INSTITUTION_ACADEMIC_MATERIALS.length})`, icon: BookOpen },
-          { id: 'register' as const, label: '+ New Institution', icon: Plus },
-        ].map((t) => {
-          const Icon = t.icon;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setZoneTab(t.id)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-black cursor-pointer flex items-center gap-1.5 ${
-                zoneTab === t.id
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              <span>{t.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* Sub-Tabs (Hidden when inside PortalShellLayout sidebar) */}
+      {!portalShellIntegrated && (
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 pb-2.5">
+          {[
+            { id: 'dashboard', label: 'Dashboard', icon: Building2 },
+            { id: 'student-management', label: `Students (${instStudents.length})`, icon: Users },
+            { id: 'teacher-management', label: `Teachers (${instFaculty.length})`, icon: GraduationCap },
+            { id: 'class-management', label: 'Classes & Timetable', icon: Layers },
+            { id: 'academic-management', label: `Academic Manuals (${INSTITUTION_ACADEMIC_MATERIALS.length})`, icon: BookOpen },
+            { id: 'digital-classroom', label: 'Digital Classroom', icon: MonitorPlay },
+            { id: 'homework-centre', label: 'Homework Centre', icon: ClipboardCheck },
+            { id: 'examination-centre', label: 'Exams & GPA', icon: Award },
+            { id: 'reports', label: 'Reports', icon: BarChart3 },
+            { id: 'announcements', label: `Announcements (${instNotices.length})`, icon: Bell },
+            { id: 'settings', label: 'Settings', icon: Settings },
+          ].map((t) => {
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setActiveSection(t.id)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-black cursor-pointer flex items-center gap-1.5 ${
+                  activeSection === t.id
+                    ? 'bg-[#1d4ed8] text-white shadow-xs'
+                    : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
-      {zoneTab !== 'overview' && (
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2 text-xs">
+      {activeSection !== 'dashboard' && (
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-sky-200 rounded-2xl px-4 py-2.5 text-xs shadow-2xs">
           <div className="flex items-center gap-1.5 font-bold text-slate-600">
             <button
               type="button"
-              onClick={() => setZoneTab('overview')}
-              className="hover:text-slate-900 underline cursor-pointer"
+              onClick={() => setActiveSection('dashboard')}
+              className="hover:text-[#0b2358] underline cursor-pointer"
             >
-              School &amp; College Zone
+              College &amp; School Dashboard
             </button>
             <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-            <span className="font-black text-slate-900">
-              {zoneTab === 'roster'
-                ? 'Students & Faculty'
-                : zoneTab === 'timetable'
-                ? 'Timetable & Calendar'
-                : zoneTab === 'exams'
-                ? 'Exams, GPA & Report Cards'
-                : zoneTab === 'notices'
-                ? 'Campus Notices'
-                : zoneTab === 'materials'
-                ? 'Academic Manuals'
-                : 'Register Institution'}
+            <span className="font-black text-[#0b2358] capitalize">
+              {activeSection.replace(/-/g, ' ')}
             </span>
           </div>
           <button
             type="button"
-            onClick={() => setZoneTab(activeInstitution ? 'overview' : 'materials')}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 font-bold cursor-pointer"
+            onClick={() => setActiveSection('dashboard')}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0b2358] hover:bg-[#1d4ed8] text-white font-black cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>{activeInstitution ? 'Back to Campus Overview' : 'Back to Academic Manuals'}</span>
+            <span>Back to Dashboard</span>
           </button>
         </div>
       )}
@@ -763,6 +787,172 @@ export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
           <button type="button" onClick={() => setStatusBanner(null)} className="underline cursor-pointer">
             Dismiss
           </button>
+        </div>
+      )}
+
+      {/* EMBEDDED DIGITAL CLASSROOM */}
+      {activeSection === 'digital-classroom' && (
+        <EmbeddedDigitalClassroomStage
+          portalRole="teacher"
+          board={activeBoard}
+          classLevel="Class 5"
+          medium="English"
+          onBackToDashboard={() => setActiveSection('dashboard')}
+          onOpenFullSnapSolve={() =>
+            onNavigateTab ? onNavigateTab('snapsolve') : setActiveSection('academic-management')
+          }
+          onNavigateTab={onNavigateTab || (() => setActiveSection('academic-management'))}
+          onViewFullReport={() => setActiveSection('reports')}
+        />
+      )}
+
+      {/* IMAGE 1 CAMPUS DASHBOARD OVERVIEW */}
+      {activeSection === 'dashboard' && (
+        <div className="space-y-5" data-testid="school-college-overview-dashboard">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {[
+              {
+                id: 'student-management',
+                title: `Students (${instStudents.length})`,
+                desc: 'Enrolment & Attendance',
+                icon: Users,
+                tone: 'from-blue-500 to-indigo-600',
+              },
+              {
+                id: 'teacher-management',
+                title: `Teachers (${instFaculty.length})`,
+                desc: 'Faculty & Staff Roster',
+                icon: GraduationCap,
+                tone: 'from-rose-500 to-pink-600',
+              },
+              {
+                id: 'class-management',
+                title: `Classes (${activeInstitution?.departmentsOrClasses.length || 0})`,
+                desc: 'Divisions & Timetable',
+                icon: Layers,
+                tone: 'from-sky-500 to-cyan-600',
+              },
+              {
+                id: 'academic-management',
+                title: 'Academic Manuals',
+                desc: `${INSTITUTION_ACADEMIC_MATERIALS.length} School/Jr/UG Guides`,
+                icon: BookOpen,
+                tone: 'from-indigo-500 to-blue-600',
+              },
+              {
+                id: 'examination-centre',
+                title: 'Tests & Exams',
+                desc: 'Marks & GPA Cards',
+                icon: Award,
+                tone: 'from-amber-500 to-orange-600',
+              },
+              {
+                id: 'homework-centre',
+                title: 'Homework Centre',
+                desc: 'Campus Circulars & Tasks',
+                icon: ClipboardCheck,
+                tone: 'from-violet-500 to-purple-600',
+              },
+              {
+                id: 'digital-classroom',
+                title: 'Digital Classroom',
+                desc: '10-Step Smartboard View',
+                icon: MonitorPlay,
+                tone: 'from-emerald-500 to-teal-600',
+              },
+              {
+                id: 'announcements',
+                title: `Announcements (${instNotices.length})`,
+                desc: 'Campus Notice Board',
+                icon: Bell,
+                tone: 'from-orange-500 to-amber-600',
+              },
+            ].map((tile) => {
+              const Icon = tile.icon;
+              return (
+                <button
+                  key={tile.id}
+                  type="button"
+                  onClick={() => setActiveSection(tile.id)}
+                  className="group rounded-2xl bg-white border border-sky-200 hover:border-blue-400 p-4 text-left shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-2.5"
+                >
+                  <div
+                    className={`w-10 h-10 rounded-xl bg-gradient-to-br ${tile.tone} text-white flex items-center justify-center shadow-xs`}
+                  >
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="text-xs sm:text-sm font-display font-black text-slate-900 leading-snug">
+                      {tile.title}
+                    </div>
+                    <div className="text-[11px] font-semibold text-slate-500 mt-0.5">{tile.desc}</div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-5 rounded-2xl bg-white border border-sky-200 p-5 shadow-xs space-y-3">
+              <h2 className="text-sm sm:text-base font-display font-black text-[#0b2358]">
+                Quick Reports
+              </h2>
+              <p className="text-xs text-slate-600">
+                Inspect attendance and GPA reports by Class / Department or launch printable A4 report cards.
+              </p>
+              <select
+                value={reportDivisionFilter}
+                onChange={(e) => setReportDivisionFilter(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold"
+              >
+                <option value="All">All Classes &amp; Departments</option>
+                {(activeInstitution?.departmentsOrClasses || []).map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => setActiveSection('reports')}
+                className="w-full py-2.5 rounded-xl bg-[#1d4ed8] hover:bg-blue-800 text-white text-xs font-black cursor-pointer"
+              >
+                View Report
+              </button>
+            </div>
+
+            <div className="lg:col-span-7 rounded-2xl bg-white border border-sky-200 p-5 shadow-xs space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm sm:text-base font-display font-black text-[#0b2358]">
+                  Campus Metrics Snapshot
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('settings')}
+                  className="text-xs font-black text-[#1d4ed8] hover:underline cursor-pointer"
+                >
+                  Campus Settings →
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-center">
+                  <div className="text-lg font-display font-black text-blue-900">{instStudents.length}</div>
+                  <div className="text-[10px] font-bold text-slate-600 uppercase">Students</div>
+                </div>
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-center">
+                  <div className="text-lg font-display font-black text-emerald-900">{instFaculty.length}</div>
+                  <div className="text-[10px] font-bold text-slate-600 uppercase">Teachers</div>
+                </div>
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-center">
+                  <div className="text-lg font-display font-black text-amber-900">{avgAttendancePct}%</div>
+                  <div className="text-[10px] font-bold text-slate-600 uppercase">Attendance</div>
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-500 font-medium">
+                Campus rosters, attendance, and circulars are stored on this device&apos;s multi-tenant workspace (`{activeInstitution?.id || 'unregistered'}`).
+              </p>
+            </div>
+          </div>
         </div>
       )}
 
@@ -866,7 +1056,10 @@ export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
       )}
 
       {/* INSTITUTION AUTH GATE FOR MANAGEMENT TABS */}
-      {zoneTab !== 'materials' && !isSchoolAdminAuthorized ? (
+      {activeSection !== 'dashboard' &&
+      activeSection !== 'digital-classroom' &&
+      activeSection !== 'academic-management' &&
+      !isSchoolAdminAuthorized ? (
         <div className="bg-white rounded-3xl p-8 border border-sky-200 text-center space-y-4">
           <div className="w-12 h-12 mx-auto rounded-2xl bg-sky-100 text-sky-700 flex items-center justify-center">
             <Lock className="w-6 h-6" />
@@ -1003,7 +1196,12 @@ export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
       )}
 
       {/* GUARD FOR INSTITUTION MANAGEMENT TABS IF NONE REGISTERED YET */}
-      {isSchoolAdminAuthorized && zoneTab !== 'materials' && zoneTab !== 'register' && !activeInstitution && (
+      {isSchoolAdminAuthorized &&
+        activeSection !== 'dashboard' &&
+        activeSection !== 'digital-classroom' &&
+        activeSection !== 'academic-management' &&
+        activeSection !== 'settings' &&
+        !activeInstitution && (
         <div className="bg-white rounded-3xl p-8 border border-slate-200 text-center space-y-3">
           <Building2 className="w-10 h-10 mx-auto text-sky-600" />
           <h2 className="text-base font-black text-slate-900">Register Your School or College First</h2>
@@ -1012,7 +1210,7 @@ export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
           </p>
           <button
             type="button"
-            onClick={() => setZoneTab('register')}
+            onClick={() => setActiveSection('settings')}
             className="px-5 py-2.5 rounded-xl bg-sky-700 text-white text-xs font-black cursor-pointer"
           >
             + Register School / College Now
@@ -1020,8 +1218,84 @@ export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
         </div>
       )}
 
-      {/* CAMPUS OVERVIEW TAB */}
-      {isSchoolAdminAuthorized && activeInstitution && zoneTab === 'overview' && (
+      {/* HOMEWORK CENTRE (Campus Circulars & Homework Dispatch) */}
+      {isSchoolAdminAuthorized && activeInstitution && activeSection === 'homework-centre' && (
+        <div className="bg-white rounded-3xl p-6 border border-sky-200 shadow-xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-display font-black text-[#0b2358]">
+                Campus Homework Centre
+              </h2>
+              <p className="text-xs text-slate-500">
+                Broadcast division-wide homework circulars to campus notices &amp; coordinate teachers.
+              </p>
+            </div>
+            {onNavigateTab && (
+              <button
+                type="button"
+                onClick={() => onNavigateTab('worksheets')}
+                className="px-3.5 py-2 rounded-xl bg-sky-50 border border-sky-200 text-[#0b2358] text-xs font-black cursor-pointer"
+              >
+                Open Worksheet Generator →
+              </button>
+            )}
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!hwDetails.trim()) return;
+              const n: InstitutionNotice = {
+                id: `hw_${Date.now().toString(36)}`,
+                institutionId: activeInstitution.id,
+                title: `Homework (${hwSubject} · ${hwClassDiv})`,
+                audience: 'Students Only',
+                body: hwDetails.trim(),
+                publishedAt: new Date().toLocaleDateString(),
+              };
+              setNotices((prev) => [n, ...prev]);
+              setHwDetails('');
+              setStatusBanner(`Published campus homework for ${hwClassDiv} (${hwSubject}).`);
+            }}
+            className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs"
+          >
+            <input
+              type="text"
+              value={hwSubject}
+              onChange={(e) => setHwSubject(e.target.value)}
+              placeholder="Subject"
+              className="px-3 py-2 rounded-xl border border-slate-200"
+            />
+            <select
+              value={hwClassDiv}
+              onChange={(e) => setHwClassDiv(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-slate-200"
+            >
+              {activeInstitution.departmentsOrClasses.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-xl bg-[#1d4ed8] text-white font-black cursor-pointer"
+            >
+              Dispatch Homework Notice
+            </button>
+            <textarea
+              rows={2}
+              required
+              value={hwDetails}
+              onChange={(e) => setHwDetails(e.target.value)}
+              placeholder="Write chapter reading, worksheet or lab record homework instructions..."
+              className="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-200"
+            />
+          </form>
+        </div>
+      )}
+
+      {/* CLASS MANAGEMENT: DIVISIONS + TIMETABLE */}
+      {isSchoolAdminAuthorized && activeInstitution && activeSection === 'class-management' && (
         <div className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             <div className="group bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-3">
@@ -1128,110 +1402,129 @@ export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
         </div>
       )}
 
-      {/* ROSTER & ATTENDANCE TAB */}
-      {isSchoolAdminAuthorized && activeInstitution && zoneTab === 'roster' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <form
-            onSubmit={handleAddMember}
-            className="lg:col-span-4 bg-white rounded-3xl p-5 border border-slate-200 shadow-xs space-y-3 text-xs"
-          >
-            <h2 className="text-sm font-black text-slate-900">Add Student / Faculty to Campus</h2>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Role</label>
-              <select
-                value={memRole}
-                onChange={(e) => setMemRole(e.target.value as 'student' | 'faculty')}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200"
-              >
-                <option value="student">Student</option>
-                <option value="faculty">Faculty / Lecturer</option>
-              </select>
-            </div>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Full Name *</label>
-              <input
-                type="text"
-                required
-                value={memName}
-                onChange={(e) => setMemName(e.target.value)}
-                placeholder="Full name"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200"
-              />
-            </div>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Roll No / Staff Code</label>
-              <input
-                type="text"
-                value={memRoll}
-                onChange={(e) => setMemRoll(e.target.value)}
-                placeholder="Auto-assigned if blank"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200"
-              />
-            </div>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Division / Department</label>
-              <select
-                value={memDept || activeInstitution.departmentsOrClasses[0]}
-                onChange={(e) => setMemDept(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200"
-              >
-                {activeInstitution.departmentsOrClasses.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <button
-              type="submit"
-              className="w-full py-2.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-black cursor-pointer"
+      {/* ROSTER & ATTENDANCE TAB (Student Management / Teacher Management) */}
+      {isSchoolAdminAuthorized && activeInstitution && zoneTab === 'roster' && (() => {
+        const isTeacherView = activeSection === 'teacher-management';
+        const displayedMembers = isTeacherView ? instFaculty : instStudents;
+        return (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <form
+              onSubmit={handleAddMember}
+              className="lg:col-span-4 bg-white rounded-3xl p-5 border border-slate-200 shadow-xs space-y-3 text-xs"
             >
-              + Save Campus Member
-            </button>
-          </form>
-
-          <div className="lg:col-span-8 bg-white rounded-3xl p-5 border border-slate-200 shadow-xs space-y-3">
-            <h2 className="text-sm font-black text-slate-900">
-              Tenant Roster &amp; Attendance ({instMembers.length})
-            </h2>
-            {instMembers.length === 0 ? (
-              <p className="text-xs text-slate-500">Add your first student or faculty member on the left.</p>
-            ) : (
-              <div className="space-y-2">
-                {instMembers.map((m) => (
-                  <div key={m.id} className="p-3 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div>
-                      <span className="px-2 py-0.5 rounded bg-slate-100 text-[10px] font-black uppercase mr-2">
-                        {m.role}
-                      </span>
-                      <span className="font-black text-slate-900">{m.fullName}</span>
-                      <span className="text-slate-500 ml-2">
-                        {m.rollOrCode} · {m.classOrDepartment} · Att: {m.attendancePresent}/{m.attendanceTotal}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleMarkAttendance(m.id, true)}
-                        className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer"
-                      >
-                        Present
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleMarkAttendance(m.id, false)}
-                        className="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-800 font-bold cursor-pointer"
-                      >
-                        Absent
-                      </button>
-                    </div>
-                  </div>
-                ))}
+              <h2 className="text-sm font-black text-slate-900">
+                {isTeacherView ? 'Add Teacher / Faculty to Campus' : 'Add Student to Campus'}
+              </h2>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Role</label>
+                <select
+                  value={isTeacherView ? 'faculty' : memRole}
+                  onChange={(e) => setMemRole(e.target.value as 'student' | 'faculty')}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                >
+                  <option value="student">Student</option>
+                  <option value="faculty">Faculty / Lecturer</option>
+                </select>
               </div>
-            )}
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Full Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={memName}
+                  onChange={(e) => setMemName(e.target.value)}
+                  placeholder="Full name"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Roll No / Staff Code</label>
+                <input
+                  type="text"
+                  value={memRoll}
+                  onChange={(e) => setMemRoll(e.target.value)}
+                  placeholder="Auto-assigned if blank"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Division / Department</label>
+                <select
+                  value={memDept || activeInstitution.departmentsOrClasses[0]}
+                  onChange={(e) => setMemDept(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                >
+                  {activeInstitution.departmentsOrClasses.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-black cursor-pointer"
+              >
+                + Save Campus Member
+              </button>
+            </form>
+
+            <div className="lg:col-span-8 bg-white rounded-3xl p-5 border border-slate-200 shadow-xs space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-black text-slate-900">
+                  {isTeacherView
+                    ? `Faculty & Teachers Roster (${instFaculty.length})`
+                    : `Student Roster & Attendance (${instStudents.length})`}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setActiveSection(isTeacherView ? 'student-management' : 'teacher-management')}
+                  className="text-xs font-black text-[#1d4ed8] hover:underline cursor-pointer"
+                >
+                  Switch to {isTeacherView ? `Students (${instStudents.length})` : `Teachers (${instFaculty.length})`} →
+                </button>
+              </div>
+              {displayedMembers.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  No {isTeacherView ? 'teachers' : 'students'} added yet. Add your first record on the left.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {displayedMembers.map((m) => (
+                    <div key={m.id} className="p-3 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div>
+                        <span className="px-2 py-0.5 rounded bg-slate-100 text-[10px] font-black uppercase mr-2">
+                          {m.role}
+                        </span>
+                        <span className="font-black text-slate-900">{m.fullName}</span>
+                        <span className="text-slate-500 ml-2">
+                          {m.rollOrCode} · {m.classOrDepartment} · Att: {m.attendancePresent}/{m.attendanceTotal}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleMarkAttendance(m.id, true)}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer"
+                        >
+                          Present
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleMarkAttendance(m.id, false)}
+                          className="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-800 font-bold cursor-pointer"
+                        >
+                          Absent
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* TIMETABLE & ACADEMIC CALENDAR */}
       {isSchoolAdminAuthorized && activeInstitution && zoneTab === 'timetable' && (

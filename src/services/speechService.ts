@@ -47,6 +47,7 @@ export interface SpeechParagraphState {
   activeSentenceText?: string;
   progressPercent: number;
   rate: number;
+  volume?: number;
   voiceName?: string;
   voiceLang?: string;
   voiceWarning?: string;
@@ -1094,6 +1095,7 @@ export class SpeechNarrator {
       activeSentenceText: activeChunk?.rawSentence || currentParaSentences[this.activeSentenceIndex] || '',
       progressPercent: progress,
       rate: this.rate,
+      volume: this.volume,
       voiceName: availability.voiceLabel,
       voiceLang: availability.voice?.lang?.replace(/_/g, '-') || (this.currentLang === 'Marathi' ? 'mr-IN' : this.currentLang === 'Hindi' ? 'hi-IN' : 'en-IN'),
       voiceWarning: availability.warningMessage,
@@ -1280,10 +1282,17 @@ export class SpeechNarrator {
   }
 
   public setVolume(newVolume: number) {
-    this.volume = Math.max(0, Math.min(1.0, newVolume));
+    const parsed = Number(newVolume);
+    if (Number.isNaN(parsed)) return;
+    this.volume = Math.max(0, Math.min(1.0, parsed));
     if (this.currentUtterance) {
       this.currentUtterance.volume = this.volume;
     }
+    this.notifyState();
+  }
+
+  public getVolume(): number {
+    return this.volume;
   }
 
   public stop() {

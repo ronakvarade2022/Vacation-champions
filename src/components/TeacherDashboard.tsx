@@ -86,9 +86,12 @@ interface TeacherDashboardProps {
     subjectId?: string;
   }) => void;
   onSwitchToStudentView?: () => void;
+  controlledTab?: TeacherTab;
+  onControlledTabChange?: (tab: TeacherTab) => void;
+  hideBackToOverviewBar?: boolean;
 }
 
-type TeacherTab = 'overview' | 'teaching-studio' | 'tools' | 'roster' | 'assignments' | 'analytics';
+export type TeacherTab = 'overview' | 'teaching-studio' | 'tools' | 'roster' | 'assignments' | 'analytics';
 
 const DIVISIONS = ['All Divisions', 'Div A', 'Div B', 'Div C', 'Div D'];
 
@@ -97,10 +100,18 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   onGlobalSearchJump,
   onOpenAdditionalCurriculum,
   onSwitchToStudentView,
+  controlledTab,
+  onControlledTabChange,
+  hideBackToOverviewBar,
 }) => {
   const { currentStudent, studentsList, addStudentAssignment, updateStudentAssignment, updateStudentAttendance, activeBoard } = useApp();
 
-  const [activeTeacherTab, setActiveTeacherTab] = useState<TeacherTab>('overview');
+  const [internalTeacherTab, setInternalTeacherTab] = useState<TeacherTab>(controlledTab || 'overview');
+  const activeTeacherTab = controlledTab ?? internalTeacherTab;
+  const setActiveTeacherTab = (next: TeacherTab) => {
+    setInternalTeacherTab(next);
+    onControlledTabChange?.(next);
+  };
   const [selectedBoard, setSelectedBoard] = useState<EducationBoard>(
     currentStudent?.board || activeBoard || 'Maharashtra'
   );
@@ -681,6 +692,16 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         'Each prescribed subject appears once for your active teaching class with 4-period lesson plans, blackboard layouts, narration, solutions, and tests',
       icon: '📘',
       items: [
+        {
+          id: 'teacher-master-chapter-studio',
+          icon: '🎯',
+          title: 'Master Teaching Studio (8-in-1 Lesson Plan · Blackboard · 25M Exam)',
+          description: 'Synchronized 8-section Teacher View: 4-Period Lesson Plan, 3-Column Blackboard Layout, Tiered A4 Worksheets, Smartboard Aids, 25M Exam Blueprint & Rubric',
+          badge: `${selectedClass} · 8-in-1 Teacher View`,
+          pastel: 'bg-indigo-50/90 border-indigo-300 hover:border-indigo-600',
+          onClick: () =>
+            onNavigateTab('study-materials', availableSubjects[0], undefined, 'master_chapter_teacher'),
+        },
         ...availableSubjects.map((sub, idx) => {
           const sMeta = getSubjectMeta(sub, selectedBoard);
           return {
@@ -1551,7 +1572,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       )}
 
       {/* Prominent Back Button when a Teacher Sub-Section is Open */}
-      {activeTeacherTab !== 'overview' && (
+      {!hideBackToOverviewBar && activeTeacherTab !== 'overview' && (
         <div className="flex flex-wrap items-center justify-between gap-3 bg-white border-2 border-slate-200 rounded-2xl px-4 py-3 shadow-xs">
           <button
             type="button"
@@ -1637,8 +1658,14 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     </div>
                   </div>
 
-                  {/* Single-Source Horizontal Rectangular Pastel Cards Grid */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  {/* Clean vertical list for My Subjects, grid for other sections */}
+                  <div
+                    className={
+                      activeTeacherSection === 'my-subjects'
+                        ? 'flex flex-col gap-3 max-w-4xl'
+                        : 'grid grid-cols-1 md:grid-cols-2 gap-3.5'
+                    }
+                  >
                     {sec.items.map((item) => (
                       <button
                         key={item.id}

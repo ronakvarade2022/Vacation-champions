@@ -640,7 +640,9 @@ function analyzeChapterTopic(
       ? `Poetic Appreciation Framework: Title & Poet, Central Theme, Rhyme Scheme, Figures of Speech (Simile, Metaphor, Alliteration, Personification), and Core Message.`
       : isDrama
       ? `Drama Analysis Framework: Dramatic Context, Character Motivation, Key Dialogues, Conflict & Resolution, and Dramatic Irony.`
-      : `Prose Comprehension & Grammar Rules: Theme Development, Character/Event Reasoning, Subject–Verb Agreement, Tense Consistency, Voice, and Reported Speech.`,
+      : classNum <= 4
+      ? `Simple Prose & Vocabulary Framework: Picture Observation, Word Meanings, Everyday Sentences, Naming/Action Words, and Punctuation.`
+      : `Prose Comprehension & Grammar Rules: Theme Development, Character/Event Reasoning, Subject–Verb Agreement, Tense Consistency, and Sentence Structure.`,
     secondaryLawOrPrinciple: `Contextual Vocabulary Building (Synonyms, Antonyms, Prefixes/Suffixes, Phrasal Verbs/Idioms) and Structured Personal Response Writing.`,
     equationOrRule:
       classNum <= 4
@@ -655,22 +657,34 @@ function analyzeChapterTopic(
         : `The unifying literary idea, sequence of events, and values presented in "${clean}".`,
     },
     term2: {
-      term: isPoem ? 'Figures of Speech & Rhyme Scheme' : 'Language Study & Grammar Transformations',
+      term: isPoem
+        ? 'Figures of Speech & Rhyme Scheme'
+        : classNum <= 4
+        ? 'Naming Words, Action Words & Punctuation'
+        : 'Language Study & Grammar Transformations',
       meaning: isPoem
         ? 'Poetic devices including Alliteration, Simile, Metaphor, Personification, and Repetition.'
+        : classNum <= 4
+        ? 'Everyday Nouns, Verbs, Adjectives, Singular/Plural forms, Capital letters, and Full stops/Question marks.'
         : 'Accurate use of parts of speech, tenses, voice, reported speech, degrees of comparison, and punctuation.',
     },
     term3: {
       term: 'Reflective Personal Response',
       meaning: 'Drafting an independent, reasoned 4–5 sentence paragraph relating the lesson’s theme to real-life learning.',
     },
-    diffLeft: isPoem ? 'Simile' : 'Active Voice / Direct Speech',
-    diffRight: isPoem ? 'Metaphor' : 'Passive Voice / Indirect Speech',
+    diffLeft: isPoem ? 'Simile' : classNum <= 4 ? 'One (Singular)' : 'Active Voice / Direct Speech',
+    diffRight: isPoem ? 'Metaphor' : classNum <= 4 ? 'Many (Plural)' : 'Passive Voice / Indirect Speech',
     diffPoints: isPoem
       ? [
           'A Simile draws an explicit comparison using connecting words such as "like" or "as".',
           'A Metaphor draws an implied comparison by stating that one thing directly IS another.',
           'Example of Simile: "She ran as fast as the wind"; Example of Metaphor: "Time is a precious treasure".',
+        ]
+      : classNum <= 4
+      ? [
+          'Singular names one person, place, animal, or thing (e.g., boy, flower, book).',
+          'Plural names more than one (e.g., boys, flowers, books).',
+          'Add -s or -es carefully while making plural nouns in primary English sentences.',
         ]
       : [
           'In Active Voice, the subject performs the action; in Passive Voice, the subject receives the action.',
@@ -696,6 +710,59 @@ function analyzeChapterTopic(
   };
 }
 
+function buildStandard1PrimaryPackage(params: {
+  classLevel: ClassLevel;
+  subject: SubjectName;
+  chapterNumber: number;
+  chapterTitle: string;
+}): CompleteSubjectChapterPackage {
+  const { classLevel, subject, chapterNumber, chapterTitle } = params;
+  const cleanTitle = chapterTitle.replace(/^(Chapter|Unit|Module|Art|पाठ|घटक)\s*[0-9१२३४५६७८९०]+\s*:\s*/i, '').trim();
+
+  const qualityControlReport: ChapterQualityControlReport = {
+    qualityStatus: 'SOURCE REQUIRED',
+    statusReason: `Verified textbook bundle for ${classLevel} ${subject} Chapter ${chapterNumber} ("${cleanTitle}") is required before publishing chapter notes and exercises.`,
+    sourceVerificationTag: 'CONTENT_SOURCE_REQUIRED',
+    totalExerciseSetsIdentified: 0,
+    totalQuestionsIdentified: 0,
+    totalSubQuestionsSolved: 0,
+    criteria: {
+      A_completeChapterExplanation: false,
+      B_allAvailableTextbookExercisesCovered: false,
+      C_everyApplicableQuestionAnswered: false,
+      D_mathCalculationsIndependentlyChecked: 'N/A',
+      E_grammarAnswersChecked: false,
+      F_scienceFactsVerified: 'N/A',
+      G_answerKeysComplete: false,
+      H_notebookExercisesChapterSpecific: false,
+    },
+  };
+
+  return {
+    detailedExplanation: [],
+    topicWiseExplanations: [],
+    keyPoints: [],
+    keyDefinitions: [],
+    formulasAndRules: [],
+    solvedExamples: [],
+    chapterSummary: `Verified Balbharati textbook bundle pending for ${classLevel} ${subject} Chapter ${chapterNumber}: "${cleanTitle}".`,
+    shortRevisionNotes: {
+      onePageSummary: `Verified textbook notes pending for "${cleanTitle}".`,
+      quickRevisionPoints: [],
+      memoryTricks: [],
+      importantFacts: [],
+    },
+    difficultWordsAndMeanings: [],
+    diagramsAndVisuals: [],
+    textbookExerciseSolutions: [],
+    classNotebookExercises: [],
+    qaBank: [],
+    additionalPracticeQuestions: [],
+    revisionChecklist: [],
+    qualityControlReport,
+  };
+}
+
 export function buildSubjectChapterCompletePackage(params: {
   board: EducationBoard;
   classLevel: ClassLevel;
@@ -716,6 +783,15 @@ export function buildSubjectChapterCompletePackage(params: {
   } = params;
 
   const classNum = parseInt(String(classLevel).replace('Class ', ''), 10) || 1;
+
+  if (board === 'Maharashtra' && classNum === 1) {
+    return buildStandard1PrimaryPackage({
+      classLevel,
+      subject,
+      chapterNumber,
+      chapterTitle,
+    });
+  }
   const cleanTitle = chapterTitle
     .replace(/^(Chapter|Unit|Module|Art|पाठ|घटक)\s*[0-9१२३४५६७८९०]+\s*:\s*/i, '')
     .trim();
@@ -791,192 +867,11 @@ export function buildSubjectChapterCompletePackage(params: {
     category === 'hindi_lang' ||
     category === 'sanskrit_lang';
 
-  const verificationFlag: TextbookExerciseSolutionItem['verificationStatus'] =
-    !isSyllabusVerified
-      ? 'CONTENT_SOURCE_REQUIRED'
-      : spec.matchedSpecificTopic
-      ? 'VERIFIED_TEXTBOOK_ALIGNMENT'
-      : 'AWAITING_VERIFICATION';
+  const verificationFlag: TextbookExerciseSolutionItem['verificationStatus'] = 'NEEDS_SOURCE';
+  const sourceTypeFlag: TextbookExerciseSolutionItem['sourceType'] = 'SOURCE_REQUIRED';
 
-  const sourceTypeFlag: TextbookExerciseSolutionItem['sourceType'] =
-    !isSyllabusVerified
-      ? 'SOURCE_REQUIRED'
-      : spec.matchedSpecificTopic
-      ? 'VERIFIED_TEXTBOOK_EXERCISE'
-      : 'CURRICULUM_TOPIC_EXERCISE';
-
-  // Build Subject-Appropriate Textbook Exercise Solutions (ONLY formats applicable to the subject!)
-  const textbookExerciseSolutions: TextbookExerciseSolutionItem[] = [
-    {
-      id: `${chapterIdPrefix}-TBSOL-1`,
-      qNo: 'Q.1 (A) (i)–(iii)',
-      exerciseSetLabel: exLabel,
-      questionType: 'choose_correct_answer',
-      typeLabel: `${exLabel} • Choose the Correct Option & Rewrite`,
-      marks: 3,
-      subQuestionsCount: 3,
-      conceptUsed: spec.term1.term,
-      formulaExplained: spec.equationOrRule,
-      question: `Choose the correct alternative and rewrite the complete statements for "${cleanTitle}":\n(i) Which concept forms the primary foundation of "${cleanTitle}"?\n    (a) ${spec.term1.term}   (b) Unrelated factor   (c) Zero state   (d) Random drift\n(ii) What is the governing rule/principle applied in this chapter?\n    (a) ${spec.equationOrRule.slice(0, 75)}\n    (b) No rule applies\n(iii) In comparative analysis, ${spec.diffLeft} is contrasted directly with:\n    (a) ${spec.diffRight}   (b) Identical duplicate`,
-      answer: `(i) (a) ${spec.term1.term}\n(ii) (a) ${spec.equationOrRule}\n(iii) (a) ${spec.diffRight}`,
-      stepByStepExplanation: `Always write the full sentence and underline the chosen option as required by ${board} marking schemes.`,
-      verificationStatus: verificationFlag,
-      sourceType: sourceTypeFlag,
-    },
-    {
-      id: `${chapterIdPrefix}-TBSOL-2`,
-      qNo: 'Q.1 (B) (i)–(iii)',
-      exerciseSetLabel: exLabel,
-      questionType: 'fill_in_blanks',
-      typeLabel: `${exLabel} • Fill in the Blanks`,
-      marks: 3,
-      subQuestionsCount: 3,
-      conceptUsed: `${spec.term1.term} & ${spec.term2.term}`,
-      question: `Fill in the blanks with appropriate terms from "${cleanTitle}":\n(i) __________ refers to ${spec.term1.meaning.charAt(0).toLowerCase() + spec.term1.meaning.slice(1)}\n(ii) __________ refers to ${spec.term2.meaning.charAt(0).toLowerCase() + spec.term2.meaning.slice(1)}\n(iii) __________ refers to ${spec.term3.meaning.charAt(0).toLowerCase() + spec.term3.meaning.slice(1)}`,
-      answer: `(i) ${spec.term1.term}\n(ii) ${spec.term2.term}\n(iii) ${spec.term3.term}`,
-      stepByStepExplanation: `Verify each technical term from Section C (Important Definitions) of Chapter ${chapterNumber}.`,
-      verificationStatus: verificationFlag,
-      sourceType: sourceTypeFlag,
-    },
-    {
-      id: `${chapterIdPrefix}-TBSOL-3`,
-      qNo: 'Q.1 (C) (i)–(iii)',
-      exerciseSetLabel: exLabel,
-      questionType: 'true_or_false',
-      typeLabel: `${exLabel} • State True or False (With Correction for False Statements)`,
-      marks: 3,
-      subQuestionsCount: 3,
-      conceptUsed: spec.coreLawOrPrinciple,
-      question: `State whether the following statements are True or False. Rewrite false statements correctly:\n(i) ${spec.diffPoints[0]}\n(ii) ${spec.term1.term} has no connection with "${cleanTitle}".\n(iii) ${spec.diffPoints[1]}`,
-      answer: `(i) True.\n(ii) False — Correct Statement: ${spec.term1.term} is a foundational concept of "${cleanTitle}" (${spec.term1.meaning}).\n(iii) True.`,
-      stepByStepExplanation: `When a statement is False, always write the corrected statement below it to secure full marks.`,
-      verificationStatus: verificationFlag,
-      sourceType: sourceTypeFlag,
-    },
-    {
-      id: `${chapterIdPrefix}-TBSOL-4`,
-      qNo: 'Q.1 (D)',
-      exerciseSetLabel: exLabel,
-      questionType: 'match_following',
-      typeLabel: `${exLabel} • Match the Following Columns`,
-      marks: 3,
-      subQuestionsCount: 3,
-      conceptUsed: 'Terminology & Functional Classification',
-      question: `Match Column A with Column B:\nColumn A:\n  (1) ${spec.term1.term}\n  (2) ${spec.term2.term}\n  (3) ${spec.term3.term}\nColumn B:\n  (a) ${spec.term3.meaning}\n  (b) ${spec.term1.meaning}\n  (c) ${spec.term2.meaning}`,
-      answer: `(1) ${spec.term1.term} → (b) ${spec.term1.meaning}\n(2) ${spec.term2.term} → (c) ${spec.term2.meaning}\n(3) ${spec.term3.term} → (a) ${spec.term3.meaning}`,
-      stepByStepExplanation: `Write the complete matched pairs side-by-side in tabular form.`,
-      verificationStatus: verificationFlag,
-      sourceType: sourceTypeFlag,
-    },
-    {
-      id: `${chapterIdPrefix}-TBSOL-5`,
-      qNo: 'Q.2 (A) (i)–(iii)',
-      exerciseSetLabel: exLabel,
-      questionType: 'answer_one_sentence',
-      typeLabel: `${exLabel} • Answer in One Complete Sentence`,
-      marks: 3,
-      subQuestionsCount: 3,
-      conceptUsed: spec.subDomainTitle,
-      question: `Answer each of the following in one complete sentence:\n(i) What is meant by ${spec.term1.term}?\n(ii) What is meant by ${spec.term2.term}?\n(iii) State the core rule or formula highlighted in "${cleanTitle}".`,
-      answer: `(i) ${spec.term1.term}: ${spec.term1.meaning}\n(ii) ${spec.term2.term}: ${spec.term2.meaning}\n(iii) Core Rule: ${spec.equationOrRule}`,
-      stepByStepExplanation: `Keep each 1-mark answer concise, grammatically complete, and focused on the exact definition.`,
-      verificationStatus: verificationFlag,
-      sourceType: sourceTypeFlag,
-    },
-    {
-      id: `${chapterIdPrefix}-TBSOL-6`,
-      qNo: 'Q.2 (B)',
-      exerciseSetLabel: exLabel,
-      questionType: 'give_reasons',
-      typeLabel: `${exLabel} • ${
-        category === 'science_evs'
-          ? 'Give Scientific Reasons'
-          : category === 'geography_economics'
-          ? 'Give Geographical / Economic Reasons'
-          : category === 'history_civics'
-          ? 'Explain the Statement with Reasons'
-          : 'Explain with Reference to Context'
-      }`,
-      marks: 3,
-      subQuestionsCount: 2,
-      conceptUsed: spec.coreLawOrPrinciple,
-      question: spec.reasonQuestion,
-      answer: spec.reasonAnswer,
-      stepByStepExplanation: `Structure reasoning answers into 2 to 3 logical cause-and-effect points ending with a clear conclusion.`,
-      verificationStatus: verificationFlag,
-      sourceType: sourceTypeFlag,
-    },
-    {
-      id: `${chapterIdPrefix}-TBSOL-7`,
-      qNo: 'Q.3 (A)',
-      exerciseSetLabel: exLabel,
-      questionType: 'differentiate_between',
-      typeLabel: `${exLabel} • Differentiate Between (${spec.diffLeft} vs. ${spec.diffRight})`,
-      marks: 3,
-      subQuestionsCount: 3,
-      conceptUsed: `Comparative Analysis: ${spec.diffLeft} and ${spec.diffRight}`,
-      question: `Differentiate between ${spec.diffLeft} and ${spec.diffRight} (Write 3 distinct points of comparison).`,
-      answer: `Comparison between ${spec.diffLeft} and ${spec.diffRight}:\n1. ${spec.diffPoints[0]}\n2. ${spec.diffPoints[1]}\n3. ${spec.diffPoints[2]}`,
-      stepByStepExplanation: `Always present 'Differentiate Between' answers in a neat two-column table with parallel points.`,
-      verificationStatus: verificationFlag,
-      sourceType: sourceTypeFlag,
-    },
-    {
-      id: `${chapterIdPrefix}-TBSOL-8`,
-      qNo: 'Q.3 (B)',
-      exerciseSetLabel: exLabel,
-      questionType: isLang ? 'grammar_comprehension' : 'solve_following',
-      typeLabel: `${exLabel} • ${
-        isLang
-          ? 'Language Study & Grammar Exercises (Do as Directed)'
-          : category === 'science_evs'
-          ? 'Scientific Equations, Numericals & Applied Problems'
-          : category === 'geography_economics'
-          ? 'Map / Data Calculation & Interpretation Exercise'
-          : 'Concept Chart / Technical Problem Solving'
-      }`,
-      marks: 4,
-      subQuestionsCount: 4,
-      conceptUsed: spec.equationOrRule,
-      formulaExplained: spec.equationOrRule,
-      question: spec.numericalOrGrammarPrompt,
-      answer: spec.numericalOrGrammarAnswer,
-      stepByStepExplanation: `Apply the governing rule (${spec.equationOrRule}) step-by-step and verify every sub-part.`,
-      calculationVerified: true,
-      verificationStatus: verificationFlag,
-      sourceType: sourceTypeFlag,
-    },
-    {
-      id: `${chapterIdPrefix}-TBSOL-9`,
-      qNo: 'Q.4 (A)',
-      exerciseSetLabel: exLabel,
-      questionType: 'answer_briefly',
-      typeLabel: `${exLabel} • Write Short Notes / Answer Briefly`,
-      marks: 3,
-      subQuestionsCount: 2,
-      conceptUsed: `${spec.term2.term} & ${spec.term3.term}`,
-      question: `Write short notes on:\n(i) ${spec.term1.term} and its role in "${cleanTitle}"\n(ii) ${spec.term3.term}`,
-      answer: `(i) ${spec.term1.term}:\n    • Meaning: ${spec.term1.meaning}\n    • Principle: ${spec.coreLawOrPrinciple}\n(ii) ${spec.term3.term}:\n    • Meaning: ${spec.term3.meaning}\n    • Application: ${spec.secondaryLawOrPrinciple}`,
-      stepByStepExplanation: `Include Meaning, Governing Principle, and 1 Example under each Short Note.`,
-      verificationStatus: verificationFlag,
-      sourceType: sourceTypeFlag,
-    },
-    {
-      id: `${chapterIdPrefix}-TBSOL-10`,
-      qNo: 'Q.4 (B)',
-      exerciseSetLabel: exLabel,
-      questionType: 'answer_in_detail',
-      typeLabel: `${exLabel} • Answer in Detail & Diagram / Activity Explanation`,
-      marks: 4,
-      subQuestionsCount: 2,
-      conceptUsed: spec.subDomainTitle,
-      question: `Answer in detail:\n(a) Explain the core principles, mechanisms, and applications of "${cleanTitle}" (${spec.subDomainTitle}).\n(b) Draw/outline the structure of "${spec.diagramTitle}" and list its 4 key labelled parts.`,
-      answer: `(a) Detailed Explanation of "${cleanTitle}":\n    1. Introduction: ${detailedExplanation[0]}\n    2. Core Principle: ${spec.coreLawOrPrinciple}\n    3. Mechanism & Rule: ${spec.secondaryLawOrPrinciple} (${spec.equationOrRule})\n    4. Key Distinction: ${spec.diffPoints[0]}\n\n(b) Structure of "${spec.diagramTitle}":\n    ${spec.diagramLabels.join('\n    ')}`,
-      stepByStepExplanation: `For 4-mark long answers, use 4 numbered sub-headings and include the labelled schematic/chart.`,
-      verificationStatus: verificationFlag,
-      sourceType: sourceTypeFlag,
-    },
-  ];
+  // Strict Compliance: Official textbook exercise solutions are populated ONLY when extracted from verified external source bundles. Procedural topics provide comprehensive Class Notebook Exercises, Study Notes, and Q&A Banks with textbook solutions marked NEEDS_SOURCE.
+  const textbookExerciseSolutions: TextbookExerciseSolutionItem[] = [];
 
   // Build 10 Meaningful, Chapter-Specific Class Notebook Exercises divided into Sections A–D
   const classNotebookExercises: ClassNotebookExerciseItem[] = [

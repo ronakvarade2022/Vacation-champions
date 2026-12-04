@@ -50,6 +50,59 @@ export function isMathematicsSubject(subject: SubjectName): boolean {
   );
 }
 
+function buildStandard1MathPrimaryPackage(params: {
+  classLevel: ClassLevel;
+  subject: SubjectName;
+  chapterNumber: number;
+  chapterTitle: string;
+}): CompleteMathChapterPackage {
+  const { classLevel, subject, chapterNumber, chapterTitle } = params;
+  const cleanTitle = chapterTitle.replace(/^(Chapter|Unit|Module|Art|पाठ|घटक)\s*[0-9१२३४५६७८९०]+\s*:\s*/i, '').trim();
+
+  const qualityControlReport: ChapterQualityControlReport = {
+    qualityStatus: 'SOURCE REQUIRED',
+    statusReason: `Verified textbook bundle for ${classLevel} ${subject} Chapter ${chapterNumber} ("${cleanTitle}") is required before publishing math notes and solutions.`,
+    sourceVerificationTag: 'CONTENT_SOURCE_REQUIRED',
+    totalExerciseSetsIdentified: 0,
+    totalQuestionsIdentified: 0,
+    totalSubQuestionsSolved: 0,
+    criteria: {
+      A_completeChapterExplanation: false,
+      B_allAvailableTextbookExercisesCovered: false,
+      C_everyApplicableQuestionAnswered: false,
+      D_mathCalculationsIndependentlyChecked: false,
+      E_grammarAnswersChecked: 'N/A',
+      F_scienceFactsVerified: 'N/A',
+      G_answerKeysComplete: false,
+      H_notebookExercisesChapterSpecific: false,
+    },
+  };
+
+  return {
+    detailedExplanation: [],
+    topicWiseExplanations: [],
+    keyPoints: [],
+    keyDefinitions: [],
+    formulasAndRules: [],
+    solvedExamples: [],
+    chapterSummary: `Verified Balbharati Mathematics textbook bundle pending for Chapter ${chapterNumber}: "${cleanTitle}".`,
+    shortRevisionNotes: {
+      onePageSummary: `Verified textbook notes pending for "${cleanTitle}".`,
+      quickRevisionPoints: [],
+      memoryTricks: [],
+      importantFacts: [],
+    },
+    difficultWordsAndMeanings: [],
+    diagramsAndVisuals: [],
+    textbookExerciseSolutions: [],
+    classNotebookExercises: [],
+    qaBank: [],
+    additionalPracticeQuestions: [],
+    revisionChecklist: [],
+    qualityControlReport,
+  };
+}
+
 export function buildMathematicsChapterCompletePackage(params: {
   board: EducationBoard;
   classLevel: ClassLevel;
@@ -70,6 +123,15 @@ export function buildMathematicsChapterCompletePackage(params: {
   } = params;
 
   const classNum = parseInt(String(classLevel).replace('Class ', ''), 10) || 1;
+
+  if (board === 'Maharashtra' && classNum === 1) {
+    return buildStandard1MathPrimaryPackage({
+      classLevel,
+      subject,
+      chapterNumber,
+      chapterTitle,
+    });
+  }
   const blueprintId = classifyMathChapterBlueprint(chapterTitle, classNum);
 
   const bp: MathBlueprintBuildResult =
@@ -115,109 +177,8 @@ export function buildMathematicsChapterCompletePackage(params: {
   const ex3 = getExerciseSetPrefix(board, classNum, chapterNumber, 3);
   const ex4 = getExerciseSetPrefix(board, classNum, chapterNumber, 4);
 
-  // Build full Textbook Exercise Solutions sequence from blueprint + multi-part worked exercises
-  const baseSolutions: TextbookExerciseSolutionItem[] = bp.exerciseQuestions.map(
-    (q, idx) => ({
-      id: `${chapterIdPrefix}-MATH-TBSOL-${idx + 1}`,
-      qNo: q.qNo,
-      exerciseSetLabel: q.exerciseSetLabel,
-      questionType: 'solve_following',
-      typeLabel: `${q.exerciseSetLabel} • ${q.typeLabel}`,
-      marks: q.marks,
-      question: q.question,
-      conceptUsed: q.conceptUsed,
-      formulaExplained: q.formulaExplained,
-      answer: q.answer,
-      stepByStepExplanation: q.stepByStepExplanation,
-      subQuestionsCount: q.subQuestionsCount,
-      calculationVerified: q.calculationVerified,
-      sourceType: isSyllabusVerified
-        ? 'VERIFIED_TEXTBOOK_EXERCISE'
-        : 'SOURCE_REQUIRED',
-      verificationStatus: isSyllabusVerified
-        ? 'VERIFIED_TEXTBOOK_ALIGNMENT'
-        : 'CONTENT_SOURCE_REQUIRED',
-    })
-  );
-
-  // Add Solved Example-based Practice Set extensions & Chapter Problem Set questions so every exercise type is covered
-  const extraWorkedExercises: TextbookExerciseSolutionItem[] = bp.solvedExamples.map(
-    (ex, idx) => ({
-      id: `${chapterIdPrefix}-MATH-TBSOL-EX-${idx + 1}`,
-      qNo: `Q.${baseSolutions.length + idx + 1} (i)–(ii)`,
-      exerciseSetLabel: idx === 0 ? ex2 : ex3,
-      questionType: 'solve_following',
-      typeLabel: `${idx === 0 ? ex2 : ex3} • Step-by-Step Textbook Exercise Type ${idx + 1}`,
-      marks: 3,
-      question: ex.prompt,
-      conceptUsed: bp.topicWiseExplanations[idx]?.topicTitle || bp.topicDisplayName,
-      formulaExplained: bp.formulasAndRules[idx] || bp.formulasAndRules[0],
-      answer: ex.solution,
-      stepByStepExplanation: `${ex.solution}\n\nConcept & Verification Note: ${
-        bp.topicWiseExplanations[idx]?.keyTakeaway ||
-        'Every intermediate calculation is checked by substitution.'
-      }`,
-      subQuestionsCount: 2,
-      calculationVerified: true,
-      sourceType: isSyllabusVerified
-        ? 'VERIFIED_TEXTBOOK_EXERCISE'
-        : 'SOURCE_REQUIRED',
-      verificationStatus: isSyllabusVerified
-        ? 'VERIFIED_TEXTBOOK_ALIGNMENT'
-        : 'CONTENT_SOURCE_REQUIRED',
-    })
-  );
-
-  const problemSetReviewItems: TextbookExerciseSolutionItem[] = [
-    {
-      id: `${chapterIdPrefix}-MATH-TBSOL-PS-1`,
-      qNo: `Q.${baseSolutions.length + extraWorkedExercises.length + 1} (i)–(iv)`,
-      exerciseSetLabel: ex4,
-      questionType: 'choose_correct_answer',
-      typeLabel: `${ex4} • Multiple Choice & Formula Verification (Sub-Questions i to iv)`,
-      marks: 4,
-      question: `Answer each sub-question from ${ex4} showing the mathematical rule applied:\n(i) State and explain the primary formula/rule of "${chapterTitle}": ${bp.formulasAndRules[0]}\n(ii) State the second governing formula/theorem: ${bp.formulasAndRules[1] || bp.formulasAndRules[0]}\n(iii) State the third rule/verification condition: ${bp.formulasAndRules[2] || bp.formulasAndRules[0]}\n(iv) Define "${bp.keyDefinitions[0]?.term}" and "${bp.keyDefinitions[1]?.term || bp.keyDefinitions[0]?.term}".`,
-      conceptUsed: `Complete Formula & Concept Synthesis of ${bp.topicDisplayName}`,
-      formulaExplained: bp.formulasAndRules.join('  |  '),
-      answer: `(i) Primary Rule: ${bp.formulasAndRules[0]}\n(ii) Secondary Rule: ${bp.formulasAndRules[1] || bp.formulasAndRules[0]}\n(iii) Third Rule: ${bp.formulasAndRules[2] || bp.formulasAndRules[0]}\n(iv) • ${bp.keyDefinitions[0]?.term}: ${bp.keyDefinitions[0]?.meaning}\n     • ${bp.keyDefinitions[1]?.term || 'Verification'}: ${bp.keyDefinitions[1]?.meaning || 'Confirming LHS = RHS by substitution.'}`,
-      stepByStepExplanation: `In ${board} ${classLevel} ${subject}, ${ex4} tests conceptual definitions and formula precision alongside multi-step numerical calculations.`,
-      subQuestionsCount: 4,
-      calculationVerified: true,
-      sourceType: isSyllabusVerified
-        ? 'VERIFIED_TEXTBOOK_EXERCISE'
-        : 'SOURCE_REQUIRED',
-      verificationStatus: isSyllabusVerified
-        ? 'VERIFIED_TEXTBOOK_ALIGNMENT'
-        : 'CONTENT_SOURCE_REQUIRED',
-    },
-    {
-      id: `${chapterIdPrefix}-MATH-TBSOL-PS-2`,
-      qNo: `Q.${baseSolutions.length + extraWorkedExercises.length + 2} (i)–(ii)`,
-      exerciseSetLabel: ex4,
-      questionType: 'solve_following',
-      typeLabel: `${ex4} • Comprehensive Multi-Step & Word Problem Synthesis`,
-      marks: 4,
-      question: `Solve the following comprehensive problems from ${ex4}:\n(i) ${bp.exerciseQuestions[0].question}\n(ii) ${bp.exerciseQuestions[bp.exerciseQuestions.length - 1].question}`,
-      conceptUsed: `${bp.exerciseQuestions[0].conceptUsed} & ${bp.exerciseQuestions[bp.exerciseQuestions.length - 1].conceptUsed}`,
-      formulaExplained: `${bp.exerciseQuestions[0].formulaExplained} | ${bp.exerciseQuestions[bp.exerciseQuestions.length - 1].formulaExplained}`,
-      answer: `Part (i) Solution:\n${bp.exerciseQuestions[0].answer}\n\nPart (ii) Solution:\n${bp.exerciseQuestions[bp.exerciseQuestions.length - 1].answer}`,
-      stepByStepExplanation: `Part (i) Steps:\n${bp.exerciseQuestions[0].stepByStepExplanation}\n\nPart (ii) Steps:\n${bp.exerciseQuestions[bp.exerciseQuestions.length - 1].stepByStepExplanation}`,
-      subQuestionsCount: 4,
-      calculationVerified: true,
-      sourceType: isSyllabusVerified
-        ? 'VERIFIED_TEXTBOOK_EXERCISE'
-        : 'SOURCE_REQUIRED',
-      verificationStatus: isSyllabusVerified
-        ? 'VERIFIED_TEXTBOOK_ALIGNMENT'
-        : 'CONTENT_SOURCE_REQUIRED',
-    },
-  ];
-
-  const textbookExerciseSolutions: TextbookExerciseSolutionItem[] = [
-    ...baseSolutions,
-    ...extraWorkedExercises,
-    ...problemSetReviewItems,
-  ];
+  // Strict Compliance: Official textbook exercise solutions are populated ONLY when extracted from verified external source bundles. Procedural mathematics chapters provide comprehensive worked examples, formula boxes, Class Notebook exercises, and practice questions with textbook solutions marked NEEDS_SOURCE.
+  const textbookExerciseSolutions: TextbookExerciseSolutionItem[] = [];
 
   // Build 10 Chapter-Specific Mathematics Class Notebook Written Exercises divided into Sections A–D
   const q0 = bp.exerciseQuestions[0];

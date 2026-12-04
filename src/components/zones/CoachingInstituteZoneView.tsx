@@ -4,7 +4,6 @@ import { ALL_18_SKILL_PROGRAMS } from '../../data/skillPrograms/skillProgramsCat
 import { downloadTextAsPdf } from '../../utils/realFileExports';
 import { UniversalPrintPreviewModal } from '../productivity/UniversalPrintPreviewModal';
 import type { UniversalPdfDocument } from '../../utils/universalPdfPrintEngine';
-import { WhatsAppChannelButton } from '../WhatsAppChannelButton';
 import { DashboardCardIcon } from '../DashboardCardArtwork';
 import { hasActiveClassSubscriptionForExtraCourses } from '../../utils/subscriptionAccess';
 import type {
@@ -21,9 +20,11 @@ import {
   ArrowLeft,
   ArrowRight,
   Award,
+  BarChart3,
   BookOpen,
   Building2,
   CheckCircle2,
+  ChevronRight,
   ClipboardCheck,
   Clock,
   CreditCard,
@@ -37,6 +38,8 @@ import {
   Plus,
   Printer,
   Search,
+  Settings,
+  ShieldCheck,
   Sparkles,
   Trophy,
   Users,
@@ -104,6 +107,9 @@ export interface CoachingInstituteZoneViewProps {
   onOpenAuth?: (tab?: 'login' | 'teacher' | 'institute_admin' | 'register', registerRole?: 'student' | 'institute_admin') => void;
   onOpenCoreSkillLab?: (programId: 'vedic-maths' | 'abacus' | 'phonics') => void;
   onBackHome: () => void;
+  activeSidebarSection?: string;
+  onSelectSidebarSection?: (sectionId: string) => void;
+  portalShellIntegrated?: boolean;
 }
 
 export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps> = ({
@@ -114,12 +120,30 @@ export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps>
   onOpenAuth,
   onOpenCoreSkillLab,
   onBackHome,
+  activeSidebarSection,
+  onSelectSidebarSection,
+  portalShellIntegrated = false,
 }) => {
   const { activeRole, currentStudent } = useApp();
   const isInstituteAdminAuthorized =
     activeRole === 'institute_admin' || activeRole === 'admin';
   const extraSkillSub = hasActiveClassSubscriptionForExtraCourses(currentStudent);
-  const [zoneMode, setZoneMode] = useState<'programs' | 'institute'>(initialMode);
+
+  const [internalSection, setInternalSection] = useState<string>(() =>
+    initialMode === 'programs' ? 'courses' : 'dashboard'
+  );
+  const activeSection = activeSidebarSection || internalSection;
+  const setActiveSection = (sec: string) => {
+    setInternalSection(sec);
+    onSelectSidebarSection?.(sec);
+  };
+
+  // Compatibility mapping for internal course player / ERP tabs
+  const zoneMode: 'programs' | 'institute' =
+    activeSection === 'courses' || activeSection === 'academic-resources' ? 'programs' : 'institute';
+  const setZoneMode = (mode: 'programs' | 'institute') => {
+    setActiveSection(mode === 'programs' ? 'courses' : 'student-management');
+  };
   const [selectedCategory, setSelectedCategory] = useState<'All' | SkillProgramCategory>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [instituteSearchQuery, setInstituteSearchQuery] = useState<string>('');
@@ -157,7 +181,25 @@ export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps>
     const list = safeReadJson<CoachingInstituteRecord[]>(INSTITUTES_STORAGE_KEY, []);
     return list[0]?.id || '';
   });
-  const [instSubTab, setInstSubTab] = useState<'batches' | 'students' | 'fees' | 'courses' | 'register'>('batches');
+  const [internalInstSubTab, setInternalInstSubTab] = useState<'batches' | 'students' | 'fees' | 'courses' | 'register'>('batches');
+  const instSubTab: 'batches' | 'students' | 'fees' | 'courses' | 'register' =
+    activeSection === 'student-management'
+      ? 'students'
+      : activeSection === 'faculty-management'
+      ? 'courses'
+      : activeSection === 'examination-centre'
+      ? 'fees'
+      : activeSection === 'settings'
+      ? 'register'
+      : internalInstSubTab;
+  const setInstSubTab = (tab: 'batches' | 'students' | 'fees' | 'courses' | 'register') => {
+    setInternalInstSubTab(tab);
+    if (tab === 'students') setActiveSection('student-management');
+    else if (tab === 'courses') setActiveSection('faculty-management');
+    else if (tab === 'fees') setActiveSection('examination-centre');
+    else if (tab === 'register') setActiveSection('settings');
+    else setActiveSection('teaching-resources');
+  };
   const [customCourses, setCustomCourses] = useState<InstituteCustomCourse[]>(() =>
     safeReadJson<InstituteCustomCourse[]>(INST_CUSTOM_COURSES_KEY, [])
   );
@@ -474,105 +516,430 @@ export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps>
     return loadedCurriculum.modules.filter((m) => m.level === levelFilter);
   }, [loadedCurriculum, levelFilter]);
 
+  const totalFeeCollected = useMemo(
+    () => activeInstStudents.reduce((acc, s) => acc + s.feePaidInr, 0),
+    [activeInstStudents]
+  );
+  const activeTrainersCount = useMemo(
+    () =>
+      activeInstitute
+        ? trainers.filter((t) => t.instituteId === activeInstitute.id).length
+        : 0,
+    [trainers, activeInstitute]
+  );
+  const avgInstAttendancePct = useMemo(() => {
+    const totals = activeInstStudents.reduce(
+      (acc, s) => {
+        acc.p += s.attendancePresent;
+        acc.t += s.attendanceTotal;
+        return acc;
+      },
+      { p: 0, t: 0 }
+    );
+    return totals.t > 0 ? Math.round((totals.p / totals.t) * 100) : 0;
+  }, [activeInstStudents]);
+
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-6 py-6 space-y-6">
-      {/* Header Banner */}
-      <div className="bg-gradient-to-br from-slate-900 via-indigo-950 to-teal-950 text-white rounded-3xl p-6 sm:p-8 shadow-xl border border-indigo-700/40 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+    <div
+      className={portalShellIntegrated ? 'space-y-5' : 'max-w-7xl mx-auto px-3 sm:px-6 py-6 space-y-6'}
+      data-testid="institute-portal-workspace"
+    >
+      {/* Image-1 Institute Welcome Banner */}
+      <div className="rounded-2xl bg-gradient-to-r from-[#bfe2ff] via-[#dff0ff] to-[#e9f7ff] border border-sky-200 p-5 sm:p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {(!portalShellIntegrated || selectedProgram) && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (selectedProgram) {
+                    setSelectedProgram(null);
+                    setLoadedCurriculum(null);
+                  } else {
+                    onBackHome();
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0b2358] text-white text-xs font-extrabold cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>{selectedProgram ? 'All 18 Skill Programs' : 'Back to Home'}</span>
+              </button>
+            )}
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1d4ed8] text-white text-[11px] font-black">
+              <Building2 className="w-3.5 h-3.5" />
+              <span>Institute &amp; Coaching Portal</span>
+            </span>
+            <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-black">
+              18 Skill Programs • {myEnrollments.length} Active Enrolment{myEnrollments.length === 1 ? '' : 's'}
+            </span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-display font-black text-[#0b2358] tracking-tight">
+            {selectedProgram
+              ? `${selectedProgram.number}. ${selectedProgram.title}`
+              : activeInstitute
+              ? activeInstitute.instituteName
+              : 'Build Knowledge... Build Success...'}
+          </h1>
+          <p className="text-xs sm:text-sm font-semibold text-slate-700 max-w-2xl">
+            {selectedProgram
+              ? selectedProgram.tagline
+              : 'Manage coaching batches, student admissions, faculty, fee ledgers, and 18 verified Abacus, Vedic Maths, Phonics, Coding & Skill programs.'}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {institutes.length > 0 && (
+            <select
+              aria-label="Select active institute"
+              value={activeInstitute?.id || ''}
+              onChange={(e) => setActiveInstituteId(e.target.value)}
+              className="bg-white text-slate-900 text-xs font-black rounded-xl px-3 py-2.5 border border-sky-300 cursor-pointer"
+            >
+              {institutes.map((inst) => (
+                <option key={inst.id} value={inst.id}>
+                  {inst.instituteName} ({inst.city})
+                </option>
+              ))}
+            </select>
+          )}
           <button
             type="button"
             onClick={() => {
-              if (selectedProgram) {
-                setSelectedProgram(null);
-                setLoadedCurriculum(null);
-              } else {
-                onBackHome();
-              }
+              setSelectedProgram(null);
+              setActiveSection('courses');
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-extrabold text-white cursor-pointer transition-colors"
+            className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#f59e0b] to-[#eab308] hover:from-[#d97706] hover:to-[#ca8a04] text-slate-950 text-xs sm:text-sm font-black inline-flex items-center gap-1.5 cursor-pointer shadow-md"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>{selectedProgram ? 'All 18 Skill Programs' : 'Back to Home'}</span>
+            <span>View Details</span>
+            <ArrowRight className="w-4 h-4" />
           </button>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <WhatsAppChannelButton variant="primary" testId="coaching-portal-whatsapp-btn" />
+          {!isInstituteAdminAuthorized && onOpenAuth && (
             <button
               type="button"
-              onClick={() => {
-                setZoneMode('programs');
-                setSelectedProgram(null);
-              }}
-              className={`px-4 py-2 rounded-xl text-xs font-black cursor-pointer transition-all flex items-center gap-1.5 ${
-                zoneMode === 'programs'
-                  ? 'bg-amber-400 text-slate-950 shadow-sm'
-                  : 'bg-white/10 hover:bg-white/20 text-white'
-              }`}
+              onClick={() => onOpenAuth('institute_admin')}
+              className="px-4 py-2.5 rounded-xl bg-[#0b2358] hover:bg-[#1d4ed8] text-white text-xs font-black cursor-pointer"
             >
-              <GraduationCap className="w-4 h-4" />
-              <span>18 Programs · Independent Learning</span>
+              Institute Login
             </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setZoneMode('institute');
-                setSelectedProgram(null);
-                if (institutes.length === 0) setInstSubTab('register');
-              }}
-              className={`px-4 py-2 rounded-xl text-xs font-black cursor-pointer transition-all flex items-center gap-1.5 ${
-                zoneMode === 'institute'
-                  ? 'bg-emerald-400 text-slate-950 shadow-sm'
-                  : 'bg-white/10 hover:bg-white/20 text-white'
-              }`}
-            >
-              <Building2 className="w-4 h-4" />
-              <span>Institute &amp; Academy Portal ({institutes.length})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigateTab('document-studio')}
-              className="px-3 py-2 rounded-xl text-xs font-black bg-white/10 hover:bg-white/20 text-white cursor-pointer transition-all"
-            >
-              PDF &amp; Certificate Print
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigateTab('qr-barcode-centre')}
-              className="px-3 py-2 rounded-xl text-xs font-black bg-white/10 hover:bg-white/20 text-white cursor-pointer transition-all"
-            >
-              ID &amp; Attendance QR
-            </button>
-          </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-xs font-black uppercase tracking-wider">
-              Coaching &amp; Skill Development Zone
-            </span>
-            <span className="px-3 py-1 rounded-full bg-emerald-400/20 border border-emerald-300/40 text-emerald-200 text-xs font-bold">
-              {myEnrollments.length} Active Personal Enrolment{myEnrollments.length === 1 ? '' : 's'}
-            </span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-display font-black tracking-tight">
-            {selectedProgram
-              ? `${selectedProgram.number}. ${selectedProgram.title}`
-              : zoneMode === 'institute'
-              ? 'Coaching Class, Abacus & Skill Academy Management'
-              : '18 Verified Skill & Coaching Development Programs'}
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-300 max-w-3xl leading-relaxed">
-            {selectedProgram
-              ? selectedProgram.tagline
-              : zoneMode === 'institute'
-              ? 'Register and manage independent coaching classes, Abacus/Vedic Maths centres, and skill academies with batch allocation, attendance, fee ledgers, and certificates.'
-              : 'Every student can enrol independently in Abacus, Vedic Maths, Phonics, Chess, Rubik\'s Cube, Coding, Yoga, Olympiad & more — zero institute required!'}
-          </p>
+          )}
         </div>
       </div>
+
+      {activeSection !== 'dashboard' && (
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-sky-200 rounded-2xl px-4 py-2.5 text-xs shadow-2xs">
+          <div className="flex items-center gap-1.5 font-bold text-slate-600">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedProgram(null);
+                setActiveSection('dashboard');
+              }}
+              className="hover:text-[#0b2358] underline cursor-pointer"
+            >
+              Institute Portal Dashboard
+            </button>
+            <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+            <span className="font-black text-[#0b2358] capitalize">
+              {selectedProgram ? selectedProgram.title : activeSection.replace(/-/g, ' ')}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedProgram(null);
+              setActiveSection('dashboard');
+            }}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0b2358] hover:bg-[#1d4ed8] text-white font-black cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to Dashboard</span>
+          </button>
+        </div>
+      )}
+
+      {/* IMAGE 1 INSTITUTE DASHBOARD OVERVIEW */}
+      {activeSection === 'dashboard' && !selectedProgram && (
+        <div className="space-y-5" data-testid="institute-overview-dashboard">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {[
+              {
+                id: 'student-management',
+                title: 'Student Records',
+                desc: `${activeInstStudents.length} Enrolled`,
+                icon: Users,
+                tone: 'from-blue-500 to-indigo-600',
+              },
+              {
+                id: 'faculty-management',
+                title: 'Faculty Management',
+                desc: `${activeTrainersCount} Trainers`,
+                icon: ShieldCheck,
+                tone: 'from-sky-500 to-blue-600',
+              },
+              {
+                id: 'courses',
+                title: '18 Skill Courses',
+                desc: 'Abacus, Vedic, Coding & More',
+                icon: GraduationCap,
+                tone: 'from-indigo-500 to-violet-600',
+              },
+              {
+                id: 'examination-centre',
+                title: 'Examinations & Fees',
+                desc: `₹${totalFeeCollected} Collected`,
+                icon: Award,
+                tone: 'from-amber-500 to-orange-600',
+              },
+              {
+                id: 'performance-reports',
+                title: 'Performance Reports',
+                desc: 'Printable A4 Batch Reports',
+                icon: FileText,
+                tone: 'from-emerald-500 to-teal-600',
+              },
+              {
+                id: 'teaching-resources',
+                title: 'Teaching Resources',
+                desc: 'Batches & Print Studio',
+                icon: Building2,
+                tone: 'from-cyan-500 to-sky-600',
+              },
+              {
+                id: 'analytics',
+                title: 'Institute Analytics',
+                desc: 'Attendance & Enrolments',
+                icon: BarChart3,
+                tone: 'from-rose-500 to-pink-600',
+              },
+              {
+                id: 'settings',
+                title: 'Settings',
+                desc: 'Register / Switch Academy',
+                icon: Settings,
+                tone: 'from-slate-600 to-slate-800',
+              },
+            ].map((tile) => {
+              const Icon = tile.icon;
+              return (
+                <button
+                  key={tile.id}
+                  type="button"
+                  onClick={() => setActiveSection(tile.id)}
+                  className="group rounded-2xl bg-white border border-sky-200 hover:border-blue-400 p-4 text-left shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-2.5"
+                >
+                  <div
+                    className={`w-10 h-10 rounded-xl bg-gradient-to-br ${tile.tone} text-white flex items-center justify-center shadow-xs`}
+                  >
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="text-xs sm:text-sm font-display font-black text-slate-900 leading-snug">
+                      {tile.title}
+                    </div>
+                    <div className="text-[11px] font-semibold text-slate-500 mt-0.5">{tile.desc}</div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-7 rounded-2xl bg-white border border-sky-200 p-5 shadow-xs space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm sm:text-base font-display font-black text-[#0b2358]">
+                  Institute Overview
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('analytics')}
+                  className="text-xs font-black text-[#1d4ed8] hover:underline cursor-pointer"
+                >
+                  View Analytics →
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-center">
+                  <div className="text-xl font-display font-black text-blue-900">
+                    {activeInstStudents.length}
+                  </div>
+                  <div className="text-[10px] font-bold text-slate-600 uppercase">Total Students</div>
+                </div>
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-center">
+                  <div className="text-xl font-display font-black text-emerald-900">
+                    {activeTrainersCount}
+                  </div>
+                  <div className="text-[10px] font-bold text-slate-600 uppercase">Faculty</div>
+                </div>
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-center">
+                  <div className="text-xl font-display font-black text-amber-900">
+                    {instituteBatches.length}
+                  </div>
+                  <div className="text-[10px] font-bold text-slate-600 uppercase">Active Batches</div>
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-500 font-medium">
+                Attendance Rate: <strong>{avgInstAttendancePct}%</strong> • Collected Fees: <strong>₹{totalFeeCollected}</strong> (stored in local device academy workspace).
+              </p>
+            </div>
+
+            <div className="lg:col-span-5 rounded-2xl bg-white border border-sky-200 p-5 shadow-xs space-y-3">
+              <h2 className="text-sm sm:text-base font-display font-black text-[#0b2358]">
+                Interactive Core Skill Studios
+              </h2>
+              <div className="grid grid-cols-1 gap-2">
+                {[
+                  { id: 'vedic-maths' as const, label: 'Vedic Maths Speed Drill Lab (16 Sutras)' },
+                  { id: 'abacus' as const, label: 'Japanese Soroban Abacus Simulator' },
+                  { id: 'phonics' as const, label: '4-Level Phonics & Pronunciation Studio' },
+                ].map((lab) => (
+                  <button
+                    key={lab.id}
+                    type="button"
+                    onClick={() =>
+                      onOpenCoreSkillLab
+                        ? onOpenCoreSkillLab(lab.id)
+                        : onNavigateTab(`core-skills-lab-${lab.id}`)
+                    }
+                    className="p-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-left text-xs font-black text-[#0b2358] flex items-center justify-between cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Sparkles className="w-3.5 h-3.5 text-[#1d4ed8]" />
+                      <span>{lab.label}</span>
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PERFORMANCE REPORTS VIEW */}
+      {activeSection === 'performance-reports' && !selectedProgram && (
+        <div className="bg-white rounded-3xl p-6 border border-sky-200 shadow-xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-display font-black text-[#0b2358]">
+                Institute Performance &amp; Fee Summary Reports
+              </h2>
+              <p className="text-xs text-slate-500">
+                Export A4 batch attendance, enrolment, and fee ledger summary reports.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                setPrintPreviewDoc({
+                  title: `Performance Report — ${activeInstitute?.instituteName || 'MyStudyZone Institute'}`,
+                  subtitle: `Batches: ${instituteBatches.length} · Students: ${activeInstStudents.length} · Average Attendance: ${avgInstAttendancePct}%`,
+                  headerTag: 'INSTITUTE REPORT',
+                  metaItems: [
+                    { label: 'Institute', value: activeInstitute?.instituteName || 'Coaching Workspace' },
+                    { label: 'Director', value: activeInstitute?.directorName || userName },
+                    { label: 'Total Collected', value: `₹${totalFeeCollected}` },
+                  ],
+                  summaryCards: [
+                    { label: 'Students', value: `${activeInstStudents.length}` },
+                    { label: 'Batches', value: `${instituteBatches.length}` },
+                    { label: 'Attendance', value: `${avgInstAttendancePct}%` },
+                  ],
+                  tables: [
+                    {
+                      caption: 'Enrolled Students & Fee Status',
+                      headers: ['Student', 'Grade', 'Program', 'Attendance', 'Fee Paid / Total'],
+                      rows:
+                        activeInstStudents.length > 0
+                          ? activeInstStudents.map((s) => [
+                              s.name,
+                              s.grade,
+                              s.programId,
+                              `${s.attendancePresent}/${s.attendanceTotal}`,
+                              `₹${s.feePaidInr} / ₹${s.feeTotalInr}`,
+                            ])
+                          : [['No students admitted yet', '-', '-', '0/0', '₹0 / ₹0']],
+                    },
+                  ],
+                  filename: 'institute_performance_report',
+                })
+              }
+              className="px-4 py-2 rounded-xl bg-[#0b2358] hover:bg-[#1d4ed8] text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Preview &amp; Print / PDF (A4)</span>
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+              <div className="font-bold text-slate-500">Independent Course Enrolments</div>
+              <div className="text-xl font-black text-slate-900 mt-1">{myEnrollments.length}</div>
+            </div>
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+              <div className="font-bold text-slate-500">Academy Batch Students</div>
+              <div className="text-xl font-black text-slate-900 mt-1">{activeInstStudents.length}</div>
+            </div>
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+              <div className="font-bold text-slate-500">Fees Collected</div>
+              <div className="text-xl font-black text-emerald-700 mt-1">₹{totalFeeCollected}</div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ANALYTICS VIEW */}
+      {activeSection === 'analytics' && !selectedProgram && (
+        <div className="bg-white rounded-3xl p-6 border border-sky-200 shadow-xs space-y-4">
+          <h2 className="text-base font-display font-black text-[#0b2358]">
+            Institute Analytics (Live Workspace Data)
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+            <div className="p-4 rounded-2xl bg-blue-50 border border-blue-200">
+              <div className="font-bold text-blue-800 uppercase text-[10px]">Active Skill Programs</div>
+              <div className="text-2xl font-display font-black text-blue-950 mt-1">
+                {ALL_18_SKILL_PROGRAMS.length}
+              </div>
+            </div>
+            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200">
+              <div className="font-bold text-emerald-800 uppercase text-[10px]">Avg Batch Attendance</div>
+              <div className="text-2xl font-display font-black text-emerald-950 mt-1">
+                {avgInstAttendancePct}%
+              </div>
+            </div>
+            <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200">
+              <div className="font-bold text-amber-800 uppercase text-[10px]">Fee Collected</div>
+              <div className="text-2xl font-display font-black text-amber-950 mt-1">
+                ₹{totalFeeCollected}
+              </div>
+            </div>
+            <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-200">
+              <div className="font-bold text-indigo-800 uppercase text-[10px]">Active Batches</div>
+              <div className="text-2xl font-display font-black text-indigo-950 mt-1">
+                {instituteBatches.length}
+              </div>
+            </div>
+          </div>
+          {instituteBatches.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="text-xs font-black uppercase text-slate-600">Batch Enrolment Distribution</h3>
+              {instituteBatches.map((b) => {
+                const count = activeInstStudents.filter((s) => s.batchId === b.id).length;
+                const pct = activeInstStudents.length > 0 ? Math.round((count / activeInstStudents.length) * 100) : 0;
+                return (
+                  <div key={b.id} className="space-y-1 text-xs">
+                    <div className="flex justify-between font-bold text-slate-800">
+                      <span>{b.batchName}</span>
+                      <span>{count} students ({pct}%)</span>
+                    </div>
+                    <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                      <div className="h-full bg-[#1d4ed8]" style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Coaching & Skill Institute Portal Scoped Search Bar */}
       <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
@@ -1622,7 +1989,12 @@ export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps>
       )}
 
       {/* VIEW 3: COACHING INSTITUTE & SKILL ACADEMY OWNER PORTAL */}
-      {zoneMode === 'institute' && !isInstituteAdminAuthorized && (
+      {(activeSection === 'student-management' ||
+        activeSection === 'faculty-management' ||
+        activeSection === 'teaching-resources' ||
+        activeSection === 'examination-centre' ||
+        activeSection === 'settings') &&
+        !isInstituteAdminAuthorized && (
         <div className="bg-white rounded-3xl p-8 border border-amber-200 text-center space-y-4">
           <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center">
             <Lock className="w-6 h-6" />
@@ -1654,7 +2026,7 @@ export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps>
             )}
             <button
               type="button"
-              onClick={() => setZoneMode('programs')}
+              onClick={() => setActiveSection('courses')}
               className="px-5 py-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs font-black cursor-pointer"
             >
               Browse 18 Skill Programs
@@ -1663,7 +2035,12 @@ export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps>
         </div>
       )}
 
-      {zoneMode === 'institute' && isInstituteAdminAuthorized && (
+      {(activeSection === 'student-management' ||
+        activeSection === 'faculty-management' ||
+        activeSection === 'teaching-resources' ||
+        activeSection === 'examination-centre' ||
+        activeSection === 'settings') &&
+        isInstituteAdminAuthorized && (
         <div className="space-y-5">
           {/* Sub-Tabs & Institute Selector */}
           <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">

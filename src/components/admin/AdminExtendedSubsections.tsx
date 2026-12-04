@@ -355,6 +355,14 @@ export const AdminExtendedSubsections: React.FC<AdminExtendedSubsectionsProps> =
                   {getBoardShortLabel(t.board)} · {t.classLevel} ·{' '}
                   {t.schoolName || 'Independent Educator'}
                 </div>
+                <div className="flex items-center justify-between text-[11px] pt-1.5 border-t border-slate-200/60">
+                  <span className="text-slate-500">
+                    Registered: {t.registeredAt?.slice(0, 10) || 'Onboarded'}
+                  </span>
+                  <span className={`px-2 py-0.5 rounded font-bold ${t.lastLoginAt ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}`}>
+                    {t.lastLoginAt ? `Last Login: ${t.lastLoginAt.slice(0, 10)}` : 'Never Logged In (Seeded/Test)'}
+                  </span>
+                </div>
               </div>
             ))}
           </div>

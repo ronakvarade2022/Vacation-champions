@@ -101,9 +101,15 @@ export async function fetchExternalChapterBundle(params: {
         ...params,
         medium: 'English',
       });
+      const isLanguageMediumSpecificStd1 =
+        params.board === 'Maharashtra' &&
+        params.classLevel === 'Class 1' &&
+        (params.subject === 'English' || params.subject === 'Marathi');
       const relativePath =
         manifest?.bundles?.[key] ||
-        (params.medium !== 'English' ? manifest?.bundles?.[fallbackEnglishKey] : undefined);
+        (params.medium !== 'English' && !isLanguageMediumSpecificStd1
+          ? manifest?.bundles?.[fallbackEnglishKey]
+          : undefined);
 
       // Skip HTTP fetch completely for un-migrated subjects to avoid 404 console noise
       if (manifest && !relativePath) {
@@ -283,7 +289,10 @@ function mergeChapterSafely(
       formulasAndRules
     ),
     officialTextbook: verifiedOverride.officialTextbook || b?.officialTextbook,
-    completenessStatus: verifiedOverride.completenessStatus || 'COMPLETE',
+    completenessStatus:
+      verifiedOverride.completenessStatus ||
+      verifiedOverride.qualityControlReport?.qualityStatus ||
+      'PARTIAL',
   };
 }
 

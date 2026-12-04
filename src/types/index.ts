@@ -133,6 +133,7 @@ export interface StudentProfile {
   isEmailVerified?: boolean;
   firebaseUid?: string;
   passwordHash?: string;
+  lastLoginAt?: string;
   // Student & Teacher Portal role & Board+Class-Wise Multi-Class Subscription activation
   accountRole?: 'student' | 'teacher';
   primaryBoard?: EducationBoard;

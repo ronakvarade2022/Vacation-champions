@@ -568,41 +568,49 @@ export function buildCompleteDigitalClassroomPackage(params: {
   const domainEmojis = emojisByDomain[subjectDomain];
 
   const pictureWordMatches: PictureWordMatchItem[] = [0, 1, 2, 3].map((idx) => {
-    const def = chapter.keyDefinitions?.[idx];
     const word = chapter.difficultWordsAndMeanings?.[idx];
+    const def = chapter.keyDefinitions?.[idx];
     const topic = chapter.topicWiseExplanations?.[idx];
+    const visualLabelFromChapter = chapter.diagramsAndVisuals?.[0]?.labels?.[idx];
     const term =
-      def?.term ||
       word?.word ||
+      def?.term ||
       topic?.topicTitle ||
-      `${cleanChTitle} Concept ${idx + 1}`;
+      visualLabelFromChapter ||
+      `${cleanChTitle} (${idx + 1})`;
     const meaning =
-      def?.meaning ||
       word?.meaning ||
+      def?.meaning ||
+      topic?.explanation ||
       topic?.keyTakeaway ||
       chapter.keyPoints?.[idx] ||
-      `Essential concept in ${cleanChTitle} for ${classLevel}.`;
+      chapter.overview;
     return {
       id: `${chapter.id}-pwm-${idx}`,
       iconEmoji: domainEmojis[idx % domainEmojis.length],
-      visualLabel: `Picture Card #${idx + 1}`,
+      visualLabel: word?.usageExample || visualLabelFromChapter || `Lesson Card ${idx + 1}`,
       conceptTerm: term,
       simpleExplanation: meaning,
       colorAccent: palette[idx % palette.length],
     };
   });
 
+  const chapterNarrativeParas =
+    chapter.detailedExplanation && chapter.detailedExplanation.length >= 2
+      ? chapter.detailedExplanation.slice(0, 4)
+      : [
+          chapter.overview,
+          ...(chapter.topicWiseExplanations?.slice(0, 2).map((t) => `${t.topicTitle}: ${t.explanation}`) || []),
+        ].filter(Boolean);
+
   const storyBasedExplanation = {
-    storyTitle: `Classroom Story: Aarav & Meera Explore "${cleanChTitle}"`,
-    characters: 'Aarav, Meera & Teacher Deshmukh',
-    narrativeParagraphs: [
-      `One bright morning in the ${classLevel} classroom, Teacher Deshmukh brought a colourful activity box labeled "${cleanChTitle}". Aarav and Meera were curious to see how this topic works in real life!`,
-      `Teacher Deshmukh smiled and showed them the first clue: "${chapter.overview}". By observing simple objects around them, Aarav noticed how ${pictureWordMatches[0]?.conceptTerm || cleanChTitle} helps us solve everyday puzzles step by step.`,
-      `Meera then tried a quick activity using ${pictureWordMatches[1]?.conceptTerm || 'the chapter rule'} and exclaimed, "When we follow the steps in order, every question becomes easy and fun!"`,
-    ],
+    storyTitle: `Teacher's Step-by-Step Guided Lesson: "${cleanChTitle}"`,
+    characters: `${subject} Classroom Teacher & Students`,
+    narrativeParagraphs: chapterNarrativeParas,
     moralOrConceptTakeaway:
       chapter.chapterSummary ||
-      `Understanding "${cleanChTitle}" through observation and practice makes ${subject} clear and enjoyable!`,
+      chapter.topicWiseExplanations?.[0]?.keyTakeaway ||
+      chapter.overview,
   };
 
   // 5. Classes 6–8 Concept Map & Comparison Table (Part 4)

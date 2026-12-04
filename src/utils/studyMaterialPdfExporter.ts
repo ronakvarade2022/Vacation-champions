@@ -622,3 +622,81 @@ export function printExamPaperA4(params: {
 
   printHtmlViaHiddenIframe(docTitle, `${headerHtml}${sectionsHtml}`);
 }
+
+export function printTeacherWorksheetA4(params: {
+  board: EducationBoard;
+  classLevel: ClassLevel;
+  subject: SubjectName;
+  chapterNumber: number;
+  chapterTitle: string;
+  foundationTasks: { qNo: string; prompt: string; hint?: string; answer?: string }[];
+  advancedTasks: { qNo: string; prompt: string; hint?: string; answer?: string }[];
+  includeAnswerKey: boolean;
+}): void {
+  const {
+    board,
+    classLevel,
+    subject,
+    chapterNumber,
+    chapterTitle,
+    foundationTasks,
+    advancedTasks,
+    includeAnswerKey,
+  } = params;
+  const docTitle = `MyStudyZone - ${board} ${classLevel} ${subject} Ch${chapterNumber} Differentiated Worksheet`;
+
+  const renderTier = (
+    tierTitle: string,
+    tierSubtitle: string,
+    tasks: { qNo: string; prompt: string; hint?: string; answer?: string }[]
+  ) => `
+    <h2>${escapeHtml(tierTitle)}</h2>
+    <p style="font-size:9.5pt; color:#475569; margin-bottom:8px;">${escapeHtml(tierSubtitle)}</p>
+    ${tasks
+      .map(
+        (t) => `
+      <div class="card-white">
+        <p><strong>${escapeHtml(t.qNo)}</strong> ${escapeHtml(t.prompt)}</p>
+        ${t.hint ? `<p style="font-size:9pt; color:#475569; margin-top:4px;"><em>Hint: ${escapeHtml(t.hint)}</em></p>` : ''}
+        ${
+          includeAnswerKey && t.answer
+            ? `<div class="answer-box"><strong>Teacher Key:</strong> ${escapeHtml(t.answer)}</div>`
+            : `<div style="height:28px; border-bottom:1px dashed #cbd5e1; margin-top:8px;"></div>`
+        }
+      </div>`
+      )
+      .join('')}
+  `;
+
+  const headerHtml = `
+    <div class="header-box">
+      <div class="brand-row">
+        <span class="brand-name">MyStudyZone — Teacher Differentiated Classroom Worksheet</span>
+        <span>${includeAnswerKey ? 'Teacher Answer Key Edition' : 'Student Printable Edition'}</span>
+      </div>
+      <h1 class="doc-title">Ch ${escapeHtml(chapterNumber)}: ${escapeHtml(chapterTitle)}</h1>
+      <p class="doc-meta">
+        <strong>Board:</strong> ${escapeHtml(board)} &nbsp;|&nbsp;
+        <strong>Standard:</strong> ${escapeHtml(classLevel)} &nbsp;|&nbsp;
+        <strong>Subject:</strong> ${escapeHtml(subject)} &nbsp;|&nbsp;
+        <strong>Name:</strong> ________________________ &nbsp;|&nbsp; <strong>Roll No:</strong> ______
+      </p>
+    </div>
+  `;
+
+  const body =
+    headerHtml +
+    renderTier(
+      'Part A: Foundation & Remedial Practice',
+      'Scaffolded concept recall and step-by-step guided questions.',
+      foundationTasks
+    ) +
+    renderTier(
+      'Part B: Advanced & Application Challenge (HOTS)',
+      'Higher-order reasoning, multi-step problems, and real-world applications.',
+      advancedTasks
+    );
+
+  printHtmlViaHiddenIframe(docTitle, body);
+}
+

@@ -6,7 +6,6 @@ import { DailyThoughtAndDictionaryWidget } from '../DailyThoughtAndDictionaryWid
 import { UniversalPrintPreviewModal } from '../productivity/UniversalPrintPreviewModal';
 import { downloadUniversalPdf, type UniversalPdfDocument } from '../../utils/universalPdfPrintEngine';
 import type { StudentProfile } from '../../types';
-import { WhatsAppChannelButton } from '../WhatsAppChannelButton';
 import { DashboardCardIcon } from '../DashboardCardArtwork';
 import {
   ArrowLeft,
@@ -14,6 +13,7 @@ import {
   Award,
   BookOpen,
   Calendar,
+  CalendarDays,
   CheckCircle2,
   ChevronRight,
   ClipboardList,
@@ -68,18 +68,25 @@ export interface ParentZoneViewProps {
   onNavigateTab: (tab: string) => void;
   onOpenAuth?: (tab?: 'login' | 'parent' | 'register', registerRole?: 'student' | 'parent') => void;
   onBackHome: () => void;
+  activeSidebarSection?: string;
+  onSelectSidebarSection?: (sectionId: string) => void;
+  portalShellIntegrated?: boolean;
 }
 
 export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
   onNavigateTab,
   onOpenAuth,
   onBackHome,
+  activeSidebarSection,
+  onSelectSidebarSection,
+  portalShellIntegrated = false,
 }) => {
   const {
     activeRole,
     currentUser,
     currentStudent,
     studentsList,
+    announcements,
     linkParentChildVerified,
   } = useApp();
 
@@ -92,9 +99,29 @@ export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
   const effectiveParentEmail = (currentUser?.email || currentStudent?.parentEmail || currentStudent?.email || '').toLowerCase();
   const effectiveParentName = currentUser?.displayName || currentStudent?.parentName || 'Parent / Guardian';
 
-  const [parentTab, setParentTab] = useState<'dashboard' | 'materials' | 'linking' | 'communication'>(() =>
-    isParentPortalAuthorized ? 'dashboard' : 'materials'
-  );
+  const [internalSection, setInternalSection] = useState<string>('dashboard');
+  const activeSection = activeSidebarSection || internalSection;
+  const setActiveSection = (sec: string) => {
+    setInternalSection(sec);
+    onSelectSidebarSection?.(sec);
+  };
+
+  // Compatibility mapper for internal search / legacy tab actions
+  const parentTab: 'dashboard' | 'materials' | 'linking' | 'communication' =
+    activeSection === 'daily-activities'
+      ? 'materials'
+      : activeSection === 'my-child'
+      ? 'linking'
+      : activeSection === 'messages'
+      ? 'communication'
+      : 'dashboard';
+
+  const setParentTab = (tab: 'dashboard' | 'materials' | 'linking' | 'communication') => {
+    if (tab === 'materials') setActiveSection('daily-activities');
+    else if (tab === 'linking') setActiveSection('my-child');
+    else if (tab === 'communication') setActiveSection('messages');
+    else setActiveSection('dashboard');
+  };
 
   const [allParentLinks, setAllParentLinks] = useState<Record<string, ParentLinkStorageRecord>>(() =>
     readJson<Record<string, ParentLinkStorageRecord>>(PARENT_LINKS_KEY, {})
@@ -277,77 +304,73 @@ export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
   }, [activeChild]);
 
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-6 py-6 space-y-6">
-      {/* Parent Zone Banner */}
-      <div className="bg-gradient-to-br from-rose-950 via-slate-900 to-indigo-950 text-white rounded-3xl p-6 sm:p-8 shadow-xl border border-rose-700/40 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={onBackHome}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-extrabold text-white cursor-pointer"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Home</span>
-          </button>
-
+    <div
+      className={portalShellIntegrated ? 'space-y-5' : 'max-w-7xl mx-auto px-3 sm:px-6 py-6 space-y-6'}
+      data-testid="parent-portal-workspace"
+    >
+      {/* Parent Welcome Banner matching Image 1 */}
+      <div className="rounded-2xl bg-gradient-to-r from-[#bfe2ff] via-[#dff0ff] to-[#e9f7ff] border border-sky-200 p-5 sm:p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <WhatsAppChannelButton variant="primary" testId="parent-portal-whatsapp-btn" />
-            <span className="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-xs font-bold flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Authorized Child Linking Only</span>
+            {!portalShellIntegrated && (
+              <button
+                type="button"
+                onClick={onBackHome}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0b2358] text-white text-xs font-extrabold cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to Home</span>
+              </button>
+            )}
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1d4ed8] text-white text-[11px] font-black">
+              <HeartHandshake className="w-3.5 h-3.5" />
+              <span>Parent Portal • Authorized Child View</span>
             </span>
-            {!isParentPortalAuthorized && onOpenAuth && (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => onOpenAuth('parent')}
-                  className="px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer"
-                >
-                  Parent Login
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenAuth('register', 'parent')}
-                  className="px-3.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-black cursor-pointer border border-white/20"
-                >
-                  Register Parent
-                </button>
-              </div>
+            {activeChild && (
+              <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-black">
+                Child: {activeChild.name} ({activeChild.classLevel})
+              </span>
             )}
           </div>
+          <h1 className="text-2xl sm:text-3xl font-display font-black text-[#0b2358] tracking-tight">
+            Stay Connected... Track Your Child&apos;s Learning Journey
+          </h1>
+          <p className="text-xs sm:text-sm font-semibold text-slate-700 max-w-2xl">
+            Monitor attendance, homework feedback, daily learning activities, school circulars, and printable progress reports in one family dashboard.
+          </p>
         </div>
 
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div className="space-y-1.5">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/20 border border-rose-400/30 text-rose-200 text-xs font-black uppercase tracking-wider">
-              <HeartHandshake className="w-3.5 h-3.5" />
-              <span>Parent &amp; Family Learning Zone</span>
-            </span>
-            <h1 className="text-2xl sm:text-3xl font-display font-black tracking-tight">
-              Parent Progress Center &amp; Home-Learning Library
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed">
-              Securely link one or multiple children to view attendance, homework feedback, subject mastery, and official parenting &amp; study-routine guides.
-            </p>
-          </div>
-
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           {linkedChildren.length > 0 && (
-            <div className="bg-white/10 border border-white/20 rounded-2xl p-2.5 min-w-[220px]">
-              <label className="block text-[10px] font-black uppercase tracking-wider text-amber-300 mb-1">
-                Active Linked Child ({linkedChildren.length})
-              </label>
-              <select
-                value={activeChild?.id || ''}
-                onChange={(e) => setSelectedChildId(e.target.value)}
-                className="w-full bg-slate-900 text-white text-xs font-bold rounded-xl px-2.5 py-1.5 border border-white/20 cursor-pointer"
-              >
-                {linkedChildren.map((child) => (
-                  <option key={child.id} value={child.id}>
-                    {child.name} ({child.board || 'MH'} · {child.classLevel})
-                  </option>
-                ))}
-              </select>
-            </div>
+            <select
+              aria-label="Select linked child"
+              value={activeChild?.id || ''}
+              onChange={(e) => setSelectedChildId(e.target.value)}
+              className="bg-white text-slate-900 text-xs font-black rounded-xl px-3 py-2.5 border border-sky-300 cursor-pointer"
+            >
+              {linkedChildren.map((child) => (
+                <option key={child.id} value={child.id}>
+                  {child.name} ({child.board || 'MH'} · {child.classLevel})
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            onClick={() => setActiveSection('learning-progress')}
+            className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#f59e0b] to-[#eab308] hover:from-[#d97706] hover:to-[#ca8a04] text-slate-950 text-xs sm:text-sm font-black inline-flex items-center gap-1.5 cursor-pointer shadow-md"
+          >
+            <span>View Progress</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+          {!isParentPortalAuthorized && onOpenAuth && (
+            <button
+              type="button"
+              onClick={() => onOpenAuth('parent')}
+              className="px-4 py-2.5 rounded-xl bg-[#0b2358] hover:bg-[#1d4ed8] text-white text-xs font-black cursor-pointer"
+            >
+              Parent Login
+            </button>
           )}
         </div>
       </div>
@@ -628,60 +651,62 @@ export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
         })()}
       </div>
 
-      {/* Sub-navigation Tabs */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2.5">
-        {[
-          { id: 'dashboard' as const, label: 'Child Progress Dashboard', icon: Users },
-          { id: 'materials' as const, label: `Parenting & Learning Guides (${PARENT_LEARNING_MATERIALS.length})`, icon: BookOpen },
-          { id: 'linking' as const, label: `Link Child Account (${linkedChildren.length})`, icon: Link2 },
-          { id: 'communication' as const, label: 'Teacher Notes & Messages', icon: MessageSquare },
-        ].map((t) => {
-          const Icon = t.icon;
-          const active = parentTab === t.id;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setParentTab(t.id)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-black cursor-pointer flex items-center gap-1.5 transition-all ${
-                active
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              <span>{t.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* Sub-navigation Tabs (compact pill row; hides duplicate nav when inside sidebar shell unless non-dashboard drilldown) */}
+      {!portalShellIntegrated && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2.5">
+          {[
+            { id: 'dashboard', label: 'Dashboard', icon: Users },
+            { id: 'my-child', label: `My Child (${linkedChildren.length})`, icon: Link2 },
+            { id: 'learning-progress', label: 'Learning Progress', icon: Award },
+            { id: 'homework', label: 'Homework', icon: ClipboardList },
+            { id: 'daily-activities', label: `Daily Activities (${PARENT_LEARNING_MATERIALS.length})`, icon: BookOpen },
+            { id: 'reports', label: 'Reports', icon: Printer },
+            { id: 'announcements', label: 'Announcements', icon: Clock },
+            { id: 'messages', label: 'Messages', icon: MessageSquare },
+          ].map((t) => {
+            const Icon = t.icon;
+            const active = activeSection === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setActiveSection(t.id)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-black cursor-pointer flex items-center gap-1.5 transition-all ${
+                  active
+                    ? 'bg-[#1d4ed8] text-white shadow-xs'
+                    : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
-      {parentTab !== 'dashboard' && (
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2 text-xs">
+      {activeSection !== 'dashboard' && (
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-sky-200 rounded-2xl px-4 py-2.5 text-xs shadow-2xs">
           <div className="flex items-center gap-1.5 font-bold text-slate-600">
             <button
               type="button"
-              onClick={() => setParentTab('dashboard')}
-              className="hover:text-slate-900 underline cursor-pointer"
+              onClick={() => setActiveSection('dashboard')}
+              className="hover:text-[#0b2358] underline cursor-pointer"
             >
-              Parent Zone Dashboard
+              Parent Portal Dashboard
             </button>
             <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-            <span className="font-black text-slate-900">
-              {parentTab === 'materials'
-                ? 'Parenting & Learning Guides'
-                : parentTab === 'linking'
-                ? 'Link Child Account'
-                : 'Teacher Notes & Messages'}
+            <span className="font-black text-[#0b2358] capitalize">
+              {activeSection.replace(/-/g, ' ')}
             </span>
           </div>
           <button
             type="button"
-            onClick={() => setParentTab('dashboard')}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 font-bold cursor-pointer"
+            onClick={() => setActiveSection('dashboard')}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0b2358] hover:bg-[#1d4ed8] text-white font-black cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Child Dashboard</span>
+            <span>Back to Dashboard</span>
           </button>
         </div>
       )}
@@ -701,17 +726,20 @@ export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
         </div>
       )}
 
-      {/* AUTH GATE FOR PROTECTED PARENT TABS (Parenting Guides remain public) */}
-      {parentTab !== 'materials' && !isParentPortalAuthorized ? (
-        <div className="bg-white rounded-3xl p-8 border border-rose-200 text-center space-y-4">
-          <div className="w-12 h-12 mx-auto rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center">
+      {/* AUTH GATE FOR PROTECTED PERSONAL SECTIONS (Dashboard preview, Daily Activities & Announcements remain browsable) */}
+      {activeSection !== 'dashboard' &&
+      activeSection !== 'daily-activities' &&
+      activeSection !== 'announcements' &&
+      !isParentPortalAuthorized ? (
+        <div className="bg-white rounded-3xl p-8 border border-sky-200 text-center space-y-4">
+          <div className="w-12 h-12 mx-auto rounded-2xl bg-sky-100 text-[#1d4ed8] flex items-center justify-center">
             <Lock className="w-6 h-6" />
           </div>
           <h2 className="text-lg font-black text-slate-900">
             Parent Portal Authentication Required
           </h2>
           <p className="text-xs text-slate-600 max-w-md mx-auto leading-relaxed">
-            Sign in or register as a Parent to link your child’s progress, attendance, homework feedback, and teacher notes. Parenting Guides are freely readable anytime.
+            Sign in or register as a Parent to link your child&apos;s progress, attendance, homework feedback, and teacher notes. Parenting &amp; Daily Activities Guides are freely readable anytime.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2">
             {onOpenAuth && (
@@ -719,7 +747,7 @@ export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenAuth('parent')}
-                  className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black cursor-pointer"
+                  className="px-5 py-2.5 rounded-xl bg-[#1d4ed8] hover:bg-blue-800 text-white text-xs font-black cursor-pointer"
                 >
                   Parent Login
                 </button>
@@ -734,17 +762,200 @@ export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
             )}
             <button
               type="button"
-              onClick={() => setParentTab('materials')}
-              className="px-5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-black cursor-pointer"
+              onClick={() => setActiveSection('daily-activities')}
+              className="px-5 py-2.5 rounded-xl bg-sky-50 border border-sky-200 text-[#0b2358] text-xs font-black cursor-pointer"
             >
-              Browse Free Parenting Guides
+              Browse Free Daily Activity Guides
             </button>
           </div>
         </div>
       ) : null}
 
-      {/* TAB 1: CHILD DASHBOARD (Authorized Linked Child Only) */}
-      {parentTab === 'dashboard' && isParentPortalAuthorized && (
+      {/* SECTION: PARENT OVERVIEW DASHBOARD (Image 1 Layout) */}
+      {activeSection === 'dashboard' && (
+        <div className="space-y-5" data-testid="parent-overview-dashboard">
+          {/* Quick-Access 6 Portal Cards Grid */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            {[
+              {
+                id: 'my-child',
+                title: 'Child Profile',
+                desc: linkedChildren.length > 0 ? `${linkedChildren.length} Linked` : 'Link Child',
+                icon: UserCheck,
+                tone: 'from-blue-500 to-indigo-600 border-blue-200',
+              },
+              {
+                id: 'learning-progress',
+                title: 'Learning Progress',
+                desc: activeChild ? `${activeChild.points || 0} XP` : 'Mastery View',
+                icon: Award,
+                tone: 'from-emerald-500 to-teal-600 border-emerald-200',
+              },
+              {
+                id: 'homework',
+                title: 'Homework Status',
+                desc: childStats ? `${childStats.assignments.length} Tasks` : 'Check Tasks',
+                icon: ClipboardList,
+                tone: 'from-sky-500 to-blue-600 border-sky-200',
+              },
+              {
+                id: 'daily-activities',
+                title: 'Daily Activities',
+                desc: `${PARENT_LEARNING_MATERIALS.length} Guides`,
+                icon: CalendarDays,
+                tone: 'from-amber-500 to-orange-600 border-amber-200',
+              },
+              {
+                id: 'announcements',
+                title: 'Announcements',
+                desc: `${announcements.length} Active`,
+                icon: Clock,
+                tone: 'from-rose-500 to-pink-600 border-rose-200',
+              },
+              {
+                id: 'messages',
+                title: 'Messages',
+                desc: 'Teacher Notes',
+                icon: MessageSquare,
+                tone: 'from-violet-500 to-purple-600 border-violet-200',
+              },
+            ].map((tile) => {
+              const Icon = tile.icon;
+              return (
+                <button
+                  key={tile.id}
+                  type="button"
+                  onClick={() => setActiveSection(tile.id)}
+                  className="group rounded-2xl bg-white border border-sky-200 hover:border-blue-400 p-4 text-left shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-2.5"
+                >
+                  <div
+                    className={`w-10 h-10 rounded-xl bg-gradient-to-br ${tile.tone.split(' ').slice(0, 2).join(' ')} text-white flex items-center justify-center shadow-xs`}
+                  >
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="text-xs sm:text-sm font-display font-black text-slate-900 leading-snug">
+                      {tile.title}
+                    </div>
+                    <div className="text-[11px] font-semibold text-slate-500 mt-0.5">{tile.desc}</div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* KPI Strip + Recent Activity (Real data only) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-7 rounded-2xl bg-white border border-sky-200 p-5 shadow-xs space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm sm:text-base font-display font-black text-[#0b2358]">
+                  Recent Activity {activeChild ? `— ${activeChild.name}` : ''}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setActiveSection(activeChild ? 'learning-progress' : 'my-child')}
+                  className="text-xs font-black text-[#1d4ed8] hover:underline cursor-pointer"
+                >
+                  {activeChild ? 'View All →' : '+ Link Child →'}
+                </button>
+              </div>
+
+              {!activeChild ? (
+                <div className="p-5 rounded-2xl bg-sky-50/70 border border-sky-200 text-center space-y-2.5">
+                  <p className="text-xs font-bold text-slate-700">
+                    Link your child&apos;s verified Student account to view real-time attendance, graded homework, and subject quiz progress here.
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection('my-child')}
+                      className="px-4 py-2 rounded-xl bg-[#1d4ed8] text-white text-xs font-black cursor-pointer"
+                    >
+                      Link Child Account
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection('daily-activities')}
+                      className="px-4 py-2 rounded-xl bg-white border border-sky-200 text-[#0b2358] text-xs font-black cursor-pointer"
+                    >
+                      Explore Parenting Guides
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {(activeChild.assignments || []).slice(0, 3).map((a) => (
+                    <div
+                      key={a.id}
+                      className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span className="font-bold text-slate-800 truncate">
+                          Homework ({a.subject}): {a.title}
+                        </span>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-black uppercase shrink-0">
+                        {a.status}
+                      </span>
+                    </div>
+                  ))}
+                  {(activeChild.assignments || []).length === 0 && (
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-600">
+                      Child linked ({activeChild.classLevel} · {activeChild.board || 'Maharashtra'}). Streak: {activeChild.streakDays || 0} days · Points: {activeChild.points || 0} XP.
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="lg:col-span-5 rounded-2xl bg-white border border-sky-200 p-5 shadow-xs space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm sm:text-base font-display font-black text-[#0b2358]">
+                  Child Snapshot &amp; Quick Reports
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('reports')}
+                  className="text-xs font-black text-[#1d4ed8] hover:underline cursor-pointer"
+                >
+                  Open Reports →
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                  <div className="text-[10px] font-black uppercase text-emerald-800">Attendance</div>
+                  <div className="text-lg font-display font-black text-emerald-950">
+                    {childStats ? `${childStats.attendancePct}%` : '--'}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
+                  <div className="text-[10px] font-black uppercase text-amber-800">XP &amp; Streak</div>
+                  <div className="text-lg font-display font-black text-amber-950">
+                    {activeChild ? `${activeChild.points || 0} XP` : '--'}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-sky-50 border border-sky-200">
+                  <div className="text-[10px] font-black uppercase text-sky-800">Worksheets</div>
+                  <div className="text-lg font-display font-black text-sky-950">
+                    {childStats ? childStats.worksheetsCount : 0}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200">
+                  <div className="text-[10px] font-black uppercase text-indigo-800">Graded Tasks</div>
+                  <div className="text-lg font-display font-black text-indigo-950">
+                    {childStats ? `${childStats.gradedAssignments.length}/${childStats.assignments.length}` : '0/0'}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 1: LEARNING PROGRESS, HOMEWORK & PRINTABLE REPORTS (Authorized Linked Child Only) */}
+      {(activeSection === 'learning-progress' || activeSection === 'homework' || activeSection === 'reports') &&
+        isParentPortalAuthorized && (
         <div className="space-y-5">
           {!activeChild ? (
             <div className="bg-white rounded-3xl p-8 border border-slate-200 text-center space-y-4">
@@ -1160,7 +1371,7 @@ export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
       )}
 
       {/* TAB 4: PARENT-TEACHER COMMUNICATION LOG */}
-      {parentTab === 'communication' && isParentPortalAuthorized && (
+      {activeSection === 'messages' && isParentPortalAuthorized && (
         <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-xs space-y-4">
           <h2 className="text-base font-black text-slate-900">
             Parent–Teacher Communication &amp; Progress Notes
@@ -1207,6 +1418,52 @@ export const ParentZoneView: React.FC<ParentZoneViewProps> = ({
           )}
         </div>
       )}
+
+      {/* TAB 5: ANNOUNCEMENTS */}
+      {activeSection === 'announcements' && (
+        <div className="bg-white rounded-3xl p-6 border border-sky-200 shadow-xs space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-display font-black text-[#0b2358]">
+                School &amp; Platform Announcements
+              </h2>
+              <p className="text-xs text-slate-500">
+                Live circulars and parent updates published on MyStudyZone
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('thought-of-the-day')}
+              className="px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[#0b2358] text-xs font-black cursor-pointer"
+            >
+              Daily Thought of the Day →
+            </button>
+          </div>
+          {announcements.length === 0 ? (
+            <p className="text-xs text-slate-600 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+              No active announcements at the moment.
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {announcements.map((a) => (
+                  <div
+                    key={a.id}
+                    className="p-4 rounded-2xl bg-sky-50/60 border border-sky-200 space-y-1 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-black text-[#0b2358] text-sm">{a.title}</span>
+                      <span className="px-2 py-0.5 rounded-md bg-white border border-sky-200 text-[10px] font-black uppercase text-[#1d4ed8]">
+                        {a.targetAudience}
+                      </span>
+                    </div>
+                    <p className="text-slate-700 leading-relaxed">{a.content}</p>
+                  </div>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {printPreviewDoc && (
         <UniversalPrintPreviewModal
           document={printPreviewDoc}

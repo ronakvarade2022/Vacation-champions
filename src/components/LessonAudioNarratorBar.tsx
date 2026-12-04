@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Volume2,
+  VolumeX,
   Play,
   Pause,
   RotateCcw,
@@ -27,6 +28,7 @@ export interface LessonAudioNarratorBarProps {
   classLevelLabel?: string;
   isTeacherMode?: boolean;
   compact?: boolean;
+  onActiveParagraphChange?: (paragraphIndex: number | null) => void;
 }
 
 function resolveSpeechLanguage(
@@ -48,6 +50,7 @@ export const LessonAudioNarratorBar: React.FC<LessonAudioNarratorBarProps> = ({
   classLevelLabel,
   isTeacherMode = false,
   compact = false,
+  onActiveParagraphChange,
 }) => {
   const resolvedTitle = lessonTitle || title || 'Lesson Audio Narration';
   const resolvedParagraphs = narrationParagraphs || paragraphs || [];
@@ -73,6 +76,10 @@ export const LessonAudioNarratorBar: React.FC<LessonAudioNarratorBarProps> = ({
 
   const [speechState, setSpeechState] = useState<SpeechParagraphState | null>(null);
   const [selectedRate, setSelectedRate] = useState<number>(1.0);
+  const [volumePercent, setVolumePercent] = useState<number>(() =>
+    Math.round(speechService.getVolume() * 100)
+  );
+  const [lastNonZeroVolume, setLastNonZeroVolume] = useState<number>(100);
   const [showTranscript, setShowTranscript] = useState<boolean>(false);
   const [isThisInstanceActive, setIsThisInstanceActive] = useState<boolean>(false);
 
@@ -82,6 +89,7 @@ export const LessonAudioNarratorBar: React.FC<LessonAudioNarratorBarProps> = ({
       speechService.stop();
       setIsThisInstanceActive(false);
       setSpeechState(null);
+      onActiveParagraphChange?.(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resolvedTitle, targetLang]);
@@ -90,8 +98,10 @@ export const LessonAudioNarratorBar: React.FC<LessonAudioNarratorBarProps> = ({
     return () => {
       if (isThisInstanceActive) {
         speechService.stop();
+        onActiveParagraphChange?.(null);
       }
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isThisInstanceActive]);
 
   const handlePlayOrResume = () => {
@@ -109,6 +119,11 @@ export const LessonAudioNarratorBar: React.FC<LessonAudioNarratorBarProps> = ({
       targetLang,
       (nextState: SpeechParagraphState) => {
         setSpeechState(nextState);
+        if (nextState.isPlaying || nextState.isPaused) {
+          onActiveParagraphChange?.(nextState.currentParagraphIndex);
+        } else {
+          onActiveParagraphChange?.(null);
+        }
         if (nextState.status === 'stopped' || nextState.status === 'completed') {
           if (nextState.status === 'completed') {
             setIsThisInstanceActive(false);
@@ -117,6 +132,7 @@ export const LessonAudioNarratorBar: React.FC<LessonAudioNarratorBarProps> = ({
       },
       () => {
         setIsThisInstanceActive(false);
+        onActiveParagraphChange?.(null);
       }
     );
   };
@@ -136,9 +152,15 @@ export const LessonAudioNarratorBar: React.FC<LessonAudioNarratorBarProps> = ({
       targetLang,
       (nextState: SpeechParagraphState) => {
         setSpeechState(nextState);
+        if (nextState.isPlaying || nextState.isPaused) {
+          onActiveParagraphChange?.(nextState.currentParagraphIndex);
+        } else {
+          onActiveParagraphChange?.(null);
+        }
       },
       () => {
         setIsThisInstanceActive(false);
+        onActiveParagraphChange?.(null);
       }
     );
   };
@@ -148,12 +170,31 @@ export const LessonAudioNarratorBar: React.FC<LessonAudioNarratorBarProps> = ({
     speechService.stop();
     setIsThisInstanceActive(false);
     setSpeechState(null);
+    onActiveParagraphChange?.(null);
   };
 
   const handleRateChange = (newRate: number) => {
     setSelectedRate(newRate);
     if (isThisInstanceActive) {
       speechService.setRate(newRate);
+    }
+  };
+
+  const handleVolumeChange = (nextPct: number) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(nextPct)));
+    setVolumePercent(clamped);
+    if (clamped > 0) {
+      setLastNonZeroVolume(clamped);
+    }
+    speechService.setVolume(clamped / 100);
+  };
+
+  const handleToggleMute = () => {
+    if (volumePercent === 0) {
+      handleVolumeChange(lastNonZeroVolume || 100);
+    } else {
+      setLastNonZeroVolume(volumePercent);
+      handleVolumeChange(0);
     }
   };
 
@@ -213,7 +254,7 @@ export const LessonAudioNarratorBar: React.FC<LessonAudioNarratorBarProps> = ({
           <div
             className={`p-2 rounded-xl ${
               isPlaying
-                ? 'bg-emerald-600 text-white animate-pulse'
+                ? 'bg-emerald-600 text-white'
                 : 'bg-slate-900 text-amber-300'
             }`}
           >
@@ -222,18 +263,20 @@ export const LessonAudioNarratorBar: React.FC<LessonAudioNarratorBarProps> = ({
           <div>
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-xs font-extrabold text-slate-900">
-                {isTeacherMode ? 'Classroom Audio Narration' : 'Lesson Audio Narration'}
+                {isTeacherMode ? 'Classroom Audio Narration' : 'Teacher Female Voice Narration'}
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-white border border-slate-300 text-[10px] font-bold text-slate-700">
-                {targetLang} Medium
+              <span className="text-[11px] font-bold text-slate-600">
+                · {targetLang === 'Marathi' ? 'Marathi Female (mr-IN)' : targetLang === 'Hindi' ? 'Hindi Female (hi-IN)' : 'Indian English Female (en-IN)'}
+                {classLevelLabel ? ` · ${classLevelLabel}` : ''}
+                {speechState?.voiceName ? ` · ${speechState.voiceName}` : ''}
               </span>
-              {classLevelLabel && (
-                <span className="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-[10px] font-bold text-amber-950">
-                  {classLevelLabel}
-                </span>
-              )}
             </div>
-            <p className="text-[11px] text-slate-600 truncate max-w-md">{lessonTitle}</p>
+            <p className="text-[11px] text-slate-600 truncate max-w-md">{resolvedTitle}</p>
+            {(speechState?.error || speechState?.voiceWarning) && (
+              <p className="text-[11px] font-semibold text-amber-800 mt-0.5">
+                {speechState.error || speechState.voiceWarning}
+              </p>
+            )}
           </div>
         </div>
 
@@ -293,6 +336,38 @@ export const LessonAudioNarratorBar: React.FC<LessonAudioNarratorBarProps> = ({
               </option>
             ))}
           </select>
+
+          <div
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white border border-slate-300"
+            data-testid="audio-volume-control"
+          >
+            <button
+              type="button"
+              onClick={handleToggleMute}
+              aria-label={volumePercent === 0 ? 'Unmute narration' : 'Mute narration'}
+              className="text-slate-700 hover:text-indigo-700 cursor-pointer p-0.5"
+              title={volumePercent === 0 ? 'Unmute audio' : 'Mute audio'}
+            >
+              {volumePercent === 0 ? (
+                <VolumeX className="w-3.5 h-3.5 text-rose-600" />
+              ) : (
+                <Volume2 className="w-3.5 h-3.5 text-indigo-700" />
+              )}
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={volumePercent}
+              onChange={(e) => handleVolumeChange(Number(e.target.value))}
+              aria-label="Narration volume"
+              className="w-16 sm:w-20 accent-indigo-600 cursor-pointer"
+            />
+            <span className="text-[10px] font-extrabold text-slate-700 tabular-nums w-7 text-right">
+              {volumePercent}%
+            </span>
+          </div>
 
           <button
             type="button"

@@ -26,6 +26,8 @@ export type AdminSubsectionId =
   | 'additional-curriculum'
   | 'textbooks-directory'
   | 'chapters-notes-solutions'
+  | 'textbook-processing-center'
+  | 'admin-content-preview'
   // 3. Student Learning Content
   | 'study-library-cms'
   | 'papers-videos-inspector'
@@ -293,6 +295,24 @@ export const ADMIN_SUBSECTIONS: AdminSubsectionMeta[] = [
     iconName: 'FileText',
     usesBoardScope: true,
     defaultStatus: 'YELLOW',
+  },
+  {
+    id: 'textbook-processing-center',
+    categoryId: 'academic_management',
+    title: 'Automated Textbook Processing Center',
+    description: 'Upload textbook PDFs, auto-extract chapters, generate complete teaching notes, visuals, audio & solutions.',
+    iconName: 'BookOpen',
+    usesBoardScope: true,
+    defaultStatus: 'GREEN',
+  },
+  {
+    id: 'admin-content-preview',
+    categoryId: 'academic_management',
+    title: 'Admin Content Preview Mode',
+    description: 'Preview any Board, Class, Subject & Chapter in Student Portal or Teacher Portal view read-only.',
+    iconName: 'Eye',
+    usesBoardScope: true,
+    defaultStatus: 'GREEN',
   },
 
   // 3. Student Learning Content

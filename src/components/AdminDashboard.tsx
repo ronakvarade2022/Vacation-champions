@@ -54,6 +54,7 @@ import {
   Flag,
   Bell,
   Database,
+  Eye,
 } from 'lucide-react';
 import { BOARD_META_LIST } from '../data/boards/boardMeta';
 import { ALL_10_CLASSES, getSubjectsForClass } from '../data/classCurriculumConfig';
@@ -176,6 +177,16 @@ const AdminDictionaryManagerSection = lazyWithRetry(() =>
 const AdminDailyActivityManager = lazyWithRetry(() =>
   import('./admin/AdminDailyActivityManager').then((m) => ({
     default: m.AdminDailyActivityManager,
+  }))
+);
+const AdminTextbookProcessingCenter = lazyWithRetry(() =>
+  import('./admin/AdminTextbookProcessingCenter').then((m) => ({
+    default: m.AdminTextbookProcessingCenter,
+  }))
+);
+const AdminContentPreviewSection = lazyWithRetry(() =>
+  import('./admin/AdminContentPreviewSection').then((m) => ({
+    default: m.AdminContentPreviewSection,
   }))
 );
 
@@ -669,6 +680,15 @@ export const AdminDashboard: React.FC = () => {
 
         {/* Top Quick Actions */}
         <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
+          <button
+            type="button"
+            onClick={() => handleOpenSubsection('admin-content-preview')}
+            className="px-4 py-2.5 rounded-2xl bg-purple-600 hover:bg-purple-500 text-white font-black text-xs shadow-md transition-all flex items-center gap-2 cursor-pointer"
+          >
+            <Eye className="w-4 h-4 text-amber-300" />
+            <span>ADMIN CONTENT PREVIEW STUDIO</span>
+          </button>
+
           <button
             type="button"
             onClick={() =>
@@ -1175,6 +1195,14 @@ export const AdminDashboard: React.FC = () => {
             )}
 
             {activeSubsection === 'ai-usage-billing' && <AdminAiBillingControlSection />}
+
+            {activeSubsection === 'textbook-processing-center' && (
+              <AdminTextbookProcessingCenter />
+            )}
+
+            {activeSubsection === 'admin-content-preview' && (
+              <AdminContentPreviewSection />
+            )}
 
             {activeSubsection === 'settings' && (
               <AdminSettingsSection

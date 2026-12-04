@@ -20,6 +20,8 @@ import {
   Sparkles,
   XCircle,
 } from 'lucide-react';
+import { SubjectVisualDiagramCard } from '../ChapterPresentationAndVisuals';
+import { LessonAudioNarratorBar } from '../LessonAudioNarratorBar';
 import { useApp } from '../../context/AppContext';
 import type {
   ChapterStudyMaterial,
@@ -221,8 +223,8 @@ export const AdminCurriculumContentInspector: React.FC<AdminCurriculumContentIns
   );
 
   const textbooksForClass = useMemo(
-    () => getOfficialTextbooksForBoardClass(selectedBoard, selectedClass),
-    [selectedBoard, selectedClass]
+    () => getOfficialTextbooksForBoardClass(selectedBoard, selectedClass, selectedMedium),
+    [selectedBoard, selectedClass, selectedMedium]
   );
 
   const subjectTextbook = useMemo(
@@ -1097,6 +1099,66 @@ export const AdminCurriculumContentInspector: React.FC<AdminCurriculumContentIns
                   </h3>
                   <p className="text-slate-600 leading-relaxed">{activeChapterMaterial.overview}</p>
                 </div>
+
+                {/* Audio Narration & Topic Visual Model */}
+                <LessonAudioNarratorBar
+                  lessonTitle={`${activeChapterMaterial.chapterTitle} — Complete Teacher Explanation`}
+                  narrationParagraphs={[
+                    activeChapterMaterial.overview,
+                    ...(activeChapterMaterial.detailedExplanation || []),
+                    ...(activeChapterMaterial.topicWiseExplanations || []).map(
+                      (t) => `${t.topicTitle}. ${t.explanation}`
+                    ),
+                  ]}
+                  languageOrMedium={
+                    selectedSubject === 'Marathi' || selectedMedium === 'Marathi'
+                      ? 'Marathi'
+                      : selectedSubject === 'Hindi' || selectedMedium === 'Hindi'
+                      ? 'Hindi'
+                      : 'English'
+                  }
+                  classLevelLabel={`${selectedClass} Inspector`}
+                  compact
+                />
+
+                <SubjectVisualDiagramCard
+                  subject={selectedSubject}
+                  chapterTitle={activeChapterMaterial.chapterTitle}
+                  classLevel={selectedClass}
+                  chapterLabels={activeChapterMaterial.diagramsAndVisuals?.[0]?.labels}
+                  visualTitle={activeChapterMaterial.diagramsAndVisuals?.[0]?.title}
+                  visualDescription={activeChapterMaterial.diagramsAndVisuals?.[0]?.description}
+                  compact
+                />
+
+                {/* Complete Step-by-Step Teaching Explanations & Topic-Wise Breakdown */}
+                {((activeChapterMaterial.detailedExplanation?.length ?? 0) > 0 ||
+                  (activeChapterMaterial.topicWiseExplanations?.length ?? 0) > 0) && (
+                  <div className="space-y-2.5">
+                    <div className="font-black text-slate-900 text-sm">
+                      Complete Teaching Explanations ({activeChapterMaterial.detailedExplanation?.length || 0} Paragraphs ·{' '}
+                      {activeChapterMaterial.topicWiseExplanations?.length || 0} Topics)
+                    </div>
+                    <div className="space-y-2">
+                      {activeChapterMaterial.detailedExplanation?.map((para, pIdx) => (
+                        <p key={pIdx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 leading-relaxed">
+                          {para}
+                        </p>
+                      ))}
+                    </div>
+                    {activeChapterMaterial.topicWiseExplanations &&
+                      activeChapterMaterial.topicWiseExplanations.length > 0 && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {activeChapterMaterial.topicWiseExplanations.map((topic, tIdx) => (
+                            <div key={tIdx} className="p-3 rounded-xl bg-indigo-50/50 border border-indigo-200 space-y-1">
+                              <div className="font-black text-[#0f2952]">{topic.topicTitle}</div>
+                              <p className="text-slate-700 leading-relaxed">{topic.explanation}</p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                  </div>
+                )}
 
                 {/* Key Notes & Formulas */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -80,6 +80,23 @@ export function buildEnrichedChapterMaterials(params: {
   };
 }
 
+function containsBannedPlaceholderContent(chapter: ChapterStudyMaterial): boolean {
+  const haystack = JSON.stringify({
+    overview: chapter.overview,
+    detailedExplanation: chapter.detailedExplanation,
+    solvedExamples: chapter.solvedExamples,
+    textbookExerciseSolutions: chapter.textbookExerciseSolutions,
+  });
+  const bannedPatterns = [
+    'Apple, Cat, Ball, Star, Number 1',
+    '(i) M _ _ _ r (ii) F _ o w _ r (iii) S _ i _ e',
+    'All questions successfully answered',
+    'Successfully matched every picture with its correct corresponding word',
+    'All missing letters, numbers, and key vocabulary words were correctly filled',
+  ];
+  return bannedPatterns.some((pattern) => haystack.includes(pattern));
+}
+
 export function evaluateChapterCompleteness(
   chapter: ChapterStudyMaterial,
   isSyllabusVerified: boolean
@@ -99,12 +116,54 @@ export function evaluateChapterCompleteness(
   completedCount: number;
   totalChecks: number;
 } {
+  if (containsBannedPlaceholderContent(chapter)) {
+    return {
+      status: 'SOURCE REQUIRED',
+      qualityReport: {
+        qualityStatus: 'SOURCE REQUIRED',
+        statusReason: 'Placeholder content detected; verified textbook bundle required.',
+        sourceVerificationTag: 'CONTENT_SOURCE_REQUIRED',
+        totalExerciseSetsIdentified: 0,
+        totalQuestionsIdentified: 0,
+        totalSubQuestionsSolved: 0,
+        criteria: {
+          A_completeChapterExplanation: false,
+          B_allAvailableTextbookExercisesCovered: false,
+          C_everyApplicableQuestionAnswered: false,
+          D_mathCalculationsIndependentlyChecked: false,
+          E_grammarAnswersChecked: false,
+          F_scienceFactsVerified: false,
+          G_answerKeysComplete: false,
+          H_notebookExercisesChapterSpecific: false,
+        },
+      },
+      checks: {
+        hasNotes: false,
+        hasSummary: false,
+        hasTextbookSolutions: false,
+        hasClassNotebookExercises: false,
+        hasAnswerKeys: false,
+        hasImportantQuestions: false,
+        hasPracticeMaterial: false,
+        hasRevisionNotes: false,
+      },
+      completedCount: 0,
+      totalChecks: 8,
+    };
+  }
+
   if (chapter.qualityControlReport) {
     const qc = chapter.qualityControlReport;
+    const hasActualExplanation = Boolean(
+      chapter.detailedExplanation && chapter.detailedExplanation.length > 0
+    );
+    const hasActualSolutions = Boolean(
+      chapter.textbookExerciseSolutions && chapter.textbookExerciseSolutions.length > 0
+    );
     const checks = {
-      hasNotes: qc.criteria.A_completeChapterExplanation,
+      hasNotes: qc.criteria.A_completeChapterExplanation && hasActualExplanation,
       hasSummary: Boolean(chapter.chapterSummary),
-      hasTextbookSolutions: qc.criteria.B_allAvailableTextbookExercisesCovered,
+      hasTextbookSolutions: qc.criteria.B_allAvailableTextbookExercisesCovered && hasActualSolutions,
       hasClassNotebookExercises: qc.criteria.H_notebookExercisesChapterSpecific,
       hasAnswerKeys: qc.criteria.G_answerKeysComplete,
       hasImportantQuestions: qc.criteria.C_everyApplicableQuestionAnswered,
@@ -119,13 +178,15 @@ export function evaluateChapterCompleteness(
     const totalChecks = values.length;
     const effectiveStatus: ChapterResourceCompletenessStatus = !isSyllabusVerified
       ? 'SOURCE REQUIRED'
+      : !hasActualExplanation
+      ? 'SOURCE REQUIRED'
       : qc.qualityStatus;
 
     return {
       status: effectiveStatus,
       qualityReport: {
         ...qc,
-        qualityStatus: !isSyllabusVerified ? 'SOURCE REQUIRED' : qc.qualityStatus,
+        qualityStatus: effectiveStatus,
       },
       checks,
       completedCount,

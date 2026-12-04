@@ -258,7 +258,10 @@ function buildMediumVariantsForVerified(
   base: VerifiedSubjectSyllabusEntry,
   mappedChapters: CentralChapterItem[]
 ): CentralMediumVariant[] {
-  const officialSourceUrl = getBoardOfficialPortal(base.board);
+  const officialSourceUrl =
+    entryKey === 'Maharashtra__Class 1__Mathematics'
+      ? 'https://ebooks.ebalbharati.in/pdfs/103050004.pdf'
+      : getBoardOfficialPortal(base.board);
 
   // Special explicit medium split for Maharashtra Std 8 English (Balbharati verified for English medium; My English Book 8 pending for non-English mediums)
   if (entryKey === 'Maharashtra__Class 8__English') {
@@ -438,7 +441,10 @@ function buildCentralSyllabusRecords(): Record<string, CentralSyllabusEntry> {
         const entryId = `${board}__${classLevel}__${subject}`;
         const subjMeta = getSubjectMeta(subject, board);
         const base = getVerifiedSubjectSyllabus(board, classLevel, subject);
-        const officialSourceUrl = getBoardOfficialPortal(board);
+        const officialSourceUrl =
+          entryId === 'Maharashtra__Class 1__Mathematics'
+            ? 'https://ebooks.ebalbharati.in/pdfs/103050004.pdf'
+            : getBoardOfficialPortal(board);
         const isEnrichment = ENRICHMENT_SUBJECTS.has(subject);
         const stageCVerified = STAGE_C_VERIFIED_ENTRIES_MAP[entryId];
         if (stageCVerified) {

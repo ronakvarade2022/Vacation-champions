@@ -379,6 +379,16 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
       icon: '📘',
       headerGradient: 'from-[#0f296b] via-[#1d4ed8] to-[#0284c7]',
       items: [
+        {
+          id: 'master-chapter-studio-student',
+          icon: '🚀',
+          title: 'Master Chapter Studio (8-in-1 Student View)',
+          description: 'All 8 sections in one view: Video & Audio Narration, 4 Smart Concept Blocks, Revision Mind Map, Solutions, A4 Worksheets, MCQ Quiz, Matching Game & SnapSolve',
+          badge: `${effectiveClass} · 8-in-1 Studio`,
+          pastelClass: 'bg-indigo-50/90 border-indigo-300 hover:border-indigo-600',
+          onClick: () =>
+            navigateToSection('study-materials', 'master_chapter_student', subjectsForCurrentClass[0]),
+        },
         ...subjectsForCurrentClass.map((sub, idx) => {
           const sMeta = getSubjectMeta(sub, effectiveBoard);
           return {
@@ -841,8 +851,14 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
           </div>
         </div>
 
-        {/* Horizontal Rectangular Pastel Cards Grid (Part 14) */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        {/* Clean vertical list for My Subjects, grid for other sections */}
+        <div
+          className={
+            activeSection === 'my-subjects'
+              ? 'flex flex-col gap-3 max-w-4xl'
+              : 'grid grid-cols-1 md:grid-cols-2 gap-3.5'
+          }
+        >
           {sec.items.map((item) => {
             const isExtraCourse = Boolean(item.extraCourseId);
             const extraCourseStatus = isExtraCourse
