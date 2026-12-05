@@ -291,6 +291,12 @@ function buildPaperSections(
   return { totalMarks, durationLabel, patternLabel, sections };
 }
 
+const MAX_CACHED_EXAM_PAPER_BUNDLES = 24;
+const examPapersLruCache = new Map<
+  string,
+  { modelPapers: StudyLibraryExamPaper[]; pyqPapers: StudyLibraryExamPaper[] }
+>();
+
 /**
  * Generates Board-Accurate Model Question Papers & Previous Year Question Papers (PYQs)
  * for any (board, classLevel, subject) across Classes 1 to 10.
@@ -302,6 +308,14 @@ export function getExamPapersForSubject(
   medium?: InstructionMedium,
   useVerifiedPipelineOverride?: boolean
 ): { modelPapers: StudyLibraryExamPaper[]; pyqPapers: StudyLibraryExamPaper[] } {
+  const cacheKey = `${board}|${classLevel}|${subject}|${medium || 'English'}|${String(useVerifiedPipelineOverride ?? 'auto')}`;
+  const cached = examPapersLruCache.get(cacheKey);
+  if (cached) {
+    examPapersLruCache.delete(cacheKey);
+    examPapersLruCache.set(cacheKey, cached);
+    return cached;
+  }
+
   const cNum = getClassNum(classLevel);
   const subjMeta = getSubjectMeta(subject, board);
   const chapters = getRichChaptersForSubject(
@@ -312,7 +326,9 @@ export function getExamPapersForSubject(
     useVerifiedPipelineOverride
   );
   if (isVerifiedSyllabusPipelineEnabled(useVerifiedPipelineOverride) && chapters.length === 0) {
-    return { modelPapers: [], pyqPapers: [] };
+    const emptyBundle = { modelPapers: [], pyqPapers: [] };
+    examPapersLruCache.set(cacheKey, emptyBundle);
+    return emptyBundle;
   }
   const portal = getBoardPortalInfo(board);
 
@@ -400,6 +416,12 @@ export function getExamPapersForSubject(
     };
   });
 
-  return { modelPapers, pyqPapers };
+  const builtBundle = { modelPapers, pyqPapers };
+  if (examPapersLruCache.size >= MAX_CACHED_EXAM_PAPER_BUNDLES) {
+    const oldest = examPapersLruCache.keys().next().value;
+    if (oldest !== undefined) examPapersLruCache.delete(oldest);
+  }
+  examPapersLruCache.set(cacheKey, builtBundle);
+  return builtBundle;
 }
 

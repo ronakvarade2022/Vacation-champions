@@ -227,6 +227,7 @@ export default defineConfig(() => {
             '**/*.{css,html,ico,woff,woff2}',
             'assets/index-*.js',
             'assets/vendor-*.js',
+            'assets/core-shared-*.js',
           ],
           globIgnores: [
             '**/assets/aistudio/*.png',
@@ -241,6 +242,7 @@ export default defineConfig(() => {
             '**/data-additional-curriculum-*',
             '**/lesson-planner-engine-*',
             '**/pdf-exporters-*',
+            '**/vendor-pdf-office-*',
             '**/admin-*',
           ],
           navigateFallback: '/index.html',
@@ -345,7 +347,7 @@ export default defineConfig(() => {
       modulePreload: {
         polyfill: false,
         resolveDependencies: (_filename, deps) => {
-          // Only preload core runtime/UI dependencies; never eagerly preload multi-megabyte exam/question/syllabus banks or admin chunks
+          // Only preload core runtime/UI dependencies; never eagerly preload multi-megabyte exam/question/syllabus banks or PDF engines
           return deps.filter(
             (d) =>
               !d.includes('data-tet-') &&
@@ -355,8 +357,10 @@ export default defineConfig(() => {
               !d.includes('data-study-library') &&
               !d.includes('data-verified-syllabus') &&
               !d.includes('data-additional-curriculum') &&
+              !d.includes('data-curriculum-meta') &&
               !d.includes('lesson-planner-engine') &&
               !d.includes('pdf-exporters') &&
+              !d.includes('vendor-pdf-office') &&
               !d.includes('data-stories') &&
               !d.includes('data-drawings') &&
               !d.includes('admin-')
@@ -367,6 +371,13 @@ export default defineConfig(() => {
       rolldownOptions: {
         output: {
           manualChunks(id: string) {
+            if (
+              id.startsWith('\0') ||
+              id.includes('preload-helper') ||
+              id.includes('commonjsHelpers')
+            ) {
+              return 'vendor-ui';
+            }
             if (id.includes('node_modules')) {
               if (/[\\/]node_modules[\\/].*@?firebase/.test(id)) {
                 return 'vendor-firebase';
@@ -381,36 +392,35 @@ export default defineConfig(() => {
               }
               return undefined;
             }
-            if (id.includes('AdminQuestionErrorReportsSection')) {
-              return 'admin-question-reports';
-            }
             // Isolate heavy verified syllabus registry/entries before generic utils/meta rules
-            if (id.includes('src/data/verifiedSyllabus/')) {
+            if (
+              id.includes('src/data/verifiedSyllabus/stageCVerifiedEntries') ||
+              id.includes('src/data/verifiedSyllabus/stageGIcseClasses1To8VerifiedEntries') ||
+              id.includes('src/data/verifiedSyllabus/contentVerificationRegistry') ||
+              id.includes('src/data/verifiedSyllabus/centralSyllabusDatabase') ||
+              id.includes('src/data/lessonPlanner/verifiedSyllabusRegistry')
+            ) {
               return 'data-verified-syllabus';
             }
-            if (id.includes('src/data/additionalCurriculum/')) {
+            if (
+              id.includes('src/data/additionalCurriculum/') ||
+              id.includes('src/services/additionalCurriculumPersistence')
+            ) {
               return 'data-additional-curriculum';
             }
             if (
               id.includes('src/data/notes/') ||
-              id.includes('src/data/studyLibrary/')
+              id.includes('src/data/studyLibrary/') ||
+              id.includes('src/utils/masterChapterAdapter')
             ) {
               return 'data-study-library';
             }
-            // Isolate heavy teacher lesson planner engine & printable A4 PDF exporters so they never preload on landing
+            // Isolate heavy teacher lesson planner engine so it never preloads on landing
             if (id.includes('src/utils/lessonPlanner/')) {
               return 'lesson-planner-engine';
             }
+            // Keep curriculum board configs in their own small chunk
             if (
-              id.includes('lessonPlanPdfExporter') ||
-              id.includes('studyMaterialPdfExporter')
-            ) {
-              return 'pdf-exporters';
-            }
-            // Keep lightweight curriculum, utils & TET syllabus metadata out of heavy bank chunks
-            if (
-              id.includes('src/utils/') ||
-              id.includes('src/data/tetCtetSyllabi') ||
               id.includes('src/data/boards/boardMeta') ||
               id.includes('src/data/boards/cbseCurriculumConfig') ||
               id.includes('src/data/boards/icseCurriculumConfig') ||
@@ -462,6 +472,34 @@ export default defineConfig(() => {
               id.includes('src/services/curriculumQuestionBank')
             ) {
               return 'data-questions';
+            }
+            // Keep lightweight startup services/utilities in core-shared so Rolldown never merges them into heavy chunks
+            if (
+              id.includes('src/services/firebase') ||
+              id.includes('src/services/deviceSessionService') ||
+              id.includes('src/services/portalFirestoreService') ||
+              id.includes('src/services/specialContentFirestoreService') ||
+              id.includes('src/services/paymentService') ||
+              id.includes('src/services/speechService') ||
+              id.includes('src/services/helpAssistantService') ||
+              id.includes('src/services/supportService') ||
+              id.includes('src/utils/subscriptionAccess') ||
+              id.includes('src/utils/subscriptionDateUtils') ||
+              id.includes('src/utils/referralCoding') ||
+              id.includes('src/utils/legacyContentCompatibility') ||
+              id.includes('src/utils/lazyWithRetry') ||
+              id.includes('src/utils/smartTvCompatibility') ||
+              id.includes('src/utils/studyLibraryLocalStore') ||
+              id.includes('src/hooks/useExamFullscreen') ||
+              id.includes('src/hooks/usePWAInstall') ||
+              id.includes('src/data/planCatalog') ||
+              id.includes('src/data/navigationConfig') ||
+              id.includes('src/data/helpSupportKnowledgeBase') ||
+              id.includes('src/data/tetCtetSyllabi') ||
+              id.includes('src/types/') ||
+              id.endsWith('src/types.ts')
+            ) {
+              return 'core-shared';
             }
             return undefined;
           },

@@ -626,8 +626,10 @@ export interface ChapterIndexSummary {
 
 const MAX_CACHED_SUBJECT_BUNDLES = 8;
 const MAX_CACHED_SINGLE_CHAPTERS = 48;
+const MAX_CACHED_CHAPTER_INDEXES = 64;
 const subjectMaterialsLruCache = new Map<string, ChapterStudyMaterial[]>();
 const singleChapterLruCache = new Map<string, ChapterStudyMaterial>();
+const chaptersIndexLruCache = new Map<string, ChapterIndexSummary[]>();
 
 function setBoundedMapEntry<T>(cache: Map<string, T>, key: string, value: T, limit: number): void {
   if (cache.has(key)) {
@@ -729,6 +731,13 @@ export function getStudyMaterialChaptersIndex(
   medium?: InstructionMedium,
   useVerifiedPipelineOverride?: boolean
 ): ChapterIndexSummary[] {
+  const indexKey = `${board}|${classLevel}|${subject}|${medium || 'English'}|${String(useVerifiedPipelineOverride ?? 'auto')}`;
+  const cachedIndex = chaptersIndexLruCache.get(indexKey);
+  if (cachedIndex) {
+    setBoundedMapEntry(chaptersIndexLruCache, indexKey, cachedIndex, MAX_CACHED_CHAPTER_INDEXES);
+    return cachedIndex;
+  }
+
   const chapters = getRichChaptersForSubject(
     board,
     classLevel,
@@ -737,6 +746,7 @@ export function getStudyMaterialChaptersIndex(
     useVerifiedPipelineOverride
   );
   if (chapters.length === 0) {
+    setBoundedMapEntry(chaptersIndexLruCache, indexKey, [], MAX_CACHED_CHAPTER_INDEXES);
     return [];
   }
   const officialTextbook = getOfficialTextbookForSubject(
@@ -753,7 +763,7 @@ export function getStudyMaterialChaptersIndex(
     !centralEntry || centralEntry.verificationStatus === 'VERIFIED'
   );
 
-  return chapters.map((chapterTitle, index) => {
+  const builtIndex = chapters.map((chapterTitle, index) => {
     const chapterNumber = index + 1;
     const chapterId = `NOTES-${board.toUpperCase()}-C${classMeta.classNumber}-${subjMeta.shortCode}-CH${chapterNumber}`;
     return {
@@ -769,6 +779,9 @@ export function getStudyMaterialChaptersIndex(
       isSyllabusVerified,
     };
   });
+
+  setBoundedMapEntry(chaptersIndexLruCache, indexKey, builtIndex, MAX_CACHED_CHAPTER_INDEXES);
+  return builtIndex;
 }
 
 /**

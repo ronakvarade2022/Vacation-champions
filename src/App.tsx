@@ -699,7 +699,7 @@ const AppContent: React.FC = () => {
     }
   }, [currentTab, activeRole, currentUser?.role, currentStudent?.id, currentStudent?.accountRole, currentStudent?.classLevel, activeBoard]);
 
-  // Warm-cache lightweight modals during idle time (skip on Data Saver / slow 2G / Smart TV browsers)
+  // Warm-cache core portal shells & modals during idle time so clicking any Portal opens in 0ms
   useEffect(() => {
     if (isSmartTvOrSingleWindowBrowser()) {
       return;
@@ -714,21 +714,44 @@ const AppContent: React.FC = () => {
         void factory().catch(() => {});
       };
       if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
-        return (window as any).requestIdleCallback(safeRun, { timeout: delay + 2000 });
+        return (window as any).requestIdleCallback(safeRun, { timeout: delay + 1200 });
       }
       return setTimeout(safeRun, delay);
     };
 
-    const h1 = idlePrefetch(() => Promise.all([
-      import('./components/AuthModal'),
-      import('./components/MembershipModal'),
-    ]), 2500);
+    const h1 = idlePrefetch(
+      () =>
+        Promise.all([
+          import('./components/portals/PortalShellLayout'),
+          import('./components/portals/StudentPortalHome'),
+          import('./components/portals/TeacherPortalHome'),
+          import('./components/zones/ParentZoneView'),
+          import('./components/zones/SchoolCollegeZoneView'),
+          import('./components/zones/CoachingInstituteZoneView'),
+        ]),
+      450
+    );
+
+    const h2 = idlePrefetch(
+      () =>
+        Promise.all([
+          import('./components/AuthModal'),
+          import('./components/MembershipModal'),
+          import('./components/StudyMaterialsView'),
+          import('./components/portals/EmbeddedDigitalClassroomStage'),
+        ]),
+      1200
+    );
 
     return () => {
       if (typeof window !== 'undefined' && 'cancelIdleCallback' in window) {
-        try { (window as any).cancelIdleCallback(h1); } catch {}
+        try {
+          (window as any).cancelIdleCallback(h1);
+          (window as any).cancelIdleCallback(h2);
+        } catch {}
       } else {
         clearTimeout(h1);
+        clearTimeout(h2);
       }
     };
   }, []);

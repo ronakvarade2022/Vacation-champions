@@ -472,36 +472,56 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
     [chapters.length, selectedBoard, selectedClass, selectedSubject, effectiveMedium]
   );
 
+  const isContentOrStudioActive = drillStage === 'content' || showMasterStudio;
+
   const boardClassTextbooks = useMemo(
     () =>
-      getOfficialTextbooksForBoardClass(
-        selectedBoard,
-        selectedClass,
-        effectiveMedium
-      ),
-    [selectedBoard, selectedClass, effectiveMedium]
+      isContentOrStudioActive && activeSectionTab === 'textbooks'
+        ? getOfficialTextbooksForBoardClass(
+            selectedBoard,
+            selectedClass,
+            effectiveMedium
+          )
+        : [],
+    [isContentOrStudioActive, activeSectionTab, selectedBoard, selectedClass, effectiveMedium]
   );
+
+  const needsExamPapersBundle =
+    drillStage === 'content' &&
+    (activeSectionTab === 'model_papers' || activeSectionTab === 'pyq_papers');
 
   const examPapersBundle = useMemo(
     () =>
-      getExamPapersForSubject(
-        selectedBoard,
-        selectedClass,
-        selectedSubject,
-        effectiveMedium
-      ),
-    [selectedBoard, selectedClass, selectedSubject, effectiveMedium]
+      needsExamPapersBundle
+        ? getExamPapersForSubject(
+            selectedBoard,
+            selectedClass,
+            selectedSubject,
+            effectiveMedium
+          )
+        : { modelPapers: [], pyqPapers: [] },
+    [needsExamPapersBundle, selectedBoard, selectedClass, selectedSubject, effectiveMedium]
   );
+
+  const modelPapersCount = chapters.length > 0 ? 3 : 0;
+  const pyqPapersCount =
+    chapters.length > 0
+      ? (parseInt(String(selectedClass).replace('Class ', ''), 10) || 1) >= 5
+        ? 4
+        : 3
+      : 0;
 
   const videoLessons = useMemo(
     () =>
-      getVideoLessonsForSubject(
-        selectedBoard,
-        selectedClass,
-        selectedSubject,
-        effectiveMedium
-      ),
-    [selectedBoard, selectedClass, selectedSubject, effectiveMedium]
+      isContentOrStudioActive
+        ? getVideoLessonsForSubject(
+            selectedBoard,
+            selectedClass,
+            selectedSubject,
+            effectiveMedium
+          )
+        : [],
+    [isContentOrStudioActive, selectedBoard, selectedClass, selectedSubject, effectiveMedium]
   );
 
   const [selectedChapterIdx, setSelectedChapterIdx] = useState<number>(0);
@@ -629,7 +649,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
 
   const activeChapterSummary = chapters[selectedChapterIdx] || chapters[0];
   const activeChapter = useMemo(() => {
-    if (!activeChapterSummary) return undefined;
+    if (!isContentOrStudioActive || !activeChapterSummary) return undefined;
     const baseChapter = getStudyMaterialForChapter(
       selectedBoard,
       selectedClass,
@@ -645,6 +665,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
       ) || undefined
     );
   }, [
+    isContentOrStudioActive,
     activeChapterSummary?.chapterNumber,
     selectedBoard,
     selectedClass,
@@ -656,8 +677,11 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
   const subjectMeta = getSubjectMeta(selectedSubject, selectedBoard);
   const activeTextbook = activeChapter?.officialTextbook || activeChapterSummary?.officialTextbook;
 
+  const needsChapterTest =
+    showMasterStudio || (drillStage === 'content' && activeSectionTab === 'chapter_test');
+
   const activeChapterTest = useMemo(() => {
-    if (!activeChapter) return null;
+    if (!needsChapterTest || !activeChapter) return null;
     return getChapterPracticeTest(
       selectedBoard,
       selectedClass,
@@ -667,6 +691,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
       effectiveMedium
     );
   }, [
+    needsChapterTest,
     selectedBoard,
     selectedClass,
     selectedSubject,
@@ -712,12 +737,16 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
     linkedVideoNonce,
   ]);
 
-  const masterChapterPayload = useMemo<MasterChapterSchema>(() => {
+  const needsMasterPayload =
+    showMasterStudio || (drillStage === 'content' && activeSectionTab === 'digital_classroom');
+
+  const masterChapterPayload = useMemo<MasterChapterSchema | null>(() => {
+    if (!needsMasterPayload) return null;
     return buildMasterChapterSchema({
       chapter: activeChapter,
       chapterTest: activeChapterTest,
       videoLesson: activeVideoLesson,
-      modelPapers: examPapersBundle.modelPapers,
+      modelPapers: [],
       board: selectedBoard,
       classLevel: selectedClass,
       subject: selectedSubject,
@@ -726,10 +755,10 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
       fallbackChapterTitle: activeChapterSummary?.chapterTitle || `${selectedSubject} Chapter`,
     });
   }, [
+    needsMasterPayload,
     activeChapter,
     activeChapterTest,
     activeVideoLesson,
-    examPapersBundle.modelPapers,
     selectedBoard,
     selectedClass,
     selectedSubject,
@@ -900,7 +929,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
     return list.filter((item) => item.format === qaFormatFilter);
   }, [activeChapter?.qaBank, qaFormatFilter]);
 
-  if (showMasterStudio) {
+  if (showMasterStudio && masterChapterPayload) {
     const resolvedPortalRole: 'student' | 'teacher' =
       initialPortalView ||
       (activeRole === 'teacher' || currentStudent?.accountRole === 'teacher'
@@ -1348,7 +1377,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                 }}
                 className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold border border-white/20 cursor-pointer transition-colors"
               >
-                📝 Model Question Papers ({examPapersBundle.modelPapers.length})
+                📝 Model Question Papers ({modelPapersCount})
               </button>
               <button
                 type="button"
@@ -1358,7 +1387,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                 }}
                 className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold border border-white/20 cursor-pointer transition-colors"
               >
-                🗂️ Previous Year Papers ({examPapersBundle.pyqPapers.length})
+                🗂️ Previous Year Papers ({pyqPapersCount})
               </button>
               {onNavigateTab && (
                 <button
@@ -2195,7 +2224,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                         </div>
                         <div className="px-3 py-2 rounded-xl bg-white border border-slate-200">
                           <span className="block text-base font-display font-black text-emerald-700 tabular-nums">
-                            {examPapersBundle.modelPapers.length + examPapersBundle.pyqPapers.length}
+                            {modelPapersCount + pyqPapersCount}
                           </span>
                           <span className="block text-[10px] font-bold text-slate-500">
                             Exam Papers

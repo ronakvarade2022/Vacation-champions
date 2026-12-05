@@ -1,9 +1,4 @@
 import { ClassLevel, EducationBoard, StudentProfile, SubjectName } from '../types';
-import {
-  ADDITIONAL_CLASS_SUBJECTS,
-  CORE_14_SUBJECTS,
-  SubjectMetaItem,
-} from '../data/classCurriculumConfig';
 import { SYLLABUS_FEATURE_FLAGS } from '../data/verifiedSyllabus/syllabusFeatureFlags';
 
 /**
@@ -52,25 +47,56 @@ export interface LegacyProgressPreservationSummary {
   subjectProgressKeysCount: number;
 }
 
-const ALL_SUBJECT_META: SubjectMetaItem[] = [
-  ...CORE_14_SUBJECTS,
-  ...ADDITIONAL_CLASS_SUBJECTS,
+const SUBJECT_TOKEN_ENTRY_PAIRS: ReadonlyArray<[SubjectName, string]> = [
+  ['Mathematics', 'MATH'],
+  ['English', 'ENG'],
+  ['Hindi', 'HIN'],
+  ['Marathi', 'MAR'],
+  ['Science', 'SCI'],
+  ['General Knowledge', 'GK'],
+  ['Social Studies', 'SST'],
+  ['History', 'HIS'],
+  ['Geography', 'GEO'],
+  ['Computer Knowledge', 'COMP'],
+  ['Logical Reasoning', 'LOG'],
+  ['Environmental Studies', 'EVS'],
+  ['Moral Education', 'MOR'],
+  ['Vocabulary and Grammar', 'VOC'],
+  ['Drawing and Creative Activities', 'DRAW'],
+  ['Physics', 'PHY'],
+  ['Chemistry', 'CHEM'],
+  ['Biology', 'BIO'],
+  ['Political Science', 'POL'],
+  ['Information Technology', 'IT'],
+  ['Environmental Education', 'ENVED'],
+  ['Physical Education', 'PE'],
+  ['Mathematics – Algebra', 'ALG'],
+  ['Mathematics – Geometry', 'GEOM'],
+  ['Social Science', 'SOC'],
+  ['History & Civics', 'HISCV'],
+  ['Computer Studies', 'CMPST'],
+  ['Computer Applications', 'CMPAP'],
+  ['Economics', 'ECON'],
+  ['Commercial Studies', 'COMM'],
+  ['Sanskrit', 'SKT'],
 ];
 
-function buildSubjectTokenMap(): Record<string, SubjectName> {
+let cachedSubjectTokenMap: Record<string, SubjectName> | null = null;
+
+function getSubjectTokenMap(): Record<string, SubjectName> {
+  if (cachedSubjectTokenMap) return cachedSubjectTokenMap;
   const map: Record<string, SubjectName> = {
     MAT: 'Mathematics',
   };
-  for (const meta of ALL_SUBJECT_META) {
-    const cleanFull = meta.name.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-    const shortUpper = meta.shortCode.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-    map[cleanFull] = meta.name;
-    map[shortUpper] = meta.name;
+  for (const [name, shortCode] of SUBJECT_TOKEN_ENTRY_PAIRS) {
+    const cleanFull = name.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    const shortUpper = shortCode.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    map[cleanFull] = name;
+    map[shortUpper] = name;
   }
+  cachedSubjectTokenMap = map;
   return map;
 }
-
-const SUBJECT_TOKEN_MAP = buildSubjectTokenMap();
 
 function parseBoardToken(token?: string): EducationBoard | undefined {
   if (!token) return undefined;
@@ -95,6 +121,7 @@ export function parseLegacyContentId(rawId: string): ParsedLegacyContentId {
   }
 
   // 1. WS-NEW-{MH|CBSE|ICSE}-C{N}-{SUBJ}-{NUM}
+  const tokenMap = getSubjectTokenMap();
   const wsNewMatch = id.match(/^WS-NEW-(MH|CBSE|ICSE)-(C(?:10|[1-9]))-([A-Z0-9]+)-(\d+)$/i);
   if (wsNewMatch) {
     const rawSubj = wsNewMatch[3].toUpperCase();
@@ -104,7 +131,7 @@ export function parseLegacyContentId(rawId: string): ParsedLegacyContentId {
       isHistoricalPreserved: true,
       board: parseBoardToken(wsNewMatch[1]),
       classLevel: parseClassToken(wsNewMatch[2]),
-      subject: SUBJECT_TOKEN_MAP[rawSubj],
+      subject: tokenMap[rawSubj],
       rawSubjectToken: rawSubj,
     };
   }
@@ -119,7 +146,7 @@ export function parseLegacyContentId(rawId: string): ParsedLegacyContentId {
       isHistoricalPreserved: true,
       board: wsClassicMatch[1] ? parseBoardToken(wsClassicMatch[1]) : 'Maharashtra',
       classLevel: parseClassToken(wsClassicMatch[2]),
-      subject: SUBJECT_TOKEN_MAP[rawSubj],
+      subject: tokenMap[rawSubj],
       rawSubjectToken: rawSubj,
     };
   }
@@ -134,7 +161,7 @@ export function parseLegacyContentId(rawId: string): ParsedLegacyContentId {
       isHistoricalPreserved: true,
       board: vcMatch[1] ? parseBoardToken(vcMatch[1]) : 'Maharashtra',
       classLevel: parseClassToken(vcMatch[2]),
-      subject: SUBJECT_TOKEN_MAP[rawSubj],
+      subject: tokenMap[rawSubj],
       rawSubjectToken: rawSubj,
     };
   }
@@ -160,7 +187,7 @@ export function parseLegacyContentId(rawId: string): ParsedLegacyContentId {
       isHistoricalPreserved: true,
       board: parseBoardToken(libMatch[2]),
       classLevel: parseClassToken(libMatch[3]),
-      subject: SUBJECT_TOKEN_MAP[rawSubj],
+      subject: tokenMap[rawSubj],
       rawSubjectToken: rawSubj,
     };
   }

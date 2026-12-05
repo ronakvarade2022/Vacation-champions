@@ -718,6 +718,9 @@ function buildSocialTechGeneralQuestions(
   });
 }
 
+const MAX_CACHED_CHAPTER_TESTS = 64;
+const chapterTestLruCache = new Map<string, ChapterPracticeTest | null>();
+
 /**
  * Generates a dedicated 10-Question Interactive Chapter Practice Test for ANY chapter
  * across Maharashtra State Board, CBSE, and ICSE (Classes 1 to 10) at zero cost.
@@ -731,6 +734,14 @@ export function getChapterPracticeTest(
   medium?: InstructionMedium,
   useVerifiedPipelineOverride?: boolean
 ): ChapterPracticeTest | null {
+  const cacheKey = `${board}|${classLevel}|${subject}|${chapterNumber}|${chapterTitle || ''}|${medium || 'English'}|${String(useVerifiedPipelineOverride ?? 'auto')}`;
+  if (chapterTestLruCache.has(cacheKey)) {
+    const hit = chapterTestLruCache.get(cacheKey)!;
+    chapterTestLruCache.delete(cacheKey);
+    chapterTestLruCache.set(cacheKey, hit);
+    return hit;
+  }
+
   const chapters = getRichChaptersForSubject(
     board,
     classLevel,
@@ -740,6 +751,7 @@ export function getChapterPracticeTest(
   );
   const useVerifiedPipeline = isVerifiedSyllabusPipelineEnabled(useVerifiedPipelineOverride);
   if (useVerifiedPipeline && chapters.length === 0) {
+    chapterTestLruCache.set(cacheKey, null);
     return null;
   }
 
@@ -801,7 +813,7 @@ export function getChapterPracticeTest(
     );
   }
 
-  return {
+  const built: ChapterPracticeTest = {
     id: idPrefix,
     board,
     classLevel,
@@ -812,4 +824,11 @@ export function getChapterPracticeTest(
     totalMarks: questions.length * 2,
     questions,
   };
+
+  if (chapterTestLruCache.size >= MAX_CACHED_CHAPTER_TESTS) {
+    const oldest = chapterTestLruCache.keys().next().value;
+    if (oldest !== undefined) chapterTestLruCache.delete(oldest);
+  }
+  chapterTestLruCache.set(cacheKey, built);
+  return built;
 }

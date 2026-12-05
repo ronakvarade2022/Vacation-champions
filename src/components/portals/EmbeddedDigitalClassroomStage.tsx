@@ -7,7 +7,6 @@ import {
   getStudyMaterialForChapter,
 } from '../../data/notes/studyMaterialsData';
 import { getChapterPracticeTest } from '../../data/studyLibrary/chapterTestsData';
-import { getExamPapersForSubject } from '../../data/studyLibrary/examPapersData';
 import {
   getVideoLessonsForSubject,
   resolveEffectiveVideoLesson,
@@ -185,18 +184,13 @@ export const EmbeddedDigitalClassroomStage: React.FC<EmbeddedDigitalClassroomSta
     linkedVideoNonce,
   ]);
 
-  const examPapersBundle = useMemo(
-    () => getExamPapersForSubject(board, classLevel, effectiveSubject, medium),
-    [board, classLevel, effectiveSubject, medium]
-  );
-
   const masterChapterPayload = useMemo(
     () =>
       buildMasterChapterSchema({
         chapter: activeChapter,
         chapterTest,
         videoLesson: activeVideoLesson,
-        modelPapers: examPapersBundle.modelPapers,
+        modelPapers: [],
         board,
         classLevel,
         subject: effectiveSubject,
@@ -208,7 +202,6 @@ export const EmbeddedDigitalClassroomStage: React.FC<EmbeddedDigitalClassroomSta
       activeChapter,
       chapterTest,
       activeVideoLesson,
-      examPapersBundle.modelPapers,
       board,
       classLevel,
       effectiveSubject,
