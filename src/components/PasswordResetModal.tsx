@@ -14,6 +14,11 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { verifyFirebasePasswordResetCode } from '../services/firebase';
+import {
+  ADMIN_MIN_PASSWORD_LENGTH,
+  getPasswordStrengthInfo,
+  isAuthorizedAdminEmail,
+} from '../utils/adminPasswordAuth';
 
 interface PasswordResetModalProps {
   isOpen: boolean;
@@ -78,16 +83,21 @@ export const PasswordResetModal: React.FC<PasswordResetModalProps> = ({
 
   if (!isOpen) return null;
 
-  const matchedStudent = verifiedEmail
-    ? studentsList.find((s) => s.email.trim().toLowerCase() === verifiedEmail.trim().toLowerCase())
-    : undefined;
+  const isAdminAccount = isAuthorizedAdminEmail(verifiedEmail);
+  const minPasswordLen = isAdminAccount ? ADMIN_MIN_PASSWORD_LENGTH : 6;
+  const passwordStrength = isAdminAccount && newPassword ? getPasswordStrengthInfo(newPassword) : null;
+
+  const matchedStudent =
+    !isAdminAccount && verifiedEmail
+      ? studentsList.find((s) => s.email.trim().toLowerCase() === verifiedEmail.trim().toLowerCase())
+      : undefined;
 
   const handleResetSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
 
-    if (newPassword.length < 6) {
-      setFormError('Your new password must be at least 6 characters long.');
+    if (newPassword.length < minPasswordLen) {
+      setFormError(`Your new password must be at least ${minPasswordLen} characters long.`);
       return;
     }
 
@@ -105,6 +115,8 @@ export const PasswordResetModal: React.FC<PasswordResetModalProps> = ({
       return;
     }
 
+    setNewPassword('');
+    setConfirmPassword('');
     setResetSuccessMessage(result.message);
   };
 
@@ -117,7 +129,13 @@ export const PasswordResetModal: React.FC<PasswordResetModalProps> = ({
         className="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-indigo-100 my-6 animate-in fade-in zoom-in-95 duration-200"
       >
         {/* Header */}
-        <div className="bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 p-5 sm:p-6 text-white relative">
+        <div
+          className={`p-5 sm:p-6 text-white relative ${
+            isAdminAccount
+              ? 'bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900'
+              : 'bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600'
+          }`}
+        >
           <button
             type="button"
             onClick={onClose}
@@ -127,11 +145,16 @@ export const PasswordResetModal: React.FC<PasswordResetModalProps> = ({
             <X className="w-5 h-5" />
           </button>
           <div className="flex items-center gap-2 text-amber-300 text-xs font-bold uppercase tracking-wider mb-1">
-            <KeyRound className="w-4 h-4" /> Firebase Authentication Security
+            <KeyRound className="w-4 h-4" />{' '}
+            {isAdminAccount ? 'Admin Portal Security Recovery' : 'Firebase Authentication Security'}
           </div>
-          <h2 className="text-xl sm:text-2xl font-black">Create New Password</h2>
+          <h2 className="text-xl sm:text-2xl font-black">
+            {isAdminAccount ? 'Create New Admin Password' : 'Create New Password'}
+          </h2>
           <p className="text-indigo-100 text-xs sm:text-sm mt-1">
-            Securely update your password while keeping your account and progress intact
+            {isAdminAccount
+              ? 'Set a new secure administrator password while keeping your admin permissions intact'
+              : 'Securely update your password while keeping your account and progress intact'}
           </p>
         </div>
 
@@ -157,20 +180,25 @@ export const PasswordResetModal: React.FC<PasswordResetModalProps> = ({
               <div className="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-100 text-xs text-indigo-950 space-y-1">
                 <p className="font-bold flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-indigo-600 shrink-0" />
-                  Existing Account Preserved
+                  {isAdminAccount ? 'Existing Admin Account Preserved' : 'Existing Account Preserved'}
                 </p>
                 <p className="text-[11px] text-slate-600 leading-relaxed">
-                  No new account was created. Your subscription plan, payment history, badges, and
-                  saved learning progress are untouched.
+                  {isAdminAccount
+                    ? 'No new admin account was created. Your existing Master Admin Portal access, Firestore permissions, and platform settings remain untouched.'
+                    : 'No new account was created. Your subscription plan, payment history, badges, and saved learning progress are untouched.'}
                 </p>
               </div>
 
               <button
                 type="button"
                 onClick={() => onProceedToLogin(verifiedEmail)}
-                className="w-full py-3.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-bold rounded-xl shadow-lg shadow-indigo-200 flex items-center justify-center gap-2 transition-all cursor-pointer"
+                className={`w-full py-3.5 text-white font-bold rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                  isAdminAccount
+                    ? 'bg-slate-900 hover:bg-slate-800'
+                    : 'bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 shadow-indigo-200'
+                }`}
               >
-                <span>Log In with New Password</span>
+                <span>{isAdminAccount ? 'Sign In to Admin Portal' : 'Log In with New Password'}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -201,6 +229,11 @@ export const PasswordResetModal: React.FC<PasswordResetModalProps> = ({
                   <Mail className="w-4 h-4 text-indigo-600 shrink-0" />
                   <span className="truncate">{verifiedEmail}</span>
                 </div>
+                {isAdminAccount && (
+                  <p className="text-[11px] text-emerald-700 font-semibold">
+                    ✓ Authorized Administrator Account Verified • Admin permissions preserved
+                  </p>
+                )}
                 {matchedStudent && (
                   <p className="text-[11px] text-emerald-700 font-semibold">
                     ✓ Verified Student: {matchedStudent.name} ({matchedStudent.classLevel}) • Plan,
@@ -226,18 +259,37 @@ export const PasswordResetModal: React.FC<PasswordResetModalProps> = ({
                     type={showPassword ? 'text' : 'password'}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Minimum 6 characters"
+                    placeholder={`Minimum ${minPasswordLen} characters`}
+                    autoComplete="new-password"
                     className="w-full pl-10 pr-10 py-3 rounded-xl border border-slate-200 focus:border-indigo-600 focus:outline-none text-sm font-medium"
                     required
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
+                {passwordStrength && (
+                  <div className="mt-2 space-y-1">
+                    <div className="flex gap-1 h-1.5">
+                      {[1, 2, 3, 4].map((step) => (
+                        <div
+                          key={step}
+                          className={`flex-1 rounded-full ${
+                            passwordStrength.score >= step ? passwordStrength.barColor : 'bg-slate-200'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <p className={`text-[11px] font-bold ${passwordStrength.textColor}`}>
+                      Password strength: {passwordStrength.label}
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div>
@@ -251,6 +303,7 @@ export const PasswordResetModal: React.FC<PasswordResetModalProps> = ({
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Re-enter your new password"
+                    autoComplete="new-password"
                     className="w-full pl-10 pr-10 py-3 rounded-xl border border-slate-200 focus:border-indigo-600 focus:outline-none text-sm font-medium"
                     required
                   />
@@ -260,7 +313,11 @@ export const PasswordResetModal: React.FC<PasswordResetModalProps> = ({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full py-3.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 disabled:opacity-60 text-white font-bold rounded-xl shadow-lg shadow-indigo-200 transition-all cursor-pointer"
+                className={`w-full py-3.5 disabled:opacity-60 text-white font-bold rounded-xl shadow-lg transition-all cursor-pointer ${
+                  isAdminAccount
+                    ? 'bg-slate-900 hover:bg-slate-800'
+                    : 'bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 shadow-indigo-200'
+                }`}
               >
                 {isSubmitting ? 'Updating Password...' : 'Save New Password'}
               </button>

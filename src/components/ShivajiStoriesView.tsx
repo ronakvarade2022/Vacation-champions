@@ -8,6 +8,8 @@ import {
   READING_SPEED_OPTIONS,
   getReadingSpeedLabel
 } from '../services/speechService';
+import { globalAudioCoordinator } from '../services/globalAudioCoordinator';
+import { AudioVolumeControl } from './AudioVolumeControl';
 import {
   Crown,
   Play,
@@ -182,6 +184,7 @@ export const ShivajiStoriesView: React.FC<ShivajiStoriesViewProps> = ({
     if (!currentStory || isChapterLocked) return;
     const allParas = getFullNarrationParagraphs();
     if (allParas.length === 0) return;
+    globalAudioCoordinator.unlockFromUserGesture();
     speechService.setRate(speechRate);
     speechService.startStoryNarration(
       allParas,
@@ -524,6 +527,8 @@ export const ShivajiStoriesView: React.FC<ShivajiStoriesViewProps> = ({
                       ))}
                     </select>
                   </div>
+
+                  <AudioVolumeControl tone="amber" ariaLabel="Shivaji story volume" />
                 </div>
               </div>
 

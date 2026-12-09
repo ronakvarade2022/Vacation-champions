@@ -48,6 +48,7 @@ interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   defaultTab?: AuthModalTab;
+  initialAdminForgotMode?: boolean;
   initialRegisterRole?: PortalRegisterRole;
   initialEmail?: string;
   initialBoard?: EducationBoard;
@@ -152,6 +153,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
   onClose,
   defaultTab = 'login',
+  initialAdminForgotMode = false,
   initialRegisterRole = 'student',
   initialEmail = '',
   initialBoard,
@@ -170,6 +172,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     loginWithEmail,
     loginAsTeacher,
     loginAsAdmin,
+    requestAdminPasswordReset,
     registerPortalAccount,
     loginPortalAccount,
     recoverAccount,
@@ -256,9 +259,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     message?: string;
   }>({ checked: false, valid: false });
 
-  // Admin Login State
+  // Admin Login & Admin Forgot Password State
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
+  const [showAdminPassword, setShowAdminPassword] = useState(false);
+  const [adminForgotMode, setAdminForgotMode] = useState(false);
+  const [adminResetEmail, setAdminResetEmail] = useState('');
+  const [adminResetSentCount, setAdminResetSentCount] = useState(0);
 
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -282,6 +289,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   useEffect(() => {
     setTab(defaultTab);
+    setAdminForgotMode(defaultTab === 'admin' && Boolean(initialAdminForgotMode));
+    setAdminResetSentCount(0);
+    setAdminPassword('');
+    setShowAdminPassword(false);
     if (defaultTab === 'teacher') {
       setRegRoleType('teacher');
       setRegAvatar('👩‍🏫');
@@ -292,6 +303,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     if (initialEmail) {
       setLoginEmail(initialEmail);
       setResetEmail(initialEmail);
+      if (defaultTab === 'admin') {
+        setAdminEmail(initialEmail);
+        setAdminResetEmail(initialEmail);
+      }
     }
     if (initialBoard) {
       setRegBoard(initialBoard);
@@ -307,7 +322,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setSuccessMsg('');
     setExistingAccountMatch(null);
     setExistingAccountPassword('');
-  }, [defaultTab, initialRegisterRole, initialEmail, initialBoard, initialClass, isOpen, sessionSecurityNotice]);
+  }, [
+    defaultTab,
+    initialAdminForgotMode,
+    initialRegisterRole,
+    initialEmail,
+    initialBoard,
+    initialClass,
+    isOpen,
+    sessionSecurityNotice,
+  ]);
 
   // Live detect if Mobile + Email match an existing student/teacher account (for seamless multi-board & multi-class addition)
   useEffect(() => {
@@ -1150,6 +1174,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     e.preventDefault();
     if (isSubmittingRef.current) return;
     setError('');
+    setSuccessMsg('');
     isSubmittingRef.current = true;
     setIsLoading(true);
     try {
@@ -1158,9 +1183,35 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setError(res.message);
         return;
       }
+      setAdminPassword('');
       onSuccess?.();
       onPortalAuthSuccess?.('admin');
       onClose();
+    } finally {
+      isSubmittingRef.current = false;
+      setIsLoading(false);
+    }
+  };
+
+  // --- 6b. Admin Forgot Password ---
+  const handleAdminForgotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSubmittingRef.current) return;
+    setError('');
+    setSuccessMsg('');
+    isSubmittingRef.current = true;
+    setIsLoading(true);
+    try {
+      const res = await requestAdminPasswordReset(adminResetEmail);
+      if (!res.success) {
+        setError(res.message);
+        return;
+      }
+      setAdminResetSentCount((prev) => prev + 1);
+      setSuccessMsg(res.message);
+      if (res.email) {
+        setAdminEmail(res.email);
+      }
     } finally {
       isSubmittingRef.current = false;
       setIsLoading(false);
@@ -1305,6 +1356,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               ? activePortalMeta.registerHeading
               : tab === 'forgot'
               ? `${activePortalMeta.portalName} Password Reset`
+              : tab === 'admin' && adminForgotMode
+              ? 'Admin Portal Password Reset'
               : tab === 'admin'
               ? 'Platform Admin Console'
               : activePortalMeta.loginHeading}
@@ -1314,6 +1367,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               ? activePortalMeta.registerInstruction
               : tab === 'forgot'
               ? 'Enter your registered email address to receive a secure password reset link.'
+              : tab === 'admin' && adminForgotMode
+              ? 'Enter your registered administrator email to receive a secure Firebase password reset link.'
               : tab === 'admin'
               ? 'Authorized Administrator sign-in to manage platform settings.'
               : activePortalMeta.loginInstruction}
@@ -2829,13 +2884,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           )}
 
           {/* ==================== ADMIN TAB ==================== */}
-          {tab === 'admin' && (
+          {tab === 'admin' && !adminForgotMode && (
             <form onSubmit={handleAdminSubmit} className="space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     setTab('login');
+                    setAdminForgotMode(false);
+                    setAdminPassword('');
                     setError('');
                     setSuccessMsg('');
                   }}
@@ -2854,27 +2911,43 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                   Authorized Administrator Email
                 </label>
-                <input
-                  type="email"
-                  value={adminEmail}
-                  onChange={(e) => setAdminEmail(e.target.value)}
-                  placeholder="Enter authorized administrator email"
-                  className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-slate-900 focus:outline-none text-sm"
-                  required
-                />
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    value={adminEmail}
+                    onChange={(e) => setAdminEmail(e.target.value)}
+                    placeholder="Enter authorized administrator email"
+                    autoComplete="username"
+                    className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 focus:border-slate-900 focus:outline-none text-sm"
+                    required
+                  />
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                   Admin Password
                 </label>
-                <input
-                  type="password"
-                  value={adminPassword}
-                  onChange={(e) => setAdminPassword(e.target.value)}
-                  placeholder="Enter admin password"
-                  className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-slate-900 focus:outline-none text-sm"
-                  required
-                />
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type={showAdminPassword ? 'text' : 'password'}
+                    value={adminPassword}
+                    onChange={(e) => setAdminPassword(e.target.value)}
+                    placeholder="Enter admin password"
+                    autoComplete="current-password"
+                    className="w-full pl-10 pr-10 py-3 rounded-xl border border-slate-200 focus:border-slate-900 focus:outline-none text-sm"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowAdminPassword((prev) => !prev)}
+                    aria-label={showAdminPassword ? 'Hide admin password' : 'Show admin password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    {showAdminPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
               <button
                 type="submit"
@@ -2884,6 +2957,102 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <ShieldCheck className="w-4 h-4 text-amber-300" />
                 <span>{isLoading ? 'Verifying Admin...' : 'Unlock Admin Dashboard'}</span>
               </button>
+
+              <div className="pt-2 border-t border-slate-100 text-center">
+                <button
+                  type="button"
+                  data-testid="admin-forgot-password-link"
+                  onClick={() => {
+                    setAdminResetEmail(adminEmail.trim());
+                    setAdminPassword('');
+                    setAdminResetSentCount(0);
+                    setError('');
+                    setSuccessMsg('');
+                    setAdminForgotMode(true);
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 text-sm font-bold text-indigo-700 hover:text-indigo-900 hover:underline cursor-pointer py-1"
+                >
+                  <KeyRound className="w-4 h-4" />
+                  <span>Forgot Password?</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* ==================== ADMIN FORGOT PASSWORD VIEW ==================== */}
+          {tab === 'admin' && adminForgotMode && (
+            <form onSubmit={handleAdminForgotSubmit} className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdminForgotMode(false);
+                    setError('');
+                    setSuccessMsg('');
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 hover:underline cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Back to Admin Login</span>
+                </button>
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-900 text-amber-300 text-[10px] font-black uppercase">
+                  <KeyRound className="w-3 h-3" />
+                  <span>Admin Recovery</span>
+                </span>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
+                <p className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-indigo-600 shrink-0" />
+                  <span>Reset Administrator Password</span>
+                </p>
+                <p className="text-[11px] text-slate-600 leading-relaxed">
+                  Enter your registered administrator email address. Firebase Authentication will
+                  send a secure password reset link so you can create a new password while keeping
+                  your existing admin account and permissions intact.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                  Registered Administrator Email
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    value={adminResetEmail}
+                    onChange={(e) => setAdminResetEmail(e.target.value)}
+                    placeholder="Enter registered administrator email"
+                    autoComplete="email"
+                    className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 focus:border-slate-900 focus:outline-none text-sm"
+                    required
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={isLoading}
+                data-testid="admin-send-reset-email-btn"
+                className="w-full py-3.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-bold rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Mail className="w-4 h-4 text-amber-300" />
+                <span>
+                  {isLoading
+                    ? 'Sending Reset Email...'
+                    : adminResetSentCount > 0
+                    ? 'Resend Password Reset Email'
+                    : 'Send Password Reset Email'}
+                </span>
+              </button>
+
+              {adminResetSentCount > 0 && (
+                <p className="text-[11px] text-slate-500 text-center leading-relaxed">
+                  Open the link from Firebase Authentication in your inbox to create and confirm
+                  your new password, then return here to sign in.
+                </p>
+              )}
             </form>
           )}
 

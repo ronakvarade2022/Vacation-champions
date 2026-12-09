@@ -7,6 +7,7 @@ import { WhatsAppChannelButton } from './components/WhatsAppChannelButton';
 import { SectionLoadingFallback } from './components/SectionLoadingFallback';
 import { EXAM_RETURN_TO_DASHBOARD_EVENT } from './hooks/useExamFullscreen';
 import { speechService } from './services/speechService';
+import { globalAudioCoordinator } from './services/globalAudioCoordinator';
 import { lazyWithRetry, sanitizeDiagnosticErrorMessage } from './utils/lazyWithRetry';
 import {
   useSmartTvNavigation,
@@ -15,6 +16,7 @@ import {
   safeLocalStorageRemove,
   isSmartTvOrSingleWindowBrowser,
 } from './utils/smartTvCompatibility';
+import { isAuthorizedAdminEmail } from './utils/adminPasswordAuth';
 
 const HelpSupportAssistant = lazyWithRetry(() =>
   import('./components/HelpSupportAssistant').then((m) => ({
@@ -411,6 +413,7 @@ const AppContent: React.FC = () => {
   const [quizInitialLevel, setQuizInitialLevel] = useState<QuizLevel | undefined>(undefined);
   const [isAuthOpen, setIsAuthOpen] = useState<boolean>(false);
   const [authDefaultTab, setAuthDefaultTab] = useState<AuthModalTab>('login');
+  const [authInitialAdminForgotMode, setAuthInitialAdminForgotMode] = useState<boolean>(false);
   const [authInitialRegisterRole, setAuthInitialRegisterRole] = useState<PortalRegisterRole>('student');
   const [authInitialEmail, setAuthInitialEmail] = useState<string>('');
   const [capturedReferralCode, setCapturedReferralCode] = useState<string>(() => {
@@ -754,6 +757,7 @@ const AppContent: React.FC = () => {
       const mode = params.get('mode');
       const oobCode = params.get('oobCode');
       const emailParam = params.get('email');
+      const portalParam = params.get('portal');
       const pathname = window.location.pathname.toLowerCase();
       const rawRef = params.get('ref') || params.get('referral');
 
@@ -840,6 +844,16 @@ const AppContent: React.FC = () => {
             setCurrentTab('study-materials');
           });
         }
+      } else if (portalParam === 'admin' || (emailParam && isAuthorizedAdminEmail(emailParam))) {
+        if (emailParam) setAuthInitialEmail(emailParam);
+        setAuthDefaultTab('admin');
+        setAuthInitialAdminForgotMode(false);
+        setIsAuthOpen(true);
+        setIsAuthModalOpen(true);
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete('portal');
+        cleanUrl.searchParams.delete('email');
+        window.history.replaceState({}, document.title, cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
       } else if (emailParam) {
         setAuthInitialEmail(emailParam);
       }
@@ -881,6 +895,15 @@ const AppContent: React.FC = () => {
     isAuthOpen ||
     isAuthModalOpen ||
     isHelpDrawerOpen;
+
+  // Install global user-gesture audio unlock once and stop all active audio cleanly on tab navigation
+  useEffect(() => {
+    globalAudioCoordinator.installGlobalAudioUnlock();
+  }, []);
+
+  useEffect(() => {
+    globalAudioCoordinator.stopAllPlatformAudio();
+  }, [currentTab]);
 
   useSmartTvNavigation({
     currentTab,
@@ -3554,6 +3577,7 @@ const AppContent: React.FC = () => {
           <AuthModal
             isOpen={isAuthModalOpen || isAuthOpen}
             defaultTab={authDefaultTab}
+            initialAdminForgotMode={authInitialAdminForgotMode}
             initialRegisterRole={authInitialRegisterRole}
             initialEmail={authInitialEmail}
             initialBoard={publicBoard}
@@ -3589,6 +3613,7 @@ const AppContent: React.FC = () => {
               setIsAuthModalOpen(false);
               setIsAuthOpen(false);
               setAuthDefaultTab('login');
+              setAuthInitialAdminForgotMode(false);
               setAuthInitialRegisterRole('student');
             }}
           />
@@ -3606,14 +3631,25 @@ const AppContent: React.FC = () => {
               setIsResetModalOpen(false);
               clearResetQueryParams();
               if (email) setAuthInitialEmail(email);
-              setAuthDefaultTab('forgot');
+              if (isAuthorizedAdminEmail(email)) {
+                setAuthDefaultTab('admin');
+                setAuthInitialAdminForgotMode(true);
+              } else {
+                setAuthDefaultTab('forgot');
+                setAuthInitialAdminForgotMode(false);
+              }
               setIsAuthModalOpen(true);
             }}
             onProceedToLogin={(email) => {
               setIsResetModalOpen(false);
               clearResetQueryParams();
               if (email) setAuthInitialEmail(email);
-              setAuthDefaultTab('login');
+              if (isAuthorizedAdminEmail(email)) {
+                setAuthDefaultTab('admin');
+              } else {
+                setAuthDefaultTab('login');
+              }
+              setAuthInitialAdminForgotMode(false);
               setIsAuthModalOpen(true);
             }}
           />

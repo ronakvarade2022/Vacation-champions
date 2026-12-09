@@ -765,6 +765,21 @@ export const AdminDashboard: React.FC = () => {
 
           <button
             type="button"
+            data-testid="admin-open-profile-password-btn"
+            onClick={() =>
+              handleJumpToSection({
+                categoryId: 'website_system',
+                subsectionId: 'profile',
+              })
+            }
+            className="px-4 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300 font-extrabold text-xs shadow-md transition-all flex items-center gap-2 cursor-pointer"
+          >
+            <User className="w-4 h-4" />
+            <span>Admin Profile &amp; Password</span>
+          </button>
+
+          <button
+            type="button"
             onClick={handleOpenAddQuestionModal}
             className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-extrabold text-xs shadow-md transition-all flex items-center gap-2 cursor-pointer"
           >

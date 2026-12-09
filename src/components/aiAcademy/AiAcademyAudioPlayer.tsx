@@ -18,6 +18,8 @@ import {
   READING_SPEED_OPTIONS,
   type SpeechParagraphState,
 } from '../../services/speechService';
+import { globalAudioCoordinator } from '../../services/globalAudioCoordinator';
+import { AudioVolumeControl } from '../AudioVolumeControl';
 import type {
   AcademyLanguage,
   AcademyNarrationSegment,
@@ -271,20 +273,10 @@ export const AiAcademyAudioPlayer: React.FC<AiAcademyAudioPlayerProps> = ({
     async (startIdx: number = 0) => {
       if (segments.length === 0) return;
 
+      globalAudioCoordinator.unlockFromUserGesture();
+
       const currentSession = `${lessonId}-${selectedLanguage}`;
       if (!speechService.isSupported()) {
-        setReaderMode('guided-text');
-        setFallbackNotice(copy.voiceUnavailableFallback);
-        startGuidedFromIndex(startIdx);
-        return;
-      }
-
-      // Check voice availability after async load
-      await speechService.ensureVoicesLoaded(selectedLanguage);
-      if (!isMountedRef.current || sessionKeyRef.current !== currentSession) return;
-
-      const availability = speechService.getVoiceAvailabilityInfo(selectedLanguage);
-      if (!availability.voice && !availability.hasOSFallback) {
         setReaderMode('guided-text');
         setFallbackNotice(copy.voiceUnavailableFallback);
         startGuidedFromIndex(startIdx);
@@ -656,6 +648,8 @@ export const AiAcademyAudioPlayer: React.FC<AiAcademyAudioPlayerProps> = ({
             </option>
           ))}
         </select>
+
+        <AudioVolumeControl compact tone="indigo" ariaLabel="Lesson audio volume" />
 
         {isSpeechSupported && (
           <button

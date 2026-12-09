@@ -1136,6 +1136,9 @@ export const ChapterPresentationPlayer: React.FC<ChapterPresentationPlayerProps>
     const textBlocks = [currentSlide.title, ...currentSlide.bullets];
     void speechService.startStoryNarration(textBlocks, getSpeechLang(), (st) => {
       setAudioState(st);
+      if (st.error) {
+        setAudioUnavailableMsg(st.error);
+      }
     });
   };
 

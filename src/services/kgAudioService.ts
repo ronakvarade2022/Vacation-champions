@@ -6,6 +6,7 @@
 // 3. Full beginning-to-end line/sentence sequence playback with active segment callbacks, Pause/Resume, and Replay
 
 import { speechService } from './speechService';
+import { globalAudioCoordinator } from './globalAudioCoordinator';
 import {
   kgSingingRhymeEngine,
   type KgRhymePlayMode,
@@ -65,27 +66,57 @@ interface ActiveSequenceSession {
 
 class KgAudioEngine {
   private activeHtmlAudio: HTMLAudioElement | null = null;
-  private audioCtx: AudioContext | null = null;
   private playbackSequenceId = 0;
   private lastRequest: { text: string; options?: Omit<KgAudioPlayOptions, 'callbacks'> } | null = null;
   private activeSequence: ActiveSequenceSession | null = null;
 
-  private getAudioContext(): AudioContext | null {
-    if (typeof window === 'undefined') return null;
-    try {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return null;
-      if (!this.audioCtx) {
-        this.audioCtx = new AudioCtx();
+  constructor() {
+    globalAudioCoordinator.registerEngine('kg-audio', () => {
+      this.stopOwnAudioOnly();
+    });
+  }
+
+  public setVolume(vol: number): number {
+    return globalAudioCoordinator.setMasterVolume(vol);
+  }
+
+  public getVolume(): number {
+    return globalAudioCoordinator.getEffectiveVolume();
+  }
+
+  public setSequenceRate(nextRate: number): void {
+    const clamped = Math.max(0.6, Math.min(1.5, nextRate));
+    if (this.activeSequence) {
+      this.activeSequence.rate = clamped;
+    }
+    if (this.activeHtmlAudio) {
+      try {
+        this.activeHtmlAudio.playbackRate = clamped;
+      } catch {
+        // Ignore
       }
-      if (this.audioCtx.state === 'suspended') {
-        void this.audioCtx.resume().catch(() => {});
+    }
+    speechService.setRate(clamped);
+  }
+
+  private stopOwnAudioOnly(): void {
+    this.playbackSequenceId++;
+    if (this.activeSequence && this.activeSequence.status !== 'completed') {
+      this.activeSequence.status = 'stopped';
+      this.activeSequence.options.onStateChange?.('stopped');
+    }
+    this.activeSequence = null;
+
+    if (this.activeHtmlAudio) {
+      try {
+        this.activeHtmlAudio.onended = null;
+        this.activeHtmlAudio.onerror = null;
+        this.activeHtmlAudio.pause();
+        this.activeHtmlAudio.currentTime = 0;
+      } catch {
+        // Ignore cleanup errors
       }
-      return this.audioCtx;
-    } catch {
-      return null;
+      this.activeHtmlAudio = null;
     }
   }
 
@@ -160,36 +191,12 @@ class KgAudioEngine {
   }
 
   public stopAll(): void {
-    this.playbackSequenceId++;
+    this.stopOwnAudioOnly();
     kgSingingRhymeEngine.stop();
-    if (this.activeSequence && this.activeSequence.status !== 'completed') {
-      this.activeSequence.status = 'stopped';
-      this.activeSequence.options.onStateChange?.('stopped');
-    }
-    this.activeSequence = null;
-
-    if (this.activeHtmlAudio) {
-      try {
-        this.activeHtmlAudio.onended = null;
-        this.activeHtmlAudio.onerror = null;
-        this.activeHtmlAudio.pause();
-        this.activeHtmlAudio.currentTime = 0;
-      } catch {
-        // Ignore cleanup errors
-      }
-      this.activeHtmlAudio = null;
-    }
     try {
       speechService.stop();
     } catch {
       // Ignore speech cleanup errors
-    }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // Ignore
-      }
     }
   }
 
@@ -221,9 +228,11 @@ class KgAudioEngine {
   }
 
   public async resumeSequence(): Promise<boolean> {
+    globalAudioCoordinator.unlockFromUserGesture();
     if (!this.activeSequence || this.activeSequence.status !== 'paused') {
       return false;
     }
+    globalAudioCoordinator.claimActiveAudio('kg-audio');
     const session = this.activeSequence;
     const seq = ++this.playbackSequenceId;
     session.status = 'playing';
@@ -231,6 +240,7 @@ class KgAudioEngine {
 
     if (session.mode === 'custom-full' && this.activeHtmlAudio) {
       try {
+        this.activeHtmlAudio.volume = globalAudioCoordinator.getEffectiveVolume();
         await this.activeHtmlAudio.play();
         return true;
       } catch (err) {
@@ -238,7 +248,7 @@ class KgAudioEngine {
           session.status = 'stopped';
           session.options.onStateChange?.('stopped');
           session.options.onError?.(
-            err instanceof Error ? err.message : 'Unable to resume audio playback.'
+            err instanceof Error ? err.message : 'Unable to resume audio playback. Please tap Play again.'
           );
         }
         return false;
@@ -282,6 +292,9 @@ class KgAudioEngine {
     onComplete?: (completedNaturally: boolean) => void;
     onError?: (reason: string) => void;
   }): Promise<{ started: boolean; usingStudioAudio: boolean; voiceSingActive: boolean }> {
+    // Synchronously unlock Web Audio & SpeechSynthesis inside the click / TV remote OK gesture
+    globalAudioCoordinator.unlockFromUserGesture();
+
     const customFullUrl = (params.customFullAudioUrl || '').trim();
     if (customFullUrl) {
       const seqRes = await this.playSequence(
@@ -289,6 +302,7 @@ class KgAudioEngine {
         {
           lang: params.lang,
           customFullAudioUrl: customFullUrl,
+          rate: params.rateMultiplier || 1.0,
           onSegmentChange: params.onLineChange,
           onStateChange: params.onStateChange,
           onComplete: params.onComplete,
@@ -301,15 +315,20 @@ class KgAudioEngine {
     }
 
     this.stopAll();
-    const mappedLang =
-      params.lang === 'mr-IN' ? 'Marathi' : params.lang === 'hi-IN' ? 'Hindi' : 'English';
-    try {
-      await speechService.ensureVoicesLoaded(mappedLang);
-    } catch {
-      // Non-fatal: musical singing melody always plays cleanly
-    }
+    // Inspect voices synchronously without stalling the user gesture!
+    speechService.loadVoices();
     const inspection = this.inspectBrowserVoice(params.lang);
     const canSpeakLyrics = inspection.canSpeakCleanly && params.mode === 'sing_along';
+
+    const audioCheck = await globalAudioCoordinator.ensureAudioContextRunning();
+    if (!audioCheck.ctx || audioCheck.state !== 'running') {
+      params.onStateChange?.('stopped');
+      params.onError?.(
+        audioCheck.error ||
+          'Musical audio could not start because the browser audio engine is paused. Please tap Sing Rhyme (or press OK on your TV remote) again.'
+      );
+      return { started: false, usingStudioAudio: false, voiceSingActive: false };
+    }
 
     void kgSingingRhymeEngine.playRhyme({
       rhymeId: params.rhymeId,
@@ -324,6 +343,7 @@ class KgAudioEngine {
       onBeatTick: params.onBeatTick,
       onStateChange: (st) => params.onStateChange?.(st as KgPlaybackStatus),
       onComplete: params.onComplete,
+      onError: params.onError,
     });
 
     return { started: true, usingStudioAudio: false, voiceSingActive: canSpeakLyrics };
@@ -342,19 +362,15 @@ class KgAudioEngine {
     onBeatTick?: (beatIdx: number) => void;
     onStateChange?: (state: KgPlaybackStatus) => void;
     onComplete?: (completedNaturally: boolean) => void;
-  }): Promise<void> {
+    onError?: (reason: string) => void;
+  }): Promise<boolean> {
+    globalAudioCoordinator.unlockFromUserGesture();
     this.stopAll();
-    const mappedLang =
-      params.lang === 'mr-IN' ? 'Marathi' : params.lang === 'hi-IN' ? 'Hindi' : 'English';
-    try {
-      await speechService.ensureVoicesLoaded(mappedLang);
-    } catch {
-      // Non-fatal
-    }
+    speechService.loadVoices();
     const inspection = this.inspectBrowserVoice(params.lang);
     const canSpeakLyrics = inspection.canSpeakCleanly && params.mode === 'sing_along';
 
-    void kgSingingRhymeEngine.playSingleLine({
+    return kgSingingRhymeEngine.playSingleLine({
       rhymeId: params.rhymeId,
       melodyPresetId: params.melodyPresetId,
       lang: params.lang,
@@ -368,6 +384,7 @@ class KgAudioEngine {
       onBeatTick: params.onBeatTick,
       onStateChange: (st) => params.onStateChange?.(st as KgPlaybackStatus),
       onComplete: params.onComplete,
+      onError: params.onError,
     });
   }
 
@@ -379,6 +396,7 @@ class KgAudioEngine {
   }
 
   public async resumeSingingRhyme(): Promise<boolean> {
+    globalAudioCoordinator.unlockFromUserGesture();
     if (kgSingingRhymeEngine.getStatus() === 'paused') {
       return kgSingingRhymeEngine.resume();
     }
@@ -398,6 +416,8 @@ class KgAudioEngine {
     mode: 'custom-audio' | 'speech-synthesis' | 'needs-verified-audio' | 'unavailable';
     notice?: string;
   }> {
+    globalAudioCoordinator.unlockFromUserGesture();
+    globalAudioCoordinator.claimActiveAudio('kg-audio');
     this.stopAll();
     const seq = this.playbackSequenceId;
     const cleanSegments = segments
@@ -409,7 +429,7 @@ class KgAudioEngine {
       .filter((s) => s.text.length > 0 || Boolean(s.audioUrl));
 
     const customFullUrl = (options.customFullAudioUrl || '').trim();
-    const rate = typeof options.rate === 'number' ? Math.max(0.6, Math.min(1.25, options.rate)) : 0.86;
+    const rate = typeof options.rate === 'number' ? Math.max(0.6, Math.min(1.5, options.rate)) : 0.86;
 
     if (!customFullUrl && cleanSegments.length === 0) {
       options.onStateChange?.('stopped');
@@ -428,45 +448,43 @@ class KgAudioEngine {
 
     // 1. Prefer full admin-uploaded custom audio clip (guaranteed authentic voice)
     if (customFullUrl && typeof Audio !== 'undefined') {
-      try {
-        const audio = new Audio(customFullUrl);
-        this.activeHtmlAudio = audio;
-        options.onSegmentChange?.(0);
-        options.onStateChange?.('playing');
-
-        audio.onended = () => {
+      options.onSegmentChange?.(0);
+      options.onStateChange?.('playing');
+      const loaded = await globalAudioCoordinator.loadAndPlayHtmlAudio(customFullUrl, {
+        playbackRate: rate,
+        onEnded: () => {
           if (this.activeSequence !== session) return;
           this.activeHtmlAudio = null;
           session.status = 'completed';
           this.activeSequence = null;
           options.onStateChange?.('completed');
           options.onComplete?.(true);
-        };
-        audio.onerror = () => {
+        },
+        onError: (errMsg) => {
           if (this.activeSequence !== session) return;
           this.activeHtmlAudio = null;
           session.status = 'stopped';
           this.activeSequence = null;
           options.onStateChange?.('stopped');
-          options.onError?.('Custom audio clip failed to play.');
+          options.onError?.(errMsg);
           options.onComplete?.(false);
-        };
-
-        await audio.play();
-        return { started: true, mode: 'custom-audio' };
-      } catch {
-        if (seq !== this.playbackSequenceId) {
-          return { started: false, mode: 'unavailable' };
-        }
-        // Cleanly fall through to segmented playback if custom audio element failed
-        session.mode = 'segments';
+        },
+      });
+      if (seq !== this.playbackSequenceId) {
+        return { started: false, mode: 'unavailable' };
       }
+      if (loaded.started && loaded.audio) {
+        this.activeHtmlAudio = loaded.audio;
+        return { started: true, mode: 'custom-audio' };
+      }
+      // Cleanly fall through to segmented playback if custom audio element failed
+      session.mode = 'segments';
     }
 
     const anySegmentHasCustomAudio = cleanSegments.some((s) => Boolean(s.audioUrl));
     if (!anySegmentHasCustomAudio) {
       if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-        const msg = 'Speech playback requires browser speech or an uploaded Admin audio clip.';
+        const msg = 'Voice narration requires browser speech or an uploaded audio clip on this TV/device.';
         session.status = 'stopped';
         this.activeSequence = null;
         options.onStateChange?.('stopped');
@@ -475,7 +493,11 @@ class KgAudioEngine {
       }
       const mappedLang =
         options.lang === 'mr-IN' ? 'Marathi' : options.lang === 'hi-IN' ? 'Hindi' : 'English';
-      await speechService.ensureVoicesLoaded(mappedLang);
+      speechService.loadVoices();
+      const diag = globalAudioCoordinator.getDiagnostics();
+      if (diag.speechVoiceCount === 0 && !diag.isSmartTv) {
+        await speechService.ensureVoicesLoaded(mappedLang, 180);
+      }
       if (seq !== this.playbackSequenceId || this.activeSequence !== session) {
         return { started: false, mode: 'unavailable' };
       }
@@ -559,24 +581,43 @@ class KgAudioEngine {
 
   private playSingleCustomClip(url: string, seq: number): Promise<boolean> {
     return new Promise((resolve) => {
-      try {
-        const audio = new Audio(url);
-        this.activeHtmlAudio = audio;
-        let settled = false;
-        const done = (ok: boolean) => {
-          if (settled) return;
-          settled = true;
-          if (this.activeHtmlAudio === audio) {
+      let settled = false;
+      const done = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        resolve(ok);
+      };
+
+      void globalAudioCoordinator
+        .loadAndPlayHtmlAudio(url, {
+          playbackRate: this.activeSequence?.rate || 1.0,
+          onEnded: () => {
             this.activeHtmlAudio = null;
+            done(seq === this.playbackSequenceId);
+          },
+          onError: (errMsg) => {
+            this.activeHtmlAudio = null;
+            this.activeSequence?.options.onError?.(errMsg);
+            done(false);
+          },
+        })
+        .then((res) => {
+          if (seq !== this.playbackSequenceId) {
+            if (res.audio) {
+              try {
+                res.audio.pause();
+              } catch {}
+            }
+            done(false);
+            return;
           }
-          resolve(ok);
-        };
-        audio.onended = () => done(seq === this.playbackSequenceId);
-        audio.onerror = () => done(false);
-        audio.play().catch(() => done(false));
-      } catch {
-        resolve(false);
-      }
+          if (res.started && res.audio) {
+            this.activeHtmlAudio = res.audio;
+          } else {
+            done(false);
+          }
+        })
+        .catch(() => done(false));
     });
   }
 
@@ -597,6 +638,7 @@ class KgAudioEngine {
       void speechService
         .speakSimpleText(text, lang, {
           rate,
+          allowConcurrentMusic: true,
           onState: (info) => {
             if (seq !== this.playbackSequenceId) {
               done(false);
@@ -632,12 +674,14 @@ class KgAudioEngine {
     mode: 'custom-audio' | 'speech-synthesis' | 'needs-verified-audio' | 'unavailable';
     notice?: string;
   }> {
+    globalAudioCoordinator.unlockFromUserGesture();
+    globalAudioCoordinator.claimActiveAudio('kg-audio');
     this.stopAll();
     const seq = this.playbackSequenceId;
     const customUrl = (options?.customAudioUrl || '').trim();
     const cleanText = (text || '').trim();
     const lang: KgAudioLang = options?.lang || 'en-IN';
-    const rate = typeof options?.rate === 'number' ? Math.max(0.6, Math.min(1.35, options.rate)) : 0.85;
+    const rate = typeof options?.rate === 'number' ? Math.max(0.6, Math.min(1.5, options.rate)) : 0.85;
 
     this.lastRequest = {
       text: cleanText,
@@ -650,39 +694,28 @@ class KgAudioEngine {
     };
 
     if (customUrl && typeof Audio !== 'undefined') {
-      try {
-        const audio = new Audio(customUrl);
-        this.activeHtmlAudio = audio;
-        options?.callbacks?.onStart?.();
-
-        const played = await new Promise<boolean>((resolve) => {
-          let settled = false;
-          const finish = (ok: boolean, errMsg?: string) => {
-            if (settled) return;
-            settled = true;
-            if (seq === this.playbackSequenceId) {
-              this.activeHtmlAudio = null;
-              if (ok) {
-                options?.callbacks?.onComplete?.();
-              } else if (errMsg) {
-                options?.callbacks?.onError?.(errMsg);
-              }
-            }
-            resolve(ok);
-          };
-
-          audio.onended = () => finish(true);
-          audio.onerror = () => finish(false, 'Custom audio clip failed to play.');
-          audio.play().catch((err) => {
-            finish(false, err instanceof Error ? err.message : 'Unable to play custom audio.');
-          });
-        });
-
-        if (played) {
-          return { started: true, mode: 'custom-audio' };
-        }
-      } catch {
-        // Fall through cleanly to native voice check
+      options?.callbacks?.onStart?.();
+      const loaded = await globalAudioCoordinator.loadAndPlayHtmlAudio(customUrl, {
+        playbackRate: rate,
+        onEnded: () => {
+          if (seq === this.playbackSequenceId) {
+            this.activeHtmlAudio = null;
+            options?.callbacks?.onComplete?.();
+          }
+        },
+        onError: (errMsg) => {
+          if (seq === this.playbackSequenceId) {
+            this.activeHtmlAudio = null;
+            options?.callbacks?.onError?.(errMsg);
+          }
+        },
+      });
+      if (loaded.started && loaded.audio && seq === this.playbackSequenceId) {
+        this.activeHtmlAudio = loaded.audio;
+        return { started: true, mode: 'custom-audio' };
+      }
+      if (seq !== this.playbackSequenceId) {
+        return { started: false, mode: 'unavailable' };
       }
     }
 
@@ -700,7 +733,11 @@ class KgAudioEngine {
     }
 
     const mappedLang = lang === 'mr-IN' ? 'Marathi' : lang === 'hi-IN' ? 'Hindi' : 'English';
-    await speechService.ensureVoicesLoaded(mappedLang);
+    speechService.loadVoices();
+    const diag = globalAudioCoordinator.getDiagnostics();
+    if (diag.speechVoiceCount === 0 && !diag.isSmartTv) {
+      await speechService.ensureVoicesLoaded(mappedLang, 180);
+    }
     if (seq !== this.playbackSequenceId) {
       return { started: false, mode: 'unavailable' };
     }
@@ -723,6 +760,7 @@ class KgAudioEngine {
       options?.callbacks?.onStart?.();
       const started = await speechService.speakSimpleText(cleanText, lang, {
         rate,
+        allowConcurrentMusic: true,
         onState: (info) => {
           if (seq !== this.playbackSequenceId) return;
           if (info.status === 'completed') {
@@ -747,93 +785,97 @@ class KgAudioEngine {
   }
 
   public playCardFlipSound(): void {
-    const ctx = this.getAudioContext();
-    if (!ctx) return;
-    try {
-      const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(420, now);
-      osc.frequency.exponentialRampToValueAtTime(680, now + 0.08);
-      gain.gain.setValueAtTime(0.08, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.11);
-    } catch {
-      // Ignore audio errors
-    }
+    void globalAudioCoordinator.ensureAudioContextRunning().then(({ ctx, masterGain, state }) => {
+      if (!ctx || !masterGain || state !== 'running') return;
+      try {
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(420, now);
+        osc.frequency.exponentialRampToValueAtTime(680, now + 0.08);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+        osc.connect(gain);
+        gain.connect(masterGain);
+        osc.start(now);
+        osc.stop(now + 0.11);
+      } catch {
+        // Ignore audio errors
+      }
+    });
   }
 
   public playSuccessChime(): void {
-    const ctx = this.getAudioContext();
-    if (!ctx) return;
-    try {
-      const notes = [523.25, 659.25, 783.99];
-      const now = ctx.currentTime;
-      notes.forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'triangle';
-        const start = now + idx * 0.08;
-        osc.frequency.setValueAtTime(freq, start);
-        gain.gain.setValueAtTime(0.12, start);
-        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(start);
-        osc.stop(start + 0.19);
-      });
-    } catch {
-      // Ignore audio errors
-    }
+    void globalAudioCoordinator.ensureAudioContextRunning().then(({ ctx, masterGain, state }) => {
+      if (!ctx || !masterGain || state !== 'running') return;
+      try {
+        const notes = [523.25, 659.25, 783.99];
+        const now = ctx.currentTime;
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          const start = now + idx * 0.08;
+          osc.frequency.setValueAtTime(freq, start);
+          gain.gain.setValueAtTime(0.12, start);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
+          osc.connect(gain);
+          gain.connect(masterGain);
+          osc.start(start);
+          osc.stop(start + 0.19);
+        });
+      } catch {
+        // Ignore audio errors
+      }
+    });
   }
 
   public playTryAgainTone(): void {
-    const ctx = this.getAudioContext();
-    if (!ctx) return;
-    try {
-      const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(320, now);
-      osc.frequency.exponentialRampToValueAtTime(240, now + 0.18);
-      gain.gain.setValueAtTime(0.1, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.22);
-    } catch {
-      // Ignore audio errors
-    }
+    void globalAudioCoordinator.ensureAudioContextRunning().then(({ ctx, masterGain, state }) => {
+      if (!ctx || !masterGain || state !== 'running') return;
+      try {
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(320, now);
+        osc.frequency.exponentialRampToValueAtTime(240, now + 0.18);
+        gain.gain.setValueAtTime(0.1, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        osc.connect(gain);
+        gain.connect(masterGain);
+        osc.start(now);
+        osc.stop(now + 0.22);
+      } catch {
+        // Ignore audio errors
+      }
+    });
   }
 
   public playCelebrationFanfare(): void {
-    const ctx = this.getAudioContext();
-    if (!ctx) return;
-    try {
-      const notes = [523.25, 659.25, 783.99, 1046.5];
-      const now = ctx.currentTime;
-      notes.forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'triangle';
-        const start = now + idx * 0.09;
-        osc.frequency.setValueAtTime(freq, start);
-        gain.gain.setValueAtTime(0.14, start);
-        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(start);
-        osc.stop(start + 0.3);
-      });
-    } catch {
-      // Ignore audio errors
-    }
+    void globalAudioCoordinator.ensureAudioContextRunning().then(({ ctx, masterGain, state }) => {
+      if (!ctx || !masterGain || state !== 'running') return;
+      try {
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        const now = ctx.currentTime;
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          const start = now + idx * 0.09;
+          osc.frequency.setValueAtTime(freq, start);
+          gain.gain.setValueAtTime(0.14, start);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
+          osc.connect(gain);
+          gain.connect(masterGain);
+          osc.start(start);
+          osc.stop(start + 0.3);
+        });
+      } catch {
+        // Ignore audio errors
+      }
+    });
   }
 }
 

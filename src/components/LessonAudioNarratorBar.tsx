@@ -17,6 +17,7 @@ import {
   type SpeechParagraphState,
   type StoryLanguage,
 } from '../services/speechService';
+import { globalAudioCoordinator } from '../services/globalAudioCoordinator';
 
 export interface LessonAudioNarratorBarProps {
   lessonTitle?: string;
@@ -77,11 +78,17 @@ export const LessonAudioNarratorBar: React.FC<LessonAudioNarratorBarProps> = ({
   const [speechState, setSpeechState] = useState<SpeechParagraphState | null>(null);
   const [selectedRate, setSelectedRate] = useState<number>(1.0);
   const [volumePercent, setVolumePercent] = useState<number>(() =>
-    Math.round(speechService.getVolume() * 100)
+    Math.round(globalAudioCoordinator.getEffectiveVolume() * 100)
   );
-  const [lastNonZeroVolume, setLastNonZeroVolume] = useState<number>(100);
   const [showTranscript, setShowTranscript] = useState<boolean>(false);
   const [isThisInstanceActive, setIsThisInstanceActive] = useState<boolean>(false);
+
+  useEffect(() => {
+    setVolumePercent(Math.round(globalAudioCoordinator.getEffectiveVolume() * 100));
+    return globalAudioCoordinator.subscribeVolume((eff) => {
+      setVolumePercent(Math.round(eff * 100));
+    });
+  }, []);
 
   // Stop speech when lesson content or language changes
   useEffect(() => {
@@ -106,6 +113,7 @@ export const LessonAudioNarratorBar: React.FC<LessonAudioNarratorBarProps> = ({
 
   const handlePlayOrResume = () => {
     if (!isSpeechSupported || cleanParagraphs.length === 0) return;
+    globalAudioCoordinator.unlockFromUserGesture();
 
     if (isThisInstanceActive && speechState?.isPaused) {
       speechService.resume();
@@ -182,20 +190,13 @@ export const LessonAudioNarratorBar: React.FC<LessonAudioNarratorBarProps> = ({
 
   const handleVolumeChange = (nextPct: number) => {
     const clamped = Math.max(0, Math.min(100, Math.round(nextPct)));
-    setVolumePercent(clamped);
-    if (clamped > 0) {
-      setLastNonZeroVolume(clamped);
-    }
-    speechService.setVolume(clamped / 100);
+    globalAudioCoordinator.unlockFromUserGesture();
+    globalAudioCoordinator.setMasterVolume(clamped / 100);
   };
 
   const handleToggleMute = () => {
-    if (volumePercent === 0) {
-      handleVolumeChange(lastNonZeroVolume || 100);
-    } else {
-      setLastNonZeroVolume(volumePercent);
-      handleVolumeChange(0);
-    }
+    globalAudioCoordinator.unlockFromUserGesture();
+    globalAudioCoordinator.toggleMute();
   };
 
   if (cleanParagraphs.length === 0) {

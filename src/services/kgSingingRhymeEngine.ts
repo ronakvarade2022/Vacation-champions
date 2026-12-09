@@ -5,6 +5,7 @@
 // Works reliably offline and across Desktop, Mobile, Tablet, and Smart TV browsers.
 
 import { speechService } from './speechService';
+import { globalAudioCoordinator } from './globalAudioCoordinator';
 
 export type KgRhymePlayMode = 'sing_along' | 'musical_lead' | 'karaoke';
 export type KgSingingStatus = 'idle' | 'playing' | 'paused' | 'stopped' | 'completed';
@@ -38,6 +39,7 @@ export interface KgSingingPlayRequest {
   onBeatTick?: (beatIdx: number) => void;
   onStateChange?: (state: KgSingingStatus) => void;
   onComplete?: (completedNaturally: boolean) => void;
+  onError?: (reason: string) => void;
 }
 
 // Helper note constructors for crisp musical readability
@@ -550,7 +552,6 @@ function midiToFreq(midi: number): number {
 }
 
 class KgSingingRhymeEngine {
-  private audioCtx: AudioContext | null = null;
   private activeNodes = new Set<AudioNode>();
   private activeOscillators = new Set<OscillatorNode>();
   private activeTimers = new Set<ReturnType<typeof setTimeout>>();
@@ -560,23 +561,12 @@ class KgSingingRhymeEngine {
   private currentLineIdx = 0;
   private beatCounter = 0;
 
-  private ensureAudioContext(): AudioContext | null {
-    if (typeof window === 'undefined') return null;
-    try {
-      const Ctx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!Ctx) return null;
-      if (!this.audioCtx) {
-        this.audioCtx = new Ctx();
+  constructor() {
+    globalAudioCoordinator.registerEngine('kg-singing', () => {
+      if (this.status === 'playing' || this.status === 'paused') {
+        this.stop();
       }
-      if (this.audioCtx.state === 'suspended') {
-        void this.audioCtx.resume().catch(() => {});
-      }
-      return this.audioCtx;
-    } catch {
-      return null;
-    }
+    });
   }
 
   public getStatus(): KgSingingStatus {
@@ -667,6 +657,7 @@ class KgSingingRhymeEngine {
    */
   private scheduleSungLeadNote(
     ctx: AudioContext,
+    destination: AudioNode,
     midi: number,
     startTime: number,
     durationSec: number,
@@ -704,7 +695,7 @@ class KgSingingRhymeEngine {
       formantFilter.frequency.setValueAtTime(1650, startTime);
       formantFilter.Q.setValueAtTime(1.4, startTime);
 
-      const safePeak = Math.max(0.02, Math.min(0.28, volume));
+      const safePeak = Math.max(0.02, Math.min(0.32, volume));
       const attack = Math.min(0.045, durationSec * 0.22);
       const releaseStart = Math.max(startTime + attack, startTime + durationSec - 0.06);
 
@@ -724,7 +715,7 @@ class KgSingingRhymeEngine {
       oscWarm.connect(warmMix);
       warmMix.connect(formantFilter);
       formantFilter.connect(ampGain);
-      ampGain.connect(ctx.destination);
+      ampGain.connect(destination);
 
       this.activeOscillators.add(oscMain);
       this.activeOscillators.add(oscWarm);
@@ -757,6 +748,7 @@ class KgSingingRhymeEngine {
    */
   private scheduleChordNote(
     ctx: AudioContext,
+    destination: AudioNode,
     midi: number,
     startTime: number,
     durationSec: number,
@@ -773,7 +765,7 @@ class KgSingingRhymeEngine {
       gain.gain.exponentialRampToValueAtTime(0.0001, startTime + durationSec);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(destination);
 
       this.activeOscillators.add(osc);
       this.activeNodes.add(gain);
@@ -793,6 +785,7 @@ class KgSingingRhymeEngine {
    */
   private schedulePercussionHit(
     ctx: AudioContext,
+    destination: AudioNode,
     kind: 'kick' | 'woodblock' | 'clap',
     startTime: number,
     volume: number
@@ -807,7 +800,7 @@ class KgSingingRhymeEngine {
         gain.gain.setValueAtTime(volume, startTime);
         gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.12);
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(destination);
         this.activeOscillators.add(osc);
         this.activeNodes.add(gain);
         osc.start(startTime);
@@ -820,7 +813,7 @@ class KgSingingRhymeEngine {
         gain.gain.setValueAtTime(volume, startTime);
         gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.065);
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(destination);
         this.activeOscillators.add(osc);
         this.activeNodes.add(gain);
         osc.start(startTime);
@@ -833,6 +826,7 @@ class KgSingingRhymeEngine {
 
   private scheduleMusicalPhraseAudio(
     ctx: AudioContext,
+    destination: AudioNode,
     notes: KgSingingNote[],
     chordTriad: number[],
     beatDurationSec: number,
@@ -848,14 +842,14 @@ class KgSingingRhymeEngine {
     // Lead melody volume: prominent in musical_lead or fallback, soft musical guide behind TTS in sing_along, light chime first note in karaoke
     const leadVol =
       mode === 'musical_lead'
-        ? 0.2
+        ? 0.24
         : mode === 'sing_along'
         ? canSpeakLyrics
-          ? 0.09
-          : 0.2
-        : 0.03;
-    const chordVol = mode === 'karaoke' ? 0.085 : 0.065;
-    const drumVol = percussionStyle === 'lullaby' ? 0.035 : 0.06;
+          ? 0.11
+          : 0.24
+        : 0.04;
+    const chordVol = mode === 'karaoke' ? 0.1 : 0.075;
+    const drumVol = percussionStyle === 'lullaby' ? 0.04 : 0.07;
 
     notes.forEach((note, idx) => {
       const noteStart = startAt + totalBeats * beatDurationSec;
@@ -864,12 +858,12 @@ class KgSingingRhymeEngine {
       if (note.midi > 0) {
         // In karaoke mode, only give gentle opening guide chime for first 2 notes
         if (mode !== 'karaoke' || idx < 2) {
-          this.scheduleSungLeadNote(ctx, note.midi, noteStart, noteDurSec, leadVol);
+          this.scheduleSungLeadNote(ctx, destination, note.midi, noteStart, noteDurSec, leadVol);
         }
       }
 
       if (note.accent) {
-        this.schedulePercussionHit(ctx, 'clap', noteStart, drumVol * 1.15);
+        this.schedulePercussionHit(ctx, destination, 'clap', noteStart, drumVol * 1.15);
       }
 
       totalBeats += note.beats;
@@ -880,10 +874,11 @@ class KgSingingRhymeEngine {
     for (let b = 0; b < wholeBeats; b++) {
       const beatTime = startAt + b * beatDurationSec;
       const chordTone = chordTriad[b % chordTriad.length];
-      this.scheduleChordNote(ctx, chordTone, beatTime, beatDurationSec * 0.85, chordVol);
+      this.scheduleChordNote(ctx, destination, chordTone, beatTime, beatDurationSec * 0.85, chordVol);
       if (b % 2 === 0) {
         this.scheduleChordNote(
           ctx,
+          destination,
           chordTriad[(b + 2) % chordTriad.length] + 12,
           beatTime + beatDurationSec * 0.5,
           beatDurationSec * 0.45,
@@ -892,9 +887,9 @@ class KgSingingRhymeEngine {
       }
 
       if (b % 2 === 0) {
-        this.schedulePercussionHit(ctx, 'kick', beatTime, drumVol);
+        this.schedulePercussionHit(ctx, destination, 'kick', beatTime, drumVol);
       } else {
-        this.schedulePercussionHit(ctx, 'woodblock', beatTime, drumVol * 0.72);
+        this.schedulePercussionHit(ctx, destination, 'woodblock', beatTime, drumVol * 0.72);
       }
 
       if (onBeatTick) {
@@ -932,6 +927,7 @@ class KgSingingRhymeEngine {
       void speechService
         .speakSimpleText(text, lang, {
           rate,
+          allowConcurrentMusic: true,
           onState: (info) => {
             if (seq !== this.playbackSeq) {
               done();
@@ -950,6 +946,8 @@ class KgSingingRhymeEngine {
   }
 
   public async playRhyme(request: KgSingingPlayRequest): Promise<boolean> {
+    globalAudioCoordinator.unlockFromUserGesture();
+    globalAudioCoordinator.claimActiveAudio('kg-singing');
     this.stop();
     const seq = ++this.playbackSeq;
     const cleanLines = request.lines.map((l) => l.trim()).filter(Boolean);
@@ -972,7 +970,24 @@ class KgSingingRhymeEngine {
     this.currentLineIdx = Math.max(0, Math.min(cleanLines.length - 1, request.startLineIndex || 0));
     request.onStateChange?.('playing');
 
-    const ctx = this.ensureAudioContext();
+    const audioReady = await globalAudioCoordinator.ensureAudioContextRunning();
+    if (seq !== this.playbackSeq || this.status !== 'playing') {
+      return false;
+    }
+
+    if (!audioReady.ctx || !audioReady.masterGain || audioReady.state !== 'running') {
+      // Never pretend to sing with zero audible output when AudioContext failed to resume!
+      this.status = 'stopped';
+      this.activeRequest = null;
+      request.onStateChange?.('stopped');
+      request.onError?.(
+        audioReady.error ||
+          'Musical audio could not start because the browser audio engine is suspended. Please press Play (or OK on your TV remote) again.'
+      );
+      return false;
+    }
+
+    const { ctx, masterGain } = audioReady;
 
     for (let idx = this.currentLineIdx; idx < cleanLines.length; idx++) {
       if (seq !== this.playbackSeq || this.status !== 'playing') {
@@ -984,19 +999,18 @@ class KgSingingRhymeEngine {
 
       const lineNotes = arrangement.lines[idx % arrangement.lines.length];
       const chordTriad = arrangement.chords[idx % arrangement.chords.length];
-      const phraseMs = ctx
-        ? this.scheduleMusicalPhraseAudio(
-            ctx,
-            lineNotes,
-            chordTriad,
-            beatDurationSec,
-            request.mode,
-            request.canSpeakLyrics,
-            arrangement.percussionStyle,
-            seq,
-            request.onBeatTick
-          )
-        : Math.max(2200, Math.round(cleanLines[idx].length * 75));
+      const phraseMs = this.scheduleMusicalPhraseAudio(
+        ctx,
+        masterGain,
+        lineNotes,
+        chordTriad,
+        beatDurationSec,
+        request.mode,
+        request.canSpeakLyrics,
+        arrangement.percussionStyle,
+        seq,
+        request.onBeatTick
+      );
 
       const waitMusic = new Promise<void>((resolve) => {
         const timer = setTimeout(() => {
@@ -1036,11 +1050,13 @@ class KgSingingRhymeEngine {
 
   public async playSingleLine(
     request: Omit<KgSingingPlayRequest, 'startLineIndex'> & { lineIndex: number }
-  ): Promise<void> {
+  ): Promise<boolean> {
+    globalAudioCoordinator.unlockFromUserGesture();
+    globalAudioCoordinator.claimActiveAudio('kg-singing');
     this.stop();
     const seq = ++this.playbackSeq;
     const targetLine = (request.lines[request.lineIndex] || '').trim();
-    if (!targetLine) return;
+    if (!targetLine) return false;
 
     const arrangement = this.resolveArrangement(
       request.rhymeId,
@@ -1055,22 +1071,36 @@ class KgSingingRhymeEngine {
     request.onLineChange?.(request.lineIndex);
     request.onStateChange?.('playing');
 
-    const ctx = this.ensureAudioContext();
+    const audioReady = await globalAudioCoordinator.ensureAudioContextRunning();
+    if (seq !== this.playbackSeq || this.status !== 'playing') {
+      return false;
+    }
+
+    if (!audioReady.ctx || !audioReady.masterGain || audioReady.state !== 'running') {
+      this.status = 'stopped';
+      request.onStateChange?.('stopped');
+      request.onError?.(
+        audioReady.error ||
+          'Musical audio could not start. Please press Play / OK again and verify your device volume.'
+      );
+      return false;
+    }
+
+    const { ctx, masterGain } = audioReady;
     const lineNotes = arrangement.lines[request.lineIndex % arrangement.lines.length];
     const chordTriad = arrangement.chords[request.lineIndex % arrangement.chords.length];
-    const phraseMs = ctx
-      ? this.scheduleMusicalPhraseAudio(
-          ctx,
-          lineNotes,
-          chordTriad,
-          beatDurationSec,
-          request.mode,
-          request.canSpeakLyrics,
-          arrangement.percussionStyle,
-          seq,
-          request.onBeatTick
-        )
-      : 2200;
+    const phraseMs = this.scheduleMusicalPhraseAudio(
+      ctx,
+      masterGain,
+      lineNotes,
+      chordTriad,
+      beatDurationSec,
+      request.mode,
+      request.canSpeakLyrics,
+      arrangement.percussionStyle,
+      seq,
+      request.onBeatTick
+    );
 
     const waitMusic = new Promise<void>((resolve) => {
       const timer = setTimeout(() => {
@@ -1093,7 +1123,9 @@ class KgSingingRhymeEngine {
       this.status = 'idle';
       request.onStateChange?.('idle');
       request.onComplete?.(true);
+      return true;
     }
+    return false;
   }
 }
 

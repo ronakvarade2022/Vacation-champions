@@ -2,6 +2,8 @@
 // Supports All 45 Regular Stories & All 50 Chhatrapati Shivaji Maharaj Stories
 // Across English (en-IN), Hindi (hi-IN), and Marathi (mr-IN)
 
+import { globalAudioCoordinator } from './globalAudioCoordinator';
+
 export type StoryLanguage = 'English' | 'Hindi' | 'Marathi';
 
 export type PlaybackStatus = 'idle' | 'playing' | 'paused' | 'stopped' | 'completed';
@@ -122,23 +124,47 @@ export class SpeechNarrator {
   private isPaused: boolean = false;
   private status: PlaybackStatus = 'idle';
   private rate: number = 1.0;
-  private volume: number = 1.0;
+  private volume: number = globalAudioCoordinator.getEffectiveVolume();
   private rateChangedWhilePaused: boolean = false;
+  private allowConcurrentMusic: boolean = false;
 
   // Concurrency & Watchdog Tokens
   private sessionToken: number = 0;
   private activeChunkToken: number = 0;
   private sentenceTimer: any = null;
+  private volumeRestartTimer: any = null;
   private monitorInterval: any = null;
   private chunkStartTime: number = 0;
   private hasCurrentChunkStarted: boolean = false;
   private silentIdleTicks: number = 0;
   private chunkRetryCount: number = 0;
+  private anyChunkSpokeInSession: boolean = false;
+  private forceSystemLangFallback: boolean = false;
 
   private onStateChange?: (state: SpeechParagraphState) => void;
   private onCompleteCallback?: () => void;
 
   constructor() {
+    globalAudioCoordinator.registerEngine('speech', () => {
+      if (this.isPlaying || this.isPaused) {
+        this.stopInternal(false);
+      }
+    });
+
+    globalAudioCoordinator.subscribeVolume((effectiveVol) => {
+      this.volume = effectiveVol;
+      if (this.currentUtterance) {
+        try {
+          this.currentUtterance.volume = effectiveVol;
+        } catch {
+          // Ignore immutable utterance properties on older browsers
+        }
+      }
+      if (this.isPlaying && !this.isPaused && this.chunks.length > 0 && !this.allowConcurrentMusic) {
+        this.scheduleVolumeReapply();
+      }
+    });
+
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       this.synth = window.speechSynthesis;
       this.loadVoices();
@@ -167,7 +193,7 @@ export class SpeechNarrator {
    * Waits for browser voices to populate before starting narration.
    * Also waits briefly if regional Indian voices (mr-IN, hi-IN, en-IN) are still loading asynchronously.
    */
-  public async ensureVoicesLoaded(targetLang?: StoryLanguage): Promise<void> {
+  public async ensureVoicesLoaded(targetLang?: StoryLanguage, maxWaitMs: number = 220): Promise<void> {
     if (!this.synth) return;
     this.loadVoices();
 
@@ -177,19 +203,19 @@ export class SpeechNarrator {
       return this.selectBestVoice(targetLang) !== null;
     };
 
-    if (hasMatchingVoice()) return;
+    if (hasMatchingVoice() || this.voices.length > 0) return;
 
     await new Promise<void>(resolve => {
-      let attempts = 0;
-      const maxAttempts = 12; // Up to 600ms
+      let elapsed = 0;
+      const stepMs = 40;
       const timer = setInterval(() => {
-        attempts++;
+        elapsed += stepMs;
         this.loadVoices();
-        if (hasMatchingVoice() || (this.voices.length > 0 && attempts >= 6) || attempts >= maxAttempts) {
+        if (hasMatchingVoice() || this.voices.length > 0 || elapsed >= maxWaitMs) {
           clearInterval(timer);
           resolve();
         }
-      }, 50);
+      }, stepMs);
     });
   }
 
@@ -692,6 +718,7 @@ export class SpeechNarrator {
     langInput: 'en-IN' | 'mr-IN' | 'hi-IN' | StoryLanguage,
     options?: {
       rate?: number;
+      allowConcurrentMusic?: boolean;
       onState?: (info: {
         speaking: boolean;
         paused: boolean;
@@ -704,12 +731,14 @@ export class SpeechNarrator {
     const clean = (text || '').trim();
     if (!clean) return false;
 
+    globalAudioCoordinator.unlockFromUserGesture();
+
     if (!this.isSupported()) {
       options?.onState?.({
         speaking: false,
         paused: false,
         status: 'idle',
-        error: 'Audio playback is unavailable in this browser.',
+        error: 'Speech audio playback is not supported in this browser.',
       });
       return false;
     }
@@ -736,21 +765,34 @@ export class SpeechNarrator {
           error: state.error,
           warning: state.voiceWarning,
         });
-      }
+      },
+      undefined,
+      0,
+      { allowConcurrentMusic: Boolean(options?.allowConcurrentMusic) }
     );
     return true;
   }
 
   /**
    * Starts full story narration across all paragraphs from startParagraphIndex (default 0).
+   * Preserves browser user-gesture activation on Smart TVs, Safari, iOS, and Chrome by
+   * unlocking audio and speaking immediately when voices are ready.
    */
   public async startStoryNarration(
     paragraphs: string[],
     lang: StoryLanguage,
     onStateUpdate: (state: SpeechParagraphState) => void,
     onFinished?: () => void,
-    startParagraphIndex: number = 0
+    startParagraphIndex: number = 0,
+    options?: { allowConcurrentMusic?: boolean }
   ) {
+    // 1. Unlock audio hardware synchronously inside user click / TV remote OK gesture
+    globalAudioCoordinator.unlockFromUserGesture();
+    this.allowConcurrentMusic = Boolean(options?.allowConcurrentMusic);
+    if (!this.allowConcurrentMusic) {
+      globalAudioCoordinator.claimActiveAudio('speech');
+    }
+
     this.clearTimers();
     const token = ++this.sessionToken;
     this.activeChunkToken++;
@@ -761,19 +803,31 @@ export class SpeechNarrator {
       this.status = 'idle';
       this.currentLang = lang;
       this.onStateChange = onStateUpdate;
-      this.notifyState('Audio playback is unavailable in this browser.');
+      this.notifyState(
+        'Voice narration is unavailable in this TV or browser. Please read the on-screen text or open MyStudyZone in Chrome, Edge, or Android TV Google Speech.'
+      );
       return;
     }
 
-    try {
-      this.synth.cancel();
-    } catch {}
+    // Only cancel when synthesis actually has active/queued speech so Safari & Smart TVs don't drop the next speak()
+    const hadActiveSynth = Boolean(this.synth.speaking || this.synth.pending || this.synth.paused);
+    if (hadActiveSynth) {
+      try {
+        this.synth.cancel();
+      } catch {
+        // Ignore cancel errors
+      }
+    }
 
     this.currentLang = lang;
     this.onStateChange = onStateUpdate;
     this.onCompleteCallback = onFinished;
     this.utterancePool = [];
     this.rateChangedWhilePaused = false;
+    this.anyChunkSpokeInSession = false;
+    this.forceSystemLangFallback = false;
+    this.chunkRetryCount = 0;
+    this.volume = globalAudioCoordinator.getEffectiveVolume();
 
     this.buildStoryChunks(paragraphs, lang);
 
@@ -794,19 +848,32 @@ export class SpeechNarrator {
     this.isPlaying = true;
     this.isPaused = false;
     this.status = 'playing';
+
+    // Load voices synchronously first so we stay inside the user gesture whenever possible
+    this.loadVoices();
+    const diagnostics = globalAudioCoordinator.getDiagnostics();
+    const shouldSpeakImmediately = this.voices.length > 0 || diagnostics.isSmartTv;
+
     this.notifyState();
 
-    await this.ensureVoicesLoaded(lang);
-    if (token !== this.sessionToken) return;
+    if (!shouldSpeakImmediately) {
+      await this.ensureVoicesLoaded(lang, 200);
+      if (token !== this.sessionToken) return;
+    }
 
     this.startProgressionMonitor(token);
 
-    // 55ms settle delay after synth.cancel() prevents Chromium/Android from swallowing the first speak() call
-    this.sentenceTimer = setTimeout(() => {
-      if (token === this.sessionToken && this.isPlaying && !this.isPaused) {
-        this.speakCurrentChunk(token);
-      }
-    }, 55);
+    // If synth was previously busy, give Chromium/Android a tiny 40ms settle after cancel;
+    // otherwise speak synchronously inside the user gesture so Smart TVs & Safari never block it!
+    if (hadActiveSynth) {
+      this.sentenceTimer = setTimeout(() => {
+        if (token === this.sessionToken && this.isPlaying && !this.isPaused) {
+          this.speakCurrentChunk(token);
+        }
+      }, 40);
+    } else {
+      this.speakCurrentChunk(token);
+    }
   }
 
   /**
@@ -866,11 +933,39 @@ export class SpeechNarrator {
           return;
         }
 
-        // Case B: Utterance never started speaking within 2200ms after synth.speak() was called
-        if (!this.hasCurrentChunkStarted && elapsedMs > 2200) {
+        // Case B: Utterance never started speaking within 2000ms after synth.speak() was called
+        if (!this.hasCurrentChunkStarted && elapsedMs > 2000) {
           if (this.chunkRetryCount < 1) {
+            // Retry once with pure OS system language fallback (fixes Chrome/Edge/Smart TV broken voice objects)
             this.chunkRetryCount++;
+            this.forceSystemLangFallback = true;
+            try {
+              this.synth.cancel();
+            } catch {
+              // Ignore
+            }
             this.speakCurrentChunk(token);
+          } else if (!this.anyChunkSpokeInSession) {
+            // CRITICAL: Never silently skip through an entire story/poem with zero sound!
+            const diag = globalAudioCoordinator.getDiagnostics();
+            const clearError = diag.isSmartTv
+              ? `Voice narration could not start on this Smart TV browser (${this.currentLang} speech engine is unavailable or blocked). Please check TV volume, press OK on Play again, or enable Text-to-Speech in TV settings.`
+              : diag.speechVoiceCount === 0
+              ? `No speech voices are available in this browser for ${this.currentLang} audio. Please check your device sound settings or try Chrome / Edge / Safari.`
+              : `Audio narration could not start for ${this.currentLang}. Please check your device volume or tap Play again.`;
+            this.clearTimers();
+            this.sessionToken++;
+            this.activeChunkToken++;
+            try {
+              this.synth.cancel();
+            } catch {
+              // Ignore
+            }
+            this.isPlaying = false;
+            this.isPaused = false;
+            this.status = 'stopped';
+            this.notifyState(clearError);
+            return;
           } else {
             this.advanceToNextChunk(token, this.activeChunkToken);
           }
@@ -896,6 +991,15 @@ export class SpeechNarrator {
     this.hasCurrentChunkStarted = false;
     this.silentIdleTicks = 0;
 
+    if (typeof SpeechSynthesisUtterance === 'undefined') {
+      this.clearTimers();
+      this.isPlaying = false;
+      this.isPaused = false;
+      this.status = 'stopped';
+      this.notifyState('Browser speech narration is not supported on this device.');
+      return;
+    }
+
     const utterance = new SpeechSynthesisUtterance(chunk.text);
     this.currentUtterance = utterance;
 
@@ -906,33 +1010,34 @@ export class SpeechNarrator {
     }
 
     const availability = this.getVoiceAvailabilityInfo(this.currentLang);
-    if (availability.voice) {
+    if (availability.voice && !this.forceSystemLangFallback) {
       utterance.voice = availability.voice;
     }
 
     // Always use valid hyphenated BCP-47 language tag (fixes Android Chrome mr_IN / hi_IN / en_IN bug)
     if (this.currentLang === 'Marathi') {
-      const vLang = availability.voice ? this.normalizeLangTag(availability.voice.lang) : '';
+      const vLang = !this.forceSystemLangFallback && availability.voice ? this.normalizeLangTag(availability.voice.lang) : '';
       utterance.lang = vLang.startsWith('hi') ? 'hi-IN' : 'mr-IN';
       utterance.pitch = 1.05;
     } else if (this.currentLang === 'Hindi') {
       utterance.lang = 'hi-IN';
       utterance.pitch = 1.04;
     } else {
-      const vLang = availability.voice ? this.normalizeLangTag(availability.voice.lang) : '';
+      const vLang = !this.forceSystemLangFallback && availability.voice ? this.normalizeLangTag(availability.voice.lang) : '';
       utterance.lang = vLang.startsWith('en-') ? availability.voice!.lang.replace(/_/g, '-') : 'en-IN';
       utterance.pitch = 1.04;
     }
 
-    // Apply exact selected reading speed (0.5x, 0.75x, 1.0x, 1.25x, 1.5x, 2.0x)
+    // Apply exact selected reading speed (0.5x to 2.0x) and unified master volume (0 to 1)
     utterance.rate = Math.max(0.5, Math.min(2.0, this.rate));
-    utterance.volume = this.volume;
+    utterance.volume = Math.max(0, Math.min(1, globalAudioCoordinator.getEffectiveVolume()));
 
     this.notifyState();
 
     utterance.onstart = () => {
       if (token !== this.sessionToken || chunkToken !== this.activeChunkToken) return;
       this.hasCurrentChunkStarted = true;
+      this.anyChunkSpokeInSession = true;
       this.silentIdleTicks = 0;
       this.isPlaying = true;
       this.isPaused = false;
@@ -952,6 +1057,11 @@ export class SpeechNarrator {
       if (!this.isPlaying || this.isPaused) return;
 
       const errCode = (e?.error || '').toLowerCase();
+      // 'canceled' / 'interrupted' occur during deliberate stop/seek/speed-change — ignore stale callbacks
+      if (errCode === 'canceled' || errCode === 'interrupted') {
+        return;
+      }
+
       if (errCode === 'not-allowed' || errCode === 'audio-busy') {
         this.clearTimers();
         this.isPlaying = false;
@@ -959,30 +1069,48 @@ export class SpeechNarrator {
         this.status = 'stopped';
         this.notifyState(
           errCode === 'not-allowed'
-            ? 'Audio playback was blocked by browser autoplay rules. Please tap Play again.'
+            ? 'Audio playback was blocked by browser autoplay rules. Please press Play (or OK on your remote) again.'
             : 'Device audio is busy right now. Please tap Play again in a moment.'
         );
         return;
       }
 
       if (errCode === 'language-unavailable' || errCode === 'voice-unavailable') {
+        if (!this.forceSystemLangFallback) {
+          this.forceSystemLangFallback = true;
+          this.chunkRetryCount = 1;
+          this.speakCurrentChunk(token);
+          return;
+        }
         this.clearTimers();
         this.isPlaying = false;
         this.isPaused = false;
         this.status = 'stopped';
         this.notifyState(
-          `${this.currentLang} speech voice is not installed on this device browser.`
+          `${this.currentLang} speech voice is not installed on this TV or device browser. Please enable ${this.currentLang} Text-to-Speech in device settings or read the on-screen text.`
         );
         return;
       }
 
       if (this.chunkRetryCount < 1) {
         this.chunkRetryCount++;
+        this.forceSystemLangFallback = true;
         this.sentenceTimer = setTimeout(() => {
           if (token === this.sessionToken && this.isPlaying && !this.isPaused) {
             this.speakCurrentChunk(token);
           }
         }, 80);
+        return;
+      }
+
+      if (!this.anyChunkSpokeInSession) {
+        this.clearTimers();
+        this.isPlaying = false;
+        this.isPaused = false;
+        this.status = 'stopped';
+        this.notifyState(
+          `Unable to play ${this.currentLang} voice narration on this browser (${errCode || 'synthesis error'}). Please check device volume or try another browser.`
+        );
         return;
       }
 
@@ -1062,10 +1190,39 @@ export class SpeechNarrator {
       clearTimeout(this.sentenceTimer);
       this.sentenceTimer = null;
     }
+    if (this.volumeRestartTimer) {
+      clearTimeout(this.volumeRestartTimer);
+      this.volumeRestartTimer = null;
+    }
     if (this.monitorInterval) {
       clearInterval(this.monitorInterval);
       this.monitorInterval = null;
     }
+  }
+
+  private scheduleVolumeReapply() {
+    if (this.volumeRestartTimer) {
+      clearTimeout(this.volumeRestartTimer);
+    }
+    this.volumeRestartTimer = setTimeout(() => {
+      this.volumeRestartTimer = null;
+      if (!this.isPlaying || this.isPaused || this.chunks.length === 0 || !this.synth) return;
+      this.clearTimers();
+      const token = ++this.sessionToken;
+      this.activeChunkToken++;
+      try {
+        this.synth.cancel();
+      } catch {
+        // Ignore
+      }
+      this.startProgressionMonitor(token);
+      this.notifyState();
+      this.sentenceTimer = setTimeout(() => {
+        if (token === this.sessionToken && this.isPlaying && !this.isPaused) {
+          this.speakCurrentChunk(token);
+        }
+      }, 40);
+    }, 95);
   }
 
   private notifyState(error?: string) {
@@ -1108,10 +1265,17 @@ export class SpeechNarrator {
     this.clearTimers();
     this.activeChunkToken++;
 
-    if (this.synth && (this.synth.speaking || this.isPlaying)) {
+    if (this.synth && (this.synth.speaking || this.synth.pending || this.isPlaying)) {
+      // Cancel cleanly while preserving exact currentChunkIndex; native synth.pause() hangs on Android, Smart TV & Chromium
       try {
-        this.synth.pause();
-      } catch (e) {}
+        this.synth.cancel();
+      } catch {
+        try {
+          this.synth.pause();
+        } catch {
+          // Ignore
+        }
+      }
       this.isPaused = true;
       this.isPlaying = false;
       this.status = 'paused';
@@ -1120,36 +1284,25 @@ export class SpeechNarrator {
   }
 
   public resume() {
+    globalAudioCoordinator.unlockFromUserGesture();
     if (!this.synth) return;
+
+    if (!this.allowConcurrentMusic) {
+      globalAudioCoordinator.claimActiveAudio('speech');
+    }
 
     if (this.isPaused && this.chunks.length > 0) {
       this.isPaused = false;
       this.isPlaying = true;
       this.status = 'playing';
+      this.rateChangedWhilePaused = false;
+      this.chunkRetryCount = 0;
       const token = ++this.sessionToken;
       this.startProgressionMonitor(token);
       this.notifyState();
 
-      // If speed was changed while paused, or if browser cleared its internal paused state,
-      // re-speak the current chunk cleanly from currentChunkIndex at the current rate.
-      if (!this.rateChangedWhilePaused && this.synth.paused && this.synth.speaking) {
-        try {
-          this.chunkStartTime = Date.now();
-          this.synth.resume();
-          return;
-        } catch (e) {}
-      }
-
-      this.rateChangedWhilePaused = false;
-      try {
-        this.synth.cancel();
-      } catch (e) {}
-
-      this.sentenceTimer = setTimeout(() => {
-        if (token === this.sessionToken && this.isPlaying && !this.isPaused) {
-          this.speakCurrentChunk(token);
-        }
-      }, 50);
+      // Speak synchronously inside the user click/OK gesture so Smart TVs & Safari resume immediately
+      this.speakCurrentChunk(token);
     } else if (!this.isPlaying && this.chunks.length > 0) {
       const token = ++this.sessionToken;
       if (this.status === 'completed' || this.currentChunkIndex >= this.chunks.length) {
@@ -1160,6 +1313,7 @@ export class SpeechNarrator {
       this.isPlaying = true;
       this.isPaused = false;
       this.status = 'playing';
+      this.chunkRetryCount = 0;
       this.startProgressionMonitor(token);
       this.speakCurrentChunk(token);
     }
@@ -1285,18 +1439,23 @@ export class SpeechNarrator {
   public setVolume(newVolume: number) {
     const parsed = Number(newVolume);
     if (Number.isNaN(parsed)) return;
-    this.volume = Math.max(0, Math.min(1.0, parsed));
+    const clamped = Math.max(0, Math.min(1.0, parsed));
+    this.volume = globalAudioCoordinator.setMasterVolume(clamped);
     if (this.currentUtterance) {
-      this.currentUtterance.volume = this.volume;
+      try {
+        this.currentUtterance.volume = this.volume;
+      } catch {
+        // Ignore
+      }
     }
     this.notifyState();
   }
 
   public getVolume(): number {
-    return this.volume;
+    return globalAudioCoordinator.getEffectiveVolume();
   }
 
-  public stop() {
+  private stopInternal(notify: boolean) {
     this.clearTimers();
     this.sessionToken++;
     this.activeChunkToken++;
@@ -1304,7 +1463,9 @@ export class SpeechNarrator {
     if (this.synth) {
       try {
         this.synth.cancel();
-      } catch (e) {}
+      } catch {
+        // Ignore
+      }
       this.currentUtterance = null;
     }
 
@@ -1316,7 +1477,16 @@ export class SpeechNarrator {
     this.activeParagraphIndex = 0;
     this.activeSentenceIndex = 0;
     this.rateChangedWhilePaused = false;
-    this.notifyState();
+    this.allowConcurrentMusic = false;
+    if (notify) {
+      this.notifyState();
+    } else {
+      this.notifyState();
+    }
+  }
+
+  public stop() {
+    this.stopInternal(true);
   }
 
   public retry() {

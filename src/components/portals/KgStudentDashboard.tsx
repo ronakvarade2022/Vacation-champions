@@ -34,6 +34,7 @@ import {
   loadKgPhase1Progress,
 } from '../../services/kgProgressService';
 import { KgSubjectLearningWorkspace } from '../kg/KgSubjectLearningWorkspace';
+import { kgAudioService } from '../../services/kgAudioService';
 
 export type KgSectionId =
   | 'my-learning'
@@ -357,17 +358,11 @@ function saveKgClassProgress(state: KgClassProgressState): void {
 }
 
 function speakChildFriendlyAudio(text: string): void {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  try {
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = 0.9;
-    utterance.pitch = 1.15;
-    utterance.lang = 'en-IN';
-    window.speechSynthesis.speak(utterance);
-  } catch {
-    // Ignore speech synthesis errors on unsupported browsers
-  }
+  if (typeof window === 'undefined' || !text.trim()) return;
+  void kgAudioService.playPronunciation(text, {
+    lang: 'en-IN',
+    rate: 0.9,
+  });
 }
 
 function getSamplePreviewProgress(studentId: string, kgClass: ClassLevel): KgClassProgressState {

@@ -302,7 +302,12 @@ export const SubjectImprovementView: React.FC<SubjectImprovementViewProps> = ({
       return;
     }
     setSpeechNotice('');
-    void speechService.speakSimpleText(text, lang, { rate: 0.92 });
+    void speechService.speakSimpleText(text, lang, {
+      rate: 0.92,
+      onState: (info) => {
+        if (info.error) setSpeechNotice(info.error);
+      },
+    });
   };
 
   const subjMeta = getSubjectMeta(subject, board);

@@ -61,6 +61,7 @@ import {
   verifyLocalSessionNotCopied
 } from '../services/deviceSessionService';
 import { speechService } from '../services/speechService';
+import { validateAdminResetEmail } from '../utils/adminPasswordAuth';
 import type { ShivajiStory } from '../data/shivajiStoriesData';
 import { 
   auth,
@@ -76,6 +77,8 @@ import {
   loginFirebaseEmailUser,
   sendFirebasePasswordReset,
   confirmFirebasePasswordReset,
+  changeFirebaseAdminPassword,
+  isAuthorizedAdminEmail,
   signOutFirebaseUser,
   saveStudentProfileToFirestore,
   saveSubscriptionToFirestore,
@@ -281,6 +284,8 @@ interface AppContextType {
   switchRole: (targetRole: UserRole) => { allowed: boolean; message?: string };
   loginAsTeacher: (email: string, password?: string) => Promise<{ success: boolean; message: string; teacher?: StudentProfile; blockedByActiveDevice?: boolean }>;
   loginAsAdmin: (email: string, password?: string) => Promise<{ success: boolean; message: string; adminEmail?: string }>;
+  requestAdminPasswordReset: (email: string) => Promise<{ success: boolean; message: string; email?: string }>;
+  changeAdminPassword: (currentPassword: string, newPassword: string) => Promise<{ success: boolean; message: string }>;
   activeDeviceSession: DeviceSessionRecord | null;
   sessionSecurityNotice: string | null;
   clearSessionSecurityNotice: () => void;
@@ -351,7 +356,7 @@ interface AppContextType {
     studentMobile: string
   ) => Promise<{ success: boolean; message: string; linkedStudent?: StudentProfile }>;
   recoverAccount: (email: string) => Promise<{ success: boolean; message: string; student?: StudentProfile }>;
-  completePasswordReset: (oobCode: string, newPassword: string) => Promise<{ success: boolean; message: string; email?: string; student?: StudentProfile }>;
+  completePasswordReset: (oobCode: string, newPassword: string) => Promise<{ success: boolean; message: string; email?: string; student?: StudentProfile; isAdmin?: boolean }>;
   logout: () => Promise<void>;
   quickSwitchStudent: (studentId: string) => void;
   isAuthModalOpen: boolean;
@@ -3181,7 +3186,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     password?: string
   ): Promise<{ success: boolean; message: string; adminEmail?: string }> => {
     const cleanEmail = email.trim().toLowerCase();
-    const isAdminEmail = cleanEmail === 'ronakvarade2022@gmail.com';
+    const isAdminEmail = isAuthorizedAdminEmail(cleanEmail);
     if (!isAdminEmail) {
       return {
         success: false,
@@ -3221,6 +3226,65 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       success: true,
       message: 'Welcome, Administrator! Authenticated into Master Control Center.',
       adminEmail: cleanEmail
+    };
+  };
+
+  // Admin Forgot Password - Sends a secure Firebase Authentication password reset email for authorized admin accounts only
+  const requestAdminPasswordReset = async (
+    email: string
+  ): Promise<{ success: boolean; message: string; email?: string }> => {
+    const cleanEmail = email.trim().toLowerCase();
+    const validation = validateAdminResetEmail(cleanEmail);
+    if (!validation.valid) {
+      return {
+        success: false,
+        message: validation.error || 'Please enter your registered administrator email address.',
+      };
+    }
+
+    const resetRes = await sendFirebasePasswordReset(cleanEmail, { portal: 'admin' });
+    if (resetRes.success) {
+      return {
+        success: true,
+        email: cleanEmail,
+        message: `A secure password reset link has been sent via Firebase Authentication to ${cleanEmail}. Please check your inbox (and spam folder) and click the link to create a new password. Your existing admin account and permissions remain completely intact.`,
+      };
+    }
+
+    return {
+      success: false,
+      email: cleanEmail,
+      message:
+        resetRes.error ||
+        `Unable to send administrator password reset email to ${cleanEmail}. Please try again.`,
+    };
+  };
+
+  // Admin Change Password - Requires active verified Admin session + current password re-authentication via Firebase Auth
+  const changeAdminPassword = async (
+    currentPassword: string,
+    newPassword: string
+  ): Promise<{ success: boolean; message: string }> => {
+    if (!currentUser || currentUser.role !== 'admin' || !isAuthorizedAdminEmail(currentUser.email)) {
+      return {
+        success: false,
+        message: 'Access denied. Only signed-in authorized administrators can change Admin Portal credentials.',
+      };
+    }
+
+    const result = await changeFirebaseAdminPassword(currentPassword, newPassword);
+    if (!result.success) {
+      return {
+        success: false,
+        message: result.error || 'Unable to update administrator password. Please check your current password and try again.',
+      };
+    }
+
+    return {
+      success: true,
+      message:
+        result.message ||
+        'Your administrator password has been updated securely. Your admin session and permissions remain intact.',
     };
   };
 
@@ -3278,7 +3342,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const completePasswordReset = async (
     oobCode: string,
     newPassword: string
-  ): Promise<{ success: boolean; message: string; email?: string; student?: StudentProfile }> => {
+  ): Promise<{ success: boolean; message: string; email?: string; student?: StudentProfile; isAdmin?: boolean }> => {
     const confirmRes = await confirmFirebasePasswordReset(oobCode, newPassword);
     if (!confirmRes.success || !confirmRes.email) {
       return {
@@ -3288,6 +3352,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const cleanEmail = confirmRes.email.trim().toLowerCase();
+    if (isAuthorizedAdminEmail(cleanEmail)) {
+      return {
+        success: true,
+        email: cleanEmail,
+        isAdmin: true,
+        message: `Your administrator password for ${cleanEmail} has been updated securely! Your existing Admin Portal account and permissions have been preserved. You can now sign in with your new password.`
+      };
+    }
+
     const existingStudent = studentsList.find(s => s.email.trim().toLowerCase() === cleanEmail);
 
     if (existingStudent) {
@@ -5619,6 +5692,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       switchRole,
       loginAsTeacher,
       loginAsAdmin,
+      requestAdminPasswordReset,
+      changeAdminPassword,
       activeDeviceSession,
       sessionSecurityNotice,
       clearSessionSecurityNotice,

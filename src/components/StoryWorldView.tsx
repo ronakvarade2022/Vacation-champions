@@ -8,6 +8,8 @@ import {
   READING_SPEED_OPTIONS,
   getReadingSpeedLabel
 } from '../services/speechService';
+import { globalAudioCoordinator } from '../services/globalAudioCoordinator';
+import { AudioVolumeControl } from './AudioVolumeControl';
 import {
   Play, 
   Pause, 
@@ -49,7 +51,6 @@ export const StoryWorldView: React.FC<StoryWorldViewProps> = ({
 
   // Persistent reading speed across paragraphs, chunks, and stories (defaults to 1.0x – Normal)
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(() => speechService.getRate() || 1.0);
-  const [volume] = useState<number>(1.0);
 
   // Audio player state
   const [speechState, setSpeechState] = useState<SpeechParagraphState>({
@@ -131,8 +132,8 @@ export const StoryWorldView: React.FC<StoryWorldViewProps> = ({
   const startStoryFromIndex = (startIndex: number = 0) => {
     if (!selectedStory) return;
     const paragraphs = getStoryParagraphs(selectedStory);
+    globalAudioCoordinator.unlockFromUserGesture();
     speechService.setRate(playbackSpeed);
-    speechService.setVolume(volume);
 
     speechService.startStoryNarration(
       paragraphs,
@@ -554,6 +555,8 @@ export const StoryWorldView: React.FC<StoryWorldViewProps> = ({
                       ))}
                     </select>
                   </div>
+
+                  <AudioVolumeControl tone="amber" ariaLabel="Story audio volume" />
 
                   <div className="flex items-center gap-1 text-[11px] font-bold text-amber-900 bg-amber-50 px-2.5 py-1.5 rounded-xl border border-amber-300">
                     <Volume2 className="w-3.5 h-3.5 text-orange-600 shrink-0" />

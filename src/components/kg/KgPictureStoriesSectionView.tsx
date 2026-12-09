@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Gauge,
   Heart,
   Languages,
   Pause,
@@ -30,6 +31,14 @@ import {
   type KgPhase1ProgressState,
 } from '../../services/kgProgressService';
 import { KgPictureAssetView } from './KgPictureAssetView';
+import { AudioVolumeControl } from '../AudioVolumeControl';
+
+const KG_STORY_SPEED_OPTIONS: { value: number; label: string }[] = [
+  { value: 0.75, label: '0.75x Slow' },
+  { value: 0.85, label: '0.85x Gentle' },
+  { value: 1.0, label: '1.0x Normal' },
+  { value: 1.25, label: '1.25x Fast' },
+];
 
 export interface KgPictureStoriesSectionViewProps {
   kgClass: KgClassLevel;
@@ -54,6 +63,7 @@ export const KgPictureStoriesSectionView: React.FC<KgPictureStoriesSectionViewPr
   const [selectedStoryId, setSelectedStoryId] = useState<string>('');
   const [pageIdx, setPageIdx] = useState<number>(0);
   const [playbackStatus, setPlaybackStatus] = useState<KgPlaybackStatus>('idle');
+  const [storyRate, setStoryRate] = useState<number>(0.85);
   const [showPhonetics, setShowPhonetics] = useState<boolean>(true);
   const [audioNotice, setAudioNotice] = useState<string | null>(null);
 
@@ -146,7 +156,7 @@ export const KgPictureStoriesSectionView: React.FC<KgPictureStoriesSectionViewPr
       ],
       {
         lang: activeStory.language,
-        rate: 0.85,
+        rate: storyRate,
         onStateChange: (state) => setPlaybackStatus(state),
         onComplete: (completedNaturally) => {
           if (
@@ -186,7 +196,7 @@ export const KgPictureStoriesSectionView: React.FC<KgPictureStoriesSectionViewPr
     const res = await kgAudioService.playSequence(segments, {
       lang: activeStory.language,
       customFullAudioUrl: activeStory.customAudioUrl,
-      rate: 0.85,
+      rate: storyRate,
       onSegmentChange: (idx) => {
         if (idx >= 0 && idx < activeStory.pages.length) {
           setPageIdx(idx);
@@ -216,6 +226,11 @@ export const KgPictureStoriesSectionView: React.FC<KgPictureStoriesSectionViewPr
 
   const handlePauseAudio = () => {
     kgAudioService.pauseSequence();
+  };
+
+  const handleSpeedChange = (nextRate: number) => {
+    setStoryRate(nextRate);
+    kgAudioService.setSequenceRate(nextRate);
   };
 
   const handleChangePage = (nextIdx: number) => {
@@ -475,6 +490,24 @@ export const KgPictureStoriesSectionView: React.FC<KgPictureStoriesSectionViewPr
                       <RotateCcw className="w-4 h-4" />
                       <span>Replay Page</span>
                     </button>
+
+                    <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border-2 border-indigo-300 text-xs font-extrabold text-indigo-950">
+                      <Gauge className="w-4 h-4 text-indigo-600 shrink-0" />
+                      <select
+                        aria-label="Story reading speed"
+                        value={storyRate}
+                        onChange={(e) => handleSpeedChange(parseFloat(e.target.value))}
+                        className="bg-transparent font-extrabold text-indigo-950 focus:outline-hidden cursor-pointer"
+                      >
+                        {KG_STORY_SPEED_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <AudioVolumeControl tone="indigo" ariaLabel="Picture story volume" />
                   </div>
 
                   {/* Page Dots */}

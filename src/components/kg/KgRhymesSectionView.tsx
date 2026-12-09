@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   CheckCircle2,
   Languages,
   Music,
@@ -28,6 +29,7 @@ import {
   type KgPhase1ProgressState,
 } from '../../services/kgProgressService';
 import { KgPictureAssetView } from './KgPictureAssetView';
+import { AudioVolumeControl } from '../AudioVolumeControl';
 
 export interface KgRhymesSectionViewProps {
   kgClass: KgClassLevel;
@@ -69,6 +71,7 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
   const [tempoMultiplier, setTempoMultiplier] = useState<number>(1.0);
   const [showPhonetics, setShowPhonetics] = useState<boolean>(true);
   const [audioNotice, setAudioNotice] = useState<string | null>(null);
+  const [audioError, setAudioError] = useState<string | null>(null);
 
   const pictureMap = useMemo(() => {
     const map = new Map<string, KgPictureAsset>();
@@ -92,6 +95,7 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
     setActiveLineIdx(-1);
     setBeatTick(0);
     setAudioNotice(null);
+    setAudioError(null);
     if (rhymes.length > 0 && !rhymes.some((r) => r.id === selectedRhymeId)) {
       setSelectedRhymeId(rhymes[0].id);
     }
@@ -118,11 +122,13 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
     setActiveLineIdx(-1);
     setBeatTick(0);
     setAudioNotice(null);
+    setAudioError(null);
   };
 
   const handlePlayFullRhyme = async (forceRestart = false) => {
     if (!activeRhyme) return;
     setAudioNotice(null);
+    setAudioError(null);
 
     if (!forceRestart && playbackStatus === 'paused') {
       const resumed = await kgAudioService.resumeSingingRhyme();
@@ -166,7 +172,7 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
         }
       },
       onError: (reason) => {
-        setAudioNotice(reason);
+        setAudioError(reason);
       },
     });
 
@@ -184,6 +190,7 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
   const handlePlaySingleLine = async (_line: string, lineIdx: number) => {
     if (!activeRhyme) return;
     setAudioNotice(null);
+    setAudioError(null);
     setPlaybackStatus('idle');
     setActiveLineIdx(lineIdx);
     const updatedPlayed = recordKgRhymePlayed(progress, activeRhyme.id, isAdminPreview);
@@ -208,6 +215,10 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
       },
       onComplete: () => {
         setActiveLineIdx(-1);
+      },
+      onError: (reason) => {
+        setActiveLineIdx(-1);
+        setAudioError(reason);
       },
     });
   };
@@ -501,6 +512,7 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
                           );
                         })}
                       </div>
+                      <AudioVolumeControl tone="pink" ariaLabel="Rhyme music volume" />
                     </div>
 
                     <p className="text-xs font-bold text-slate-600">
@@ -515,7 +527,14 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
                         : 'Tap Sing Rhyme for music & melody, or tap any line below!'}
                     </p>
 
-                    {audioNotice && (
+                    {audioError && (
+                      <div className="p-3 rounded-2xl bg-rose-50 border-2 border-rose-300 text-rose-900 text-xs font-bold flex items-start gap-2">
+                        <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                        <span>{audioError}</span>
+                      </div>
+                    )}
+
+                    {audioNotice && !audioError && (
                       <div className="p-3 rounded-2xl bg-sky-50 border-2 border-sky-200 text-sky-950 text-xs font-bold">
                         {audioNotice}
                       </div>

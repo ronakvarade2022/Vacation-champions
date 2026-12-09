@@ -17,6 +17,9 @@ import {
   sendPasswordResetEmail,
   verifyPasswordResetCode,
   confirmPasswordReset,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  updatePassword,
   reload,
   User,
   signOut,
@@ -61,6 +64,13 @@ import {
   buildStudentReferralLink,
   sanitizeReferralCode,
 } from '../utils/referralCoding';
+import {
+  ADMIN_MIN_PASSWORD_LENGTH,
+  isAuthorizedAdminEmail,
+  mapFirebasePasswordChangeError,
+  mapFirebasePasswordResetError,
+} from '../utils/adminPasswordAuth';
+export { isAuthorizedAdminEmail };
 import {
   computeSubscriptionActivationDates,
   PAID_SUBSCRIPTION_VALIDITY_DAYS,
@@ -792,7 +802,8 @@ export async function loginFirebaseEmailUser(
 
 // 7. Genuine Password Reset Email & Link Verification via Firebase Authentication
 export async function sendFirebasePasswordReset(
-  email: string
+  email: string,
+  options?: { portal?: 'admin' | 'standard' }
 ): Promise<{ success: boolean; message?: string; error?: string }> {
   const cleanEmail = email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
@@ -803,9 +814,10 @@ export async function sendFirebasePasswordReset(
   }
 
   try {
+    const portalQuery = options?.portal === 'admin' ? '&portal=admin' : '';
     const continueUrl =
       typeof window !== 'undefined'
-        ? `${window.location.origin}/?email=${encodeURIComponent(cleanEmail)}`
+        ? `${window.location.origin}/?email=${encodeURIComponent(cleanEmail)}${portalQuery}`
         : undefined;
 
     try {
@@ -835,17 +847,8 @@ export async function sendFirebasePasswordReset(
       message: `A secure password reset link has been sent via Firebase Authentication to ${cleanEmail}. Please open your email and click the reset link to set a new password.`,
     };
   } catch (error: any) {
-    console.warn('Firebase password reset notice:', error?.code || error?.message);
-    let message = 'Unable to send password reset email right now. Please try again.';
-    if (error?.code === 'auth/user-not-found') {
-      message = 'No registered account was found with this email address. Please check the email and try again.';
-    } else if (error?.code === 'auth/invalid-email') {
-      message = 'Please enter a valid email address.';
-    } else if (error?.code === 'auth/too-many-requests') {
-      message = 'Too many password reset requests. Please wait a moment before requesting another reset link.';
-    } else if (error?.message) {
-      message = error.message;
-    }
+    console.warn('Firebase password reset notice:', error?.code || 'unknown_error');
+    const message = mapFirebasePasswordResetError(error);
     return { success: false, error: message };
   }
 }
@@ -942,6 +945,65 @@ export async function confirmFirebasePasswordReset(
     return {
       success: false,
       error: error?.message || 'Failed to reset password. Please request a new reset link and try again.',
+    };
+  }
+}
+
+// 7d. Secure Admin Password Change (requires re-authentication with current password via Firebase Auth)
+export async function changeFirebaseAdminPassword(
+  currentPassword: string,
+  newPassword: string
+): Promise<{ success: boolean; message?: string; error?: string }> {
+  const user = auth.currentUser;
+  if (!user || !user.email) {
+    return {
+      success: false,
+      error: 'Your administrator session has expired. Please sign in again to change your password.',
+    };
+  }
+
+  const cleanEmail = user.email.trim().toLowerCase();
+  if (!isAuthorizedAdminEmail(cleanEmail)) {
+    return {
+      success: false,
+      error: 'Access denied. Only authorized administrators can update Admin Portal credentials.',
+    };
+  }
+
+  if (!currentPassword || !currentPassword.trim()) {
+    return {
+      success: false,
+      error: 'Please enter your current password to verify your identity.',
+    };
+  }
+
+  if (!newPassword || newPassword.length < ADMIN_MIN_PASSWORD_LENGTH) {
+    return {
+      success: false,
+      error: `New password must be at least ${ADMIN_MIN_PASSWORD_LENGTH} characters long.`,
+    };
+  }
+
+  if (newPassword === currentPassword) {
+    return {
+      success: false,
+      error: 'New password must be different from your current password.',
+    };
+  }
+
+  try {
+    const credential = EmailAuthProvider.credential(cleanEmail, currentPassword);
+    await reauthenticateWithCredential(user, credential);
+    await updatePassword(user, newPassword);
+    return {
+      success: true,
+      message: 'Your administrator password has been updated securely. Your admin session and permissions remain intact.',
+    };
+  } catch (error: any) {
+    console.warn('Firebase admin password change notice:', error?.code || 'unknown_error');
+    return {
+      success: false,
+      error: mapFirebasePasswordChangeError(error),
     };
   }
 }
