@@ -1,13 +1,13 @@
-# MyStudyZone.in - Apache Production Configuration for cPanel & SPA
+# MyStudyZone.in - Apache & LiteSpeed Production Configuration for SPA
 
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteBase /
 
-  # 1. Force HTTPS
-  RewriteCond %{HTTPS} off
+  # 1. Force HTTPS cleanly on Apache & LiteSpeed
+  RewriteCond %{HTTPS} !=on
   RewriteCond %{HTTP:X-Forwarded-Proto} !https
-  RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
   # 2. Allow existing files and directories to be served directly
   RewriteCond %{REQUEST_FILENAME} -f [OR]
@@ -37,12 +37,11 @@
   AddOutputFilterByType DEFLATE text/html text/plain text/xml text/css application/javascript application/json image/svg+xml
 </IfModule>
 
-# Security Headers
+# Security & Fresh-Boot Headers
 <IfModule mod_headers.c>
-  Header set X-Content-Type-Options "nosniff"
-  Header set X-XSS-Protection "1; mode=block"
-  Header set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
   <FilesMatch "^(sw\.js|registerSW\.js|manifest\.json|index\.html)$">
-    Header set Cache-Control "no-cache, no-store, must-revalidate"
+    Header always set Cache-Control "no-cache, no-store, must-revalidate"
   </FilesMatch>
 </IfModule>

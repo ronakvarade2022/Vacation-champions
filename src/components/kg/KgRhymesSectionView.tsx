@@ -20,6 +20,7 @@ import { getMergedKgRhymes } from '../../services/kgCmsFirestoreService';
 import {
   kgAudioService,
   type KgPlaybackStatus,
+  type KgRhymePlayMode,
 } from '../../services/kgAudioService';
 import {
   recordKgRhymeCompleted,
@@ -38,6 +39,18 @@ export interface KgRhymesSectionViewProps {
   onProgressChange: (next: KgPhase1ProgressState) => void;
 }
 
+const RHYME_PLAY_MODES: { id: KgRhymePlayMode; emoji: string; label: string; hint: string }[] = [
+  { id: 'sing_along', emoji: '🎵', label: 'Sing Along', hint: 'Music + voice singing together' },
+  { id: 'musical_lead', emoji: '🎹', label: 'Musical Tune', hint: 'Warm singing melody & chords' },
+  { id: 'karaoke', emoji: '🎤', label: 'Karaoke', hint: 'Band beat only — you sing!' },
+];
+
+const TEMPO_OPTIONS: { value: number; emoji: string; label: string }[] = [
+  { value: 0.85, emoji: '🐢', label: 'Slow' },
+  { value: 1.0, emoji: '🎶', label: 'Normal' },
+  { value: 1.15, emoji: '🚀', label: 'Upbeat' },
+];
+
 export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
   kgClass,
   classDisplayName,
@@ -51,6 +64,9 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
   const [selectedRhymeId, setSelectedRhymeId] = useState<string>('');
   const [playbackStatus, setPlaybackStatus] = useState<KgPlaybackStatus>('idle');
   const [activeLineIdx, setActiveLineIdx] = useState<number>(-1);
+  const [beatTick, setBeatTick] = useState<number>(0);
+  const [playMode, setPlayMode] = useState<KgRhymePlayMode>('sing_along');
+  const [tempoMultiplier, setTempoMultiplier] = useState<number>(1.0);
   const [showPhonetics, setShowPhonetics] = useState<boolean>(true);
   const [audioNotice, setAudioNotice] = useState<string | null>(null);
 
@@ -74,6 +90,7 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
     kgAudioService.stopAll();
     setPlaybackStatus('idle');
     setActiveLineIdx(-1);
+    setBeatTick(0);
     setAudioNotice(null);
     if (rhymes.length > 0 && !rhymes.some((r) => r.id === selectedRhymeId)) {
       setSelectedRhymeId(rhymes[0].id);
@@ -99,6 +116,7 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
     setSelectedRhymeId(rhymeId);
     setPlaybackStatus('idle');
     setActiveLineIdx(-1);
+    setBeatTick(0);
     setAudioNotice(null);
   };
 
@@ -107,7 +125,7 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
     setAudioNotice(null);
 
     if (!forceRestart && playbackStatus === 'paused') {
-      const resumed = await kgAudioService.resumeSequence();
+      const resumed = await kgAudioService.resumeSingingRhyme();
       if (resumed) return;
     }
 
@@ -116,16 +134,17 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
       onProgressChange(updatedPlayed);
     }
 
-    const segments = activeRhyme.lines.map((line, i) => ({
-      text: line,
-      phoneticCue: activeRhyme.phoneticLines?.[i],
-    }));
-
-    const res = await kgAudioService.playSequence(segments, {
+    const res = await kgAudioService.playSingingRhyme({
+      rhymeId: activeRhyme.id,
+      melodyPresetId: activeRhyme.melodyPresetId,
       lang: activeRhyme.language,
+      lines: activeRhyme.lines,
       customFullAudioUrl: activeRhyme.customAudioUrl,
-      rate: 0.84,
-      onSegmentChange: (idx) => setActiveLineIdx(idx),
+      bpm: activeRhyme.tempoBpm,
+      rateMultiplier: tempoMultiplier,
+      mode: playMode,
+      onLineChange: (idx) => setActiveLineIdx(idx),
+      onBeatTick: (b) => setBeatTick(b),
       onStateChange: (state) => {
         setPlaybackStatus(state);
         if (state === 'stopped' || state === 'idle') {
@@ -151,40 +170,46 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
       },
     });
 
-    if (!res.started && res.notice) {
-      setAudioNotice(res.notice);
+    if (res.started && !res.usingStudioAudio && playMode === 'sing_along' && !res.voiceSingActive && activeRhyme.language !== 'en-IN') {
+      setAudioNotice(
+        `Playing cheerful ${activeLanguageMeta.label} musical tune! Read the lyrics aloud along with the melody.`
+      );
     }
   };
 
   const handlePauseRhyme = () => {
-    kgAudioService.pauseSequence();
+    kgAudioService.pauseSingingRhyme();
   };
 
-  const handlePlaySingleLine = async (line: string, lineIdx: number) => {
+  const handlePlaySingleLine = async (_line: string, lineIdx: number) => {
     if (!activeRhyme) return;
     setAudioNotice(null);
+    setPlaybackStatus('idle');
     setActiveLineIdx(lineIdx);
     const updatedPlayed = recordKgRhymePlayed(progress, activeRhyme.id, isAdminPreview);
     if (updatedPlayed !== progress) {
       onProgressChange(updatedPlayed);
     }
-    const res = await kgAudioService.playPronunciation(line, {
+    await kgAudioService.playSingingRhymeLine({
+      rhymeId: activeRhyme.id,
+      melodyPresetId: activeRhyme.melodyPresetId,
       lang: activeRhyme.language,
-      phoneticCue: activeRhyme.phoneticLines?.[lineIdx],
-      rate: 0.84,
-      callbacks: {
-        onComplete: () => {
+      lines: activeRhyme.lines,
+      lineIndex: lineIdx,
+      bpm: activeRhyme.tempoBpm,
+      rateMultiplier: tempoMultiplier,
+      mode: playMode,
+      onLineChange: (idx) => setActiveLineIdx(idx),
+      onBeatTick: (b) => setBeatTick(b),
+      onStateChange: (st) => {
+        if (st === 'idle' || st === 'stopped') {
           setActiveLineIdx(-1);
-        },
-        onError: (msg) => {
-          setActiveLineIdx(-1);
-          setAudioNotice(msg);
-        },
+        }
+      },
+      onComplete: () => {
+        setActiveLineIdx(-1);
       },
     });
-    if (!res.started && res.notice) {
-      setAudioNotice(res.notice);
-    }
   };
 
   const rhymesInClassCount = useMemo(() => {
@@ -209,13 +234,13 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
           <div className="space-y-1">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-pink-100 text-pink-950 border border-pink-300 text-xs font-black uppercase">
               <Music className="w-3.5 h-3.5" />
-              <span>{classDisplayName} • Action Rhymes &amp; Songs</span>
+              <span>{classDisplayName} • Musical Action Rhymes &amp; Songs</span>
             </span>
             <h2 className="text-2xl sm:text-3xl font-display font-black text-slate-900">
-              Sing Along with Illustrated Rhymes!
+              Sing Along with Musical Rhymes!
             </h2>
             <p className="text-xs sm:text-sm font-bold text-slate-600">
-              Pick a language below, listen line by line from start to finish, and sing along!
+              Enjoy cheerful nursery melodies, rhythmic chords, and glowing lyrics from start to finish!
             </p>
           </div>
 
@@ -280,8 +305,7 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
 
         {selectedLang !== 'en-IN' && !voiceInspection.canSpeakCleanly && !activeRhyme?.customAudioUrl && (
           <div className="p-3 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-950 text-xs font-bold">
-            {voiceInspection.notice ||
-              `${activeLanguageMeta.label} native browser voice is unavailable here. Use the reading aid below or attach a verified ${activeLanguageMeta.label} audio recording in KG Admin CMS.`}
+            Musical melody &amp; rhythm accompaniment is ready! Use the reading aid below to sing along in {activeLanguageMeta.label}.
           </div>
         )}
       </div>
@@ -344,7 +368,7 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
             })}
           </div>
 
-          {/* Right Stage: Illustrated Rhyme Player */}
+          {/* Right Stage: Illustrated Musical Rhyme Player */}
           {activeRhyme && (
             <div className="lg:col-span-8 bg-white rounded-[2rem] border-4 border-pink-300 shadow-xl overflow-hidden">
               <div className="bg-gradient-to-r from-pink-500 via-rose-500 to-orange-400 p-5 sm:p-6 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -363,16 +387,27 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
                   </p>
                 </div>
 
-                {activeRhyme.customAudioUrl && (
-                  <span className="px-3 py-1.5 rounded-full bg-white text-rose-800 text-xs font-black shadow-xs self-start sm:self-center">
-                    Studio Audio Ready
-                  </span>
-                )}
+                <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+                  {playbackStatus === 'playing' && (
+                    <span
+                      key={beatTick}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-yellow-300 text-slate-950 text-xs font-black shadow-xs transition-transform"
+                    >
+                      <span>{beatTick % 2 === 0 ? '🎵' : '🎶'}</span>
+                      <span>Singing Beat</span>
+                    </span>
+                  )}
+                  {activeRhyme.customAudioUrl && (
+                    <span className="px-3 py-1.5 rounded-full bg-white text-rose-800 text-xs font-black shadow-xs">
+                      Studio Audio Ready
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="p-5 sm:p-8 space-y-6">
                 <div className="flex flex-col md:flex-row items-center gap-6">
-                  <div className="shrink-0">
+                  <div className={`shrink-0 transition-transform duration-300 ${playbackStatus === 'playing' && beatTick % 2 === 0 ? 'scale-[1.03]' : ''}`}>
                     <KgPictureAssetView
                       asset={pictureMap.get(activeRhyme.pictureId)}
                       customImageUrl={activeRhyme.customImageUrl}
@@ -380,8 +415,8 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
                     />
                   </div>
 
-                  {/* Large Play / Pause / Replay Touch Controls */}
-                  <div className="flex-1 w-full space-y-3">
+                  {/* Musical Singing Controls */}
+                  <div className="flex-1 w-full space-y-3.5">
                     <div className="flex flex-wrap items-center gap-3">
                       {playbackStatus === 'playing' ? (
                         <button
@@ -390,7 +425,7 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
                           className="min-h-[54px] px-6 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm sm:text-base flex items-center gap-2.5 shadow-[0_4px_0_#b45309] active:translate-y-0.5 cursor-pointer"
                         >
                           <Pause className="w-5 h-5" />
-                          <span>Pause Rhyme</span>
+                          <span>Pause Song</span>
                         </button>
                       ) : (
                         <button
@@ -400,7 +435,7 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
                         >
                           <Play className="w-5 h-5" />
                           <span>
-                            {playbackStatus === 'paused' ? 'Resume Rhyme' : 'Play Full Rhyme'}
+                            {playbackStatus === 'paused' ? 'Resume Song' : 'Sing Rhyme'}
                           </span>
                         </button>
                       )}
@@ -415,18 +450,73 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
                       </button>
                     </div>
 
+                    {/* Play Style Mode & Speed Bar */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {RHYME_PLAY_MODES.map((m) => {
+                        const active = playMode === m.id;
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            title={m.hint}
+                            onClick={() => {
+                              kgAudioService.stopAll();
+                              setPlayMode(m.id);
+                              setPlaybackStatus('idle');
+                              setActiveLineIdx(-1);
+                            }}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-black border-2 transition-all cursor-pointer flex items-center gap-1.5 ${
+                              active
+                                ? 'bg-pink-600 text-white border-pink-700 shadow-xs'
+                                : 'bg-slate-50 hover:bg-pink-50 text-slate-700 border-slate-200'
+                            }`}
+                          >
+                            <span>{m.emoji}</span>
+                            <span>{m.label}</span>
+                          </button>
+                        );
+                      })}
+
+                      <div className="flex items-center gap-1 bg-slate-100 rounded-xl p-1">
+                        {TEMPO_OPTIONS.map((t) => {
+                          const active = tempoMultiplier === t.value;
+                          return (
+                            <button
+                              key={t.value}
+                              type="button"
+                              onClick={() => {
+                                kgAudioService.stopAll();
+                                setTempoMultiplier(t.value);
+                                setPlaybackStatus('idle');
+                                setActiveLineIdx(-1);
+                              }}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-black cursor-pointer transition-all ${
+                                active
+                                  ? 'bg-white text-indigo-700 shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900'
+                              }`}
+                            >
+                              {t.emoji} {t.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
                     <p className="text-xs font-bold text-slate-600">
                       {playbackStatus === 'playing'
-                        ? 'Playing from start to finish — watch each line glow!'
+                        ? playMode === 'karaoke'
+                          ? 'Karaoke music playing — sing each glowing line out loud!'
+                          : 'Music and singing melody playing — watch each line glow!'
                         : playbackStatus === 'paused'
-                        ? 'Paused! Tap Resume Rhyme to continue or Replay to start from line 1.'
+                        ? 'Paused! Tap Resume Song to continue or Replay to start from line 1.'
                         : playbackStatus === 'completed'
-                        ? 'Great singing! Rhyme completed from beginning to end.'
-                        : 'Tap Play Full Rhyme or tap any single line below to hear it!'}
+                        ? 'Bravo! Song completed from beginning to end!'
+                        : 'Tap Sing Rhyme for music & melody, or tap any line below!'}
                     </p>
 
                     {audioNotice && (
-                      <div className="p-3 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-950 text-xs font-bold">
+                      <div className="p-3 rounded-2xl bg-sky-50 border-2 border-sky-200 text-sky-950 text-xs font-bold">
                         {audioNotice}
                       </div>
                     )}
@@ -455,6 +545,7 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
                               isActiveLine ? 'text-amber-950' : 'text-slate-900'
                             }`}
                           >
+                            {isActiveLine && <span className="mr-2">🎵</span>}
                             {line}
                           </p>
                           {showPhonetics && phonetic && (

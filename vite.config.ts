@@ -187,6 +187,26 @@ export function transformCssForSmartTvCompatibility(inputCss: string): string {
     }
   );
 
+  // 10b. Convert 8-digit `#RRGGBBAA` hex colors (unsupported in Chrome < 62 / Safari < 10 / Tizen 4 / webOS 4)
+  // to universal `rgba(r,g,b,a)`, and remove redundant `lab(...)` overrides that follow an sRGB fallback
+  out = out.replace(
+    /(:[^;{}]*?)#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})(?![0-9a-fA-F])/g,
+    (_m, prefix: string, rHex: string, gHex: string, bHex: string, aHex: string) => {
+      const r = parseInt(rHex, 16);
+      const g = parseInt(gHex, 16);
+      const b = parseInt(bHex, 16);
+      const a = Number((parseInt(aHex, 16) / 255).toFixed(3));
+      return `${prefix}rgba(${r},${g},${b},${a})`;
+    }
+  );
+  // Convert 4-digit `#0000` (transparent) to `transparent`
+  out = out.replace(/:(\s*)#0000(?![0-9a-fA-F])/g, ':$1transparent');
+  // Strip redundant `;prop:lab(...)` declarations when the same property already has a preceding sRGB/rgba declaration
+  out = out.replace(
+    /([a-z-]+):([^;{}]+);(\1):lab\([^)]*\)/gi,
+    '$1:$2'
+  );
+
   // 11. Add `vh` fallbacks before `dvh` declarations for Smart TV WebViews & iOS Safari < 15.4
   out = out.replace(/([\{;])height:100dvh(?=[;\}])/g, '$1height:100vh;height:100dvh');
   out = out.replace(/([\{;])min-height:100dvh(?=[;\}])/g, '$1min-height:100vh;min-height:100dvh');
@@ -226,6 +246,278 @@ function smartTvCssCompatibilityPlugin(): Plugin {
   };
 }
 
+/**
+ * Lexer-aware BigInt literal transformer for Smart TV & older browser compatibility.
+ *
+ * Firebase SDK v13 (@firebase/firestore) emits 360+ ES2020 BigInt literals (`0n`, `1n`,
+ * `1000000000n`, `18446744073709551615n`) in its shared bundle. On browsers without BigInt
+ * syntax support (Chrome < 67, Samsung Tizen 4.0/5.0, LG webOS 4.0, Safari < 14, older Android
+ * TV WebViews), a single `0n` literal causes a fatal parse-time `SyntaxError` before React boots,
+ * producing a completely blank white screen.
+ *
+ * This lexer safely skips strings, template literals (handling nested `${...}`), comments, and
+ * regex literals, rewriting only genuine numeric BigInt literal tokens to `__mszBI(...)`:
+ * - On modern browsers: returns native `BigInt(...)` (100% bit-exact 64-bit math).
+ * - On legacy Smart TV engines without native `BigInt`: falls back cleanly to `Number(...)` so
+ *   module parsing & initialization never crash.
+ */
+function transformBigIntLiteralsForSmartTv(code: string): { code: string; replacedCount: number } {
+  if (!/[0-9a-fA-F]n\b/.test(code)) {
+    return { code, replacedCount: 0 };
+  }
+
+  const len = code.length;
+  const parts: string[] = [];
+  let lastFlush = 0;
+  let replacedCount = 0;
+  let i = 0;
+  // Track whether `/` starts a regex literal vs division operator
+  let regexAllowed = true;
+  // Brace stack for `${...}` inside template literals
+  const templateBraceDepths: number[] = [];
+
+  const isIdentStart = (ch: string) =>
+    (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch === '_' || ch === '$';
+  const isIdentPart = (ch: string) =>
+    isIdentStart(ch) || (ch >= '0' && ch <= '9');
+  const isDigit = (ch: string) => ch >= '0' && ch <= '9';
+  const isHexDigit = (ch: string) =>
+    isDigit(ch) || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
+
+  const REGEX_PREV_KEYWORDS = new Set([
+    'return', 'case', 'throw', 'in', 'of', 'typeof', 'void', 'delete',
+    'yield', 'await', 'new', 'do', 'else', 'instanceof',
+  ]);
+
+  while (i < len) {
+    const ch = code[i];
+
+    // 1. Whitespace
+    if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n' || ch === '\f' || ch === '\v') {
+      i++;
+      continue;
+    }
+
+    // 2. Single-line comment
+    if (ch === '/' && code[i + 1] === '/') {
+      i += 2;
+      while (i < len && code[i] !== '\n' && code[i] !== '\r') i++;
+      continue;
+    }
+
+    // 3. Multi-line comment
+    if (ch === '/' && code[i + 1] === '*') {
+      i += 2;
+      while (i < len && !(code[i] === '*' && code[i + 1] === '/')) i++;
+      i += 2;
+      continue;
+    }
+
+    // 4. Single or double quoted string
+    if (ch === "'" || ch === '"') {
+      const quote = ch;
+      i++;
+      while (i < len) {
+        if (code[i] === '\\') {
+          i += 2;
+        } else if (code[i] === quote) {
+          i++;
+          break;
+        } else {
+          i++;
+        }
+      }
+      regexAllowed = false;
+      continue;
+    }
+
+    // 5. Template literal start
+    if (ch === '`') {
+      i++;
+      while (i < len) {
+        if (code[i] === '\\') {
+          i += 2;
+        } else if (code[i] === '$' && code[i + 1] === '{') {
+          i += 2;
+          templateBraceDepths.push(0);
+          regexAllowed = true;
+          break;
+        } else if (code[i] === '`') {
+          i++;
+          regexAllowed = false;
+          break;
+        } else {
+          i++;
+        }
+      }
+      continue;
+    }
+
+    // 6. Template literal `${...}` continuation on closing `}`
+    if (ch === '}' && templateBraceDepths.length > 0) {
+      const topDepth = templateBraceDepths[templateBraceDepths.length - 1];
+      if (topDepth === 0) {
+        templateBraceDepths.pop();
+        i++;
+        // Resume scanning template literal text
+        while (i < len) {
+          if (code[i] === '\\') {
+            i += 2;
+          } else if (code[i] === '$' && code[i + 1] === '{') {
+            i += 2;
+            templateBraceDepths.push(0);
+            regexAllowed = true;
+            break;
+          } else if (code[i] === '`') {
+            i++;
+            regexAllowed = false;
+            break;
+          } else {
+            i++;
+          }
+        }
+        continue;
+      } else {
+        templateBraceDepths[templateBraceDepths.length - 1] = topDepth - 1;
+        i++;
+        regexAllowed = true;
+        continue;
+      }
+    }
+
+    if (ch === '{' && templateBraceDepths.length > 0) {
+      templateBraceDepths[templateBraceDepths.length - 1]++;
+      i++;
+      regexAllowed = true;
+      continue;
+    }
+
+    // 7. Regex literal (only when `/` can begin a regex)
+    if (ch === '/' && regexAllowed) {
+      i++;
+      let inCharClass = false;
+      while (i < len) {
+        const rc = code[i];
+        if (rc === '\\') {
+          i += 2;
+        } else if (rc === '[') {
+          inCharClass = true;
+          i++;
+        } else if (rc === ']') {
+          inCharClass = false;
+          i++;
+        } else if (rc === '/' && !inCharClass) {
+          i++;
+          while (i < len && isIdentStart(code[i])) i++; // flags
+          break;
+        } else if (rc === '\n' || rc === '\r') {
+          break;
+        } else {
+          i++;
+        }
+      }
+      regexAllowed = false;
+      continue;
+    }
+
+    // 8. Identifiers & keywords
+    if (isIdentStart(ch)) {
+      const start = i;
+      i++;
+      while (i < len && isIdentPart(code[i])) i++;
+      const word = code.slice(start, i);
+      regexAllowed = REGEX_PREV_KEYWORDS.has(word);
+      continue;
+    }
+
+    // 9. Numeric literals (check for BigInt `n` suffix!)
+    if (isDigit(ch)) {
+      const start = i;
+      let isHex = false;
+      let isBin = false;
+      let isOct = false;
+      if (ch === '0' && i + 1 < len) {
+        const next = code[i + 1];
+        if (next === 'x' || next === 'X') {
+          isHex = true;
+          i += 2;
+          while (i < len && (isHexDigit(code[i]) || code[i] === '_')) i++;
+        } else if (next === 'b' || next === 'B') {
+          isBin = true;
+          i += 2;
+          while (i < len && (code[i] === '0' || code[i] === '1' || code[i] === '_')) i++;
+        } else if (next === 'o' || next === 'O') {
+          isOct = true;
+          i += 2;
+          while (i < len && ((code[i] >= '0' && code[i] <= '7') || code[i] === '_')) i++;
+        }
+      }
+      if (!isHex && !isBin && !isOct) {
+        while (i < len && (isDigit(code[i]) || code[i] === '_')) i++;
+      }
+
+      if (i < len && code[i] === 'n' && (i + 1 >= len || !isIdentPart(code[i + 1]))) {
+        // Genuine BigInt literal token!
+        const rawDigits = code.slice(start, i).replace(/_/g, '');
+        const useStringArg = isHex || isBin || isOct || rawDigits.length > 15;
+        const replacement = useStringArg ? `__mszBI("${rawDigits}")` : `__mszBI(${rawDigits})`;
+        parts.push(code.slice(lastFlush, start), replacement);
+        i++; // consume trailing 'n'
+        lastFlush = i;
+        replacedCount++;
+        regexAllowed = false;
+        continue;
+      }
+
+      // Regular number (fraction / exponent)
+      if (!isHex && !isBin && !isOct) {
+        if (code[i] === '.') {
+          i++;
+          while (i < len && (isDigit(code[i]) || code[i] === '_')) i++;
+        }
+        if (code[i] === 'e' || code[i] === 'E') {
+          i++;
+          if (code[i] === '+' || code[i] === '-') i++;
+          while (i < len && (isDigit(code[i]) || code[i] === '_')) i++;
+        }
+      }
+      regexAllowed = false;
+      continue;
+    }
+
+    // 10. Punctuation / operators
+    if (ch === ')' || ch === ']') {
+      regexAllowed = false;
+    } else if (ch === '.' && isDigit(code[i + 1] || '')) {
+      // Fractional number like `.5`
+      i++;
+      while (i < len && (isDigit(code[i]) || code[i] === '_')) i++;
+      if (code[i] === 'e' || code[i] === 'E') {
+        i++;
+        if (code[i] === '+' || code[i] === '-') i++;
+        while (i < len && (isDigit(code[i]) || code[i] === '_')) i++;
+      }
+      regexAllowed = false;
+      continue;
+    } else {
+      regexAllowed = true;
+    }
+    i++;
+  }
+
+  if (replacedCount === 0) {
+    return { code, replacedCount: 0 };
+  }
+
+  parts.push(code.slice(lastFlush));
+  const helper =
+    'function __mszBI(v){return typeof globalThis!=="undefined"&&typeof globalThis.__mszBI==="function"?globalThis.__mszBI(v):typeof BigInt==="function"?BigInt(v):Number(v)}\n';
+  return {
+    code: helper + parts.join(''),
+    replacedCount,
+  };
+}
+
 function smartTvJsCompatibilityPlugin(): Plugin {
   return {
     name: 'mystudyzone-smart-tv-js-compat',
@@ -233,30 +525,46 @@ function smartTvJsCompatibilityPlugin(): Plugin {
     enforce: 'post',
     async renderChunk(code, chunk) {
       if (!chunk.fileName.endsWith('.js')) return null;
-      // Only transform if modern syntax unsupported by older Smart TV WebViews (Chrome < 80 / Safari < 13.1) is present
+
+      let transformedCode = code;
+      let changed = false;
+
+      // 1. Downlevel ES2019-ES2022 syntax (`??`, `?.`, `||=`, `&&=`, `??=`, optional `catch{`)
       if (
-        !code.includes('??') &&
-        !code.includes('?.') &&
-        !code.includes('||=') &&
-        !code.includes('&&=')
+        transformedCode.includes('??') ||
+        transformedCode.includes('?.') ||
+        transformedCode.includes('||=') ||
+        transformedCode.includes('&&=') ||
+        /\bcatch\s*\{/.test(transformedCode)
       ) {
-        return null;
+        try {
+          const result = await esbuildTransform(transformedCode, {
+            target: ['chrome61', 'safari12', 'es2018'],
+            loader: 'js',
+            format: 'esm',
+            minify: true,
+            legalComments: 'none',
+          });
+          transformedCode = result.code;
+          changed = true;
+        } catch {
+          // Keep current code if esbuild cannot downlevel a specific chunk
+        }
       }
-      try {
-        const result = await esbuildTransform(code, {
-          target: ['chrome64', 'safari12', 'es2018'],
-          loader: 'js',
-          format: 'esm',
-          minify: true,
-          legalComments: 'none',
-        });
-        return {
-          code: result.code,
-          map: null,
-        };
-      } catch {
-        return null;
+
+      // 2. Eliminate ES2020 BigInt literals (`0n`, `1000000000n`, etc.) that cause fatal
+      // parse-time SyntaxError on Smart TV browsers (Chrome < 67 / Tizen 4-5 / webOS 4 / Safari < 14)
+      const biResult = transformBigIntLiteralsForSmartTv(transformedCode);
+      if (biResult.replacedCount > 0) {
+        transformedCode = biResult.code;
+        changed = true;
       }
+
+      if (!changed) return null;
+      return {
+        code: transformedCode,
+        map: null,
+      };
     },
   };
 }
@@ -285,13 +593,13 @@ export default defineConfig(() => {
           name: 'MyStudyZone',
           short_name: 'MyStudyZone',
           description:
-            'MyStudyZone – Complete Online Learning Platform for Classes 1 to 10 (Maharashtra State Board, CBSE & ICSE), Scholarship & TET/CTET Exam Prep.',
+            'MyStudyZone – Complete Online Learning Platform for Nursery, LKG, UKG & Classes 1 to 10 (Maharashtra State Board, CBSE & ICSE), Scholarship & TET/CTET Exam Prep.',
           start_url: '/',
           scope: '/',
           display: 'standalone',
           background_color: '#fffbeb',
           theme_color: '#d97706',
-          orientation: 'portrait-primary',
+          orientation: 'any',
           categories: ['education', 'books'],
           icons: [
             {
@@ -444,8 +752,8 @@ export default defineConfig(() => {
       watch: null,
     },
     build: {
-      target: ['es2018', 'chrome64', 'safari12'],
-      cssTarget: 'chrome64',
+      target: ['es2018', 'chrome61', 'safari12'],
+      cssTarget: 'chrome61',
       modulePreload: {
         polyfill: false,
         resolveDependencies: (_filename, deps) => {

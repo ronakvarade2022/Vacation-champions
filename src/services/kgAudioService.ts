@@ -6,9 +6,14 @@
 // 3. Full beginning-to-end line/sentence sequence playback with active segment callbacks, Pause/Resume, and Replay
 
 import { speechService } from './speechService';
+import {
+  kgSingingRhymeEngine,
+  type KgRhymePlayMode,
+} from './kgSingingRhymeEngine';
 
 export type KgAudioLang = 'en-IN' | 'mr-IN' | 'hi-IN';
 export type KgPlaybackStatus = 'idle' | 'playing' | 'paused' | 'stopped' | 'completed';
+export type { KgRhymePlayMode };
 
 export interface KgAudioPlaybackCallbacks {
   onStart?: () => void;
@@ -156,6 +161,7 @@ class KgAudioEngine {
 
   public stopAll(): void {
     this.playbackSequenceId++;
+    kgSingingRhymeEngine.stop();
     if (this.activeSequence && this.activeSequence.status !== 'completed') {
       this.activeSequence.status = 'stopped';
       this.activeSequence.options.onStateChange?.('stopped');
@@ -259,6 +265,124 @@ class KgAudioEngine {
       ...this.lastRequest.options,
       callbacks,
     });
+  }
+
+  public async playSingingRhyme(params: {
+    rhymeId: string;
+    melodyPresetId?: string;
+    lang: KgAudioLang;
+    lines: string[];
+    customFullAudioUrl?: string;
+    bpm?: number;
+    rateMultiplier?: number;
+    mode: KgRhymePlayMode;
+    onLineChange?: (lineIdx: number) => void;
+    onBeatTick?: (beatIdx: number) => void;
+    onStateChange?: (state: KgPlaybackStatus) => void;
+    onComplete?: (completedNaturally: boolean) => void;
+    onError?: (reason: string) => void;
+  }): Promise<{ started: boolean; usingStudioAudio: boolean; voiceSingActive: boolean }> {
+    const customFullUrl = (params.customFullAudioUrl || '').trim();
+    if (customFullUrl) {
+      const seqRes = await this.playSequence(
+        params.lines.map((text) => ({ text })),
+        {
+          lang: params.lang,
+          customFullAudioUrl: customFullUrl,
+          onSegmentChange: params.onLineChange,
+          onStateChange: params.onStateChange,
+          onComplete: params.onComplete,
+          onError: params.onError,
+        }
+      );
+      if (seqRes.started) {
+        return { started: true, usingStudioAudio: true, voiceSingActive: true };
+      }
+    }
+
+    this.stopAll();
+    const mappedLang =
+      params.lang === 'mr-IN' ? 'Marathi' : params.lang === 'hi-IN' ? 'Hindi' : 'English';
+    try {
+      await speechService.ensureVoicesLoaded(mappedLang);
+    } catch {
+      // Non-fatal: musical singing melody always plays cleanly
+    }
+    const inspection = this.inspectBrowserVoice(params.lang);
+    const canSpeakLyrics = inspection.canSpeakCleanly && params.mode === 'sing_along';
+
+    void kgSingingRhymeEngine.playRhyme({
+      rhymeId: params.rhymeId,
+      melodyPresetId: params.melodyPresetId,
+      lang: params.lang,
+      lines: params.lines,
+      bpm: params.bpm,
+      rateMultiplier: params.rateMultiplier,
+      mode: params.mode,
+      canSpeakLyrics,
+      onLineChange: params.onLineChange,
+      onBeatTick: params.onBeatTick,
+      onStateChange: (st) => params.onStateChange?.(st as KgPlaybackStatus),
+      onComplete: params.onComplete,
+    });
+
+    return { started: true, usingStudioAudio: false, voiceSingActive: canSpeakLyrics };
+  }
+
+  public async playSingingRhymeLine(params: {
+    rhymeId: string;
+    melodyPresetId?: string;
+    lang: KgAudioLang;
+    lines: string[];
+    lineIndex: number;
+    bpm?: number;
+    rateMultiplier?: number;
+    mode: KgRhymePlayMode;
+    onLineChange?: (lineIdx: number) => void;
+    onBeatTick?: (beatIdx: number) => void;
+    onStateChange?: (state: KgPlaybackStatus) => void;
+    onComplete?: (completedNaturally: boolean) => void;
+  }): Promise<void> {
+    this.stopAll();
+    const mappedLang =
+      params.lang === 'mr-IN' ? 'Marathi' : params.lang === 'hi-IN' ? 'Hindi' : 'English';
+    try {
+      await speechService.ensureVoicesLoaded(mappedLang);
+    } catch {
+      // Non-fatal
+    }
+    const inspection = this.inspectBrowserVoice(params.lang);
+    const canSpeakLyrics = inspection.canSpeakCleanly && params.mode === 'sing_along';
+
+    void kgSingingRhymeEngine.playSingleLine({
+      rhymeId: params.rhymeId,
+      melodyPresetId: params.melodyPresetId,
+      lang: params.lang,
+      lines: params.lines,
+      lineIndex: params.lineIndex,
+      bpm: params.bpm,
+      rateMultiplier: params.rateMultiplier,
+      mode: params.mode,
+      canSpeakLyrics,
+      onLineChange: params.onLineChange,
+      onBeatTick: params.onBeatTick,
+      onStateChange: (st) => params.onStateChange?.(st as KgPlaybackStatus),
+      onComplete: params.onComplete,
+    });
+  }
+
+  public pauseSingingRhyme(): boolean {
+    if (kgSingingRhymeEngine.getStatus() === 'playing') {
+      return kgSingingRhymeEngine.pause();
+    }
+    return this.pauseSequence();
+  }
+
+  public async resumeSingingRhyme(): Promise<boolean> {
+    if (kgSingingRhymeEngine.getStatus() === 'paused') {
+      return kgSingingRhymeEngine.resume();
+    }
+    return this.resumeSequence();
   }
 
   /**

@@ -79,6 +79,30 @@ html.tv-browser-detected .msz-container {
   max-width: 1840px;
 }
 
+/* 2K / 4K Large Monitor & Smart TV Readability & Safe Overflow Guards */
+@media (min-width: 2200px) {
+  .msz-container {
+    max-width: 2048px;
+  }
+}
+
+html.tv-browser-detected {
+  font-size: 17px;
+}
+
+html.tv-browser-detected button,
+html.tv-browser-detected a,
+html.tv-browser-detected [role="button"],
+html.tv-browser-detected [role="tab"] {
+  min-height: 40px;
+}
+
+html.tv-browser-detected [role="dialog"],
+html.tv-browser-detected .fixed.inset-0 > div {
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
 /* Smart TV Remote & Keyboard High-Contrast Focus Ring */
 html.tv-nav-active button:focus,
 html.tv-nav-active a:focus,
@@ -88,6 +112,14 @@ html.tv-nav-active input:focus,
 html.tv-nav-active select:focus,
 html.tv-nav-active textarea:focus,
 html.tv-nav-active [tabindex="0"]:focus,
+html.tv-browser-detected button:focus,
+html.tv-browser-detected a:focus,
+html.tv-browser-detected [role="button"]:focus,
+html.tv-browser-detected [role="tab"]:focus,
+html.tv-browser-detected input:focus,
+html.tv-browser-detected select:focus,
+html.tv-browser-detected textarea:focus,
+html.tv-browser-detected [tabindex="0"]:focus,
 button:focus-visible,
 a:focus-visible,
 [role="button"]:focus-visible,

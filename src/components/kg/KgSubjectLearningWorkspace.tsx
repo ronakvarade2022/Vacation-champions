@@ -42,6 +42,10 @@ import {
   getPhase5GoodHabitsListenItems,
 } from '../../data/kg/kgPhase5GoodHabitsData';
 import {
+  getExpansionGames,
+  getExpansionListenItems,
+} from '../../data/kg/kgFullYearExpansionData';
+import {
   getPictureAssetById,
   type KgPictureAsset,
 } from '../../data/kg/kgPictureLibrary';
@@ -364,6 +368,7 @@ export const KgSubjectLearningWorkspace: React.FC<KgSubjectLearningWorkspaceProp
       ...getPhase3GkListenItems(kgClass, activeSubject),
       ...getPhase4ComputerListenItems(kgClass, activeSubject),
       ...getPhase5GoodHabitsListenItems(kgClass, activeSubject),
+      ...getExpansionListenItems(kgClass, activeSubject),
     ],
     [kgClass, activeSubject]
   );
@@ -375,6 +380,7 @@ export const KgSubjectLearningWorkspace: React.FC<KgSubjectLearningWorkspaceProp
       ...KG_PHASE3_GK_GAMES.filter((g) => g.kgClass === kgClass && g.subject === activeSubject),
       ...KG_PHASE4_COMPUTER_GAMES.filter((g) => g.kgClass === kgClass && g.subject === activeSubject),
       ...KG_PHASE5_GOOD_HABITS_GAMES.filter((g) => g.kgClass === kgClass && g.subject === activeSubject),
+      ...getExpansionGames(kgClass, activeSubject),
     ],
     [kgClass, activeSubject]
   );

@@ -1,6 +1,11 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { 
-  getAuth, 
+  getAuth,
+  initializeAuth,
+  indexedDBLocalPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
+  inMemoryPersistence,
   GoogleAuthProvider, 
   signInWithPopup,
   RecaptchaVerifier,
@@ -93,8 +98,30 @@ function initFirestoreInstance() {
   }
 }
 
+function initAuthInstance() {
+  // On standard browsers, prefer IndexedDB -> localStorage -> sessionStorage -> in-memory.
+  // On restricted Smart TV WebViews where IndexedDB/localStorage may throw SecurityError,
+  // gracefully degrade without blocking application startup.
+  try {
+    return initializeAuth(app, {
+      persistence: [
+        indexedDBLocalPersistence,
+        browserLocalPersistence,
+        browserSessionPersistence,
+        inMemoryPersistence,
+      ],
+    });
+  } catch {
+    try {
+      return getAuth(app);
+    } catch {
+      return initializeAuth(app, { persistence: inMemoryPersistence });
+    }
+  }
+}
+
 export const db = initFirestoreInstance();
-export const auth = getAuth(app);
+export const auth = initAuthInstance();
 export const googleProvider = new GoogleAuthProvider();
 export type { ConfirmationResult, User, RecaptchaVerifier };
 

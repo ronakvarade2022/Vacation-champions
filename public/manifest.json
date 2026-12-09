@@ -2,13 +2,13 @@
   "id": "/",
   "name": "MyStudyZone",
   "short_name": "MyStudyZone",
-  "description": "MyStudyZone – Complete Online Learning Platform for Classes 1 to 10 (Maharashtra State Board, CBSE & ICSE), Scholarship & TET/CTET Exam Prep.",
+  "description": "MyStudyZone – Complete Online Learning Platform for Nursery, LKG, UKG & Classes 1 to 10 (Maharashtra State Board, CBSE & ICSE), Scholarship & TET/CTET Exam Prep.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#fffbeb",
   "theme_color": "#d97706",
-  "orientation": "portrait-primary",
+  "orientation": "any",
   "categories": ["education", "books"],
   "icons": [
     {

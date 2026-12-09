@@ -1701,6 +1701,172 @@ function renderCrispVectorIllustration(svgKey: string, accentColor = '#EF4444', 
         </svg>
       );
 
+    case 'action_run':
+      return (
+        <svg viewBox="0 0 96 96" className="w-full h-full drop-shadow-xs" aria-hidden="true">
+          <circle cx="52" cy="24" r="10" fill="#FDBA74" stroke="#7C2D12" strokeWidth="2.5" />
+          <path d="M48 36 L40 56 L58 64 L66 78" fill="none" stroke="#0284C7" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M40 56 L26 72" fill="none" stroke="#0EA5E9" strokeWidth="7" strokeLinecap="round" />
+          <path d="M44 40 L64 42" fill="none" stroke="#EA580C" strokeWidth="6" strokeLinecap="round" />
+          <path d="M44 40 L26 48" fill="none" stroke="#EA580C" strokeWidth="6" strokeLinecap="round" />
+          <line x1="14" y1="36" x2="26" y2="36" stroke="#38BDF8" strokeWidth="3" strokeLinecap="round" />
+          <line x1="12" y1="48" x2="22" y2="48" stroke="#38BDF8" strokeWidth="3" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'action_jump':
+      return (
+        <svg viewBox="0 0 96 96" className="w-full h-full drop-shadow-xs" aria-hidden="true">
+          <circle cx="48" cy="22" r="10" fill="#FDBA74" stroke="#7C2D12" strokeWidth="2.5" />
+          <path d="M48 34 L48 54" stroke="#EC4899" strokeWidth="8" strokeLinecap="round" />
+          <path d="M48 38 L28 24 M48 38 L68 24" stroke="#F43F5E" strokeWidth="6" strokeLinecap="round" />
+          <path d="M48 54 L32 70 M48 54 L64 70" stroke="#7C3AED" strokeWidth="6.5" strokeLinecap="round" />
+          <ellipse cx="48" cy="82" rx="20" ry="4" fill="#CBD5E1" />
+        </svg>
+      );
+
+    case 'clock_3':
+      return (
+        <svg viewBox="0 0 96 96" className="w-full h-full drop-shadow-xs" aria-hidden="true">
+          <circle cx="48" cy="48" r="34" fill="#FFFFFF" stroke="#4F46E5" strokeWidth="5" />
+          <text x="48" y="25" textAnchor="middle" fill="#1E293B" fontSize="11" fontWeight="900">12</text>
+          <text x="72" y="52" textAnchor="middle" fill="#4F46E5" fontSize="12" fontWeight="900">3</text>
+          <text x="48" y="77" textAnchor="middle" fill="#1E293B" fontSize="11" fontWeight="900">6</text>
+          <text x="24" y="52" textAnchor="middle" fill="#1E293B" fontSize="11" fontWeight="900">9</text>
+          <line x1="48" y1="48" x2="48" y2="28" stroke="#0F172A" strokeWidth="3.5" strokeLinecap="round" />
+          <line x1="48" y1="48" x2="64" y2="48" stroke="#EF4444" strokeWidth="4.5" strokeLinecap="round" />
+          <circle cx="48" cy="48" r="4" fill="#4F46E5" />
+        </svg>
+      );
+
+    case 'indian_coin':
+      return (
+        <svg viewBox="0 0 96 96" className="w-full h-full drop-shadow-xs" aria-hidden="true">
+          <circle cx="48" cy="48" r="32" fill="#FACC15" stroke="#B45309" strokeWidth="4" />
+          <circle cx="48" cy="48" r="24" fill="#FDE047" stroke="#D97706" strokeWidth="2" strokeDasharray="4 3" />
+          <text x="48" y="56" textAnchor="middle" fill="#78350F" fontSize="26" fontWeight="900">₹5</text>
+        </svg>
+      );
+
+    case 'heavy_light':
+      return (
+        <svg viewBox="0 0 96 96" className="w-full h-full drop-shadow-xs" aria-hidden="true">
+          <rect x="14" y="42" width="32" height="34" rx="7" fill="#64748B" stroke="#334155" strokeWidth="3" />
+          <path d="M22 42 C22 32 38 32 38 42" fill="none" stroke="#334155" strokeWidth="4" />
+          <text x="30" y="64" textAnchor="middle" fill="#FFFFFF" fontSize="10" fontWeight="900">HEAVY</text>
+          <path d="M74 20 C62 32 58 50 62 66 C74 54 78 36 74 20 Z" fill="#F472B6" stroke="#BE185D" strokeWidth="2.5" />
+          <line x1="62" y1="68" x2="74" y2="20" stroke="#9D174D" strokeWidth="2" />
+        </svg>
+      );
+
+    case 'tall_short':
+      return (
+        <svg viewBox="0 0 96 96" className="w-full h-full drop-shadow-xs" aria-hidden="true">
+          <rect x="26" y="42" width="10" height="40" rx="2" fill="#92400E" />
+          <circle cx="31" cy="30" r="18" fill="#16A34A" stroke="#14532D" strokeWidth="2.5" />
+          <rect x="64" y="66" width="6" height="16" rx="2" fill="#92400E" />
+          <circle cx="67" cy="60" r="10" fill="#4ADE80" stroke="#15803D" strokeWidth="2.5" />
+          <line x1="12" y1="82" x2="84" y2="82" stroke="#65A30D" strokeWidth="4" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'plant_parts':
+      return (
+        <svg viewBox="0 0 96 96" className="w-full h-full drop-shadow-xs" aria-hidden="true">
+          <rect x="14" y="62" width="68" height="20" rx="6" fill="#92400E" />
+          <path d="M48 64 L36 78 M48 64 L48 80 M48 64 L60 78" stroke="#FDE68A" strokeWidth="2.5" strokeLinecap="round" />
+          <line x1="48" y1="62" x2="48" y2="28" stroke="#16A34A" strokeWidth="5" strokeLinecap="round" />
+          <ellipse cx="34" cy="46" rx="11" ry="6" transform="rotate(-25 34 46)" fill="#4ADE80" stroke="#15803D" strokeWidth="2" />
+          <ellipse cx="62" cy="42" rx="11" ry="6" transform="rotate(25 62 42)" fill="#4ADE80" stroke="#15803D" strokeWidth="2" />
+          <circle cx="48" cy="22" r="10" fill="#F43F5E" />
+          <circle cx="48" cy="22" r="4.5" fill="#FACC15" />
+        </svg>
+      );
+
+    case 'rainy_season':
+      return (
+        <svg viewBox="0 0 96 96" className="w-full h-full drop-shadow-xs" aria-hidden="true">
+          <path d="M26 30 C26 18 40 16 48 22 C58 14 74 20 72 34 L26 34 Z" fill="#94A3B8" stroke="#475569" strokeWidth="2.5" />
+          <path d="M24 58 C24 40 72 40 72 58 Z" fill="#EC4899" stroke="#9D174D" strokeWidth="2.5" />
+          <path d="M48 58 L48 76 C48 81 41 81 41 76" fill="none" stroke="#7C2D12" strokeWidth="3.5" strokeLinecap="round" />
+          <line x1="30" y1="38" x2="26" y2="44" stroke="#0284C7" strokeWidth="3" strokeLinecap="round" />
+          <line x1="48" y1="36" x2="44" y2="42" stroke="#0284C7" strokeWidth="3" strokeLinecap="round" />
+          <line x1="66" y1="38" x2="62" y2="44" stroke="#0284C7" strokeWidth="3" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'sheep':
+      return (
+        <svg viewBox="0 0 96 96" className="w-full h-full drop-shadow-xs" aria-hidden="true">
+          <circle cx="48" cy="48" r="22" fill="#FFFFFF" stroke="#64748B" strokeWidth="3" />
+          <circle cx="36" cy="36" r="11" fill="#FFFFFF" stroke="#94A3B8" strokeWidth="2" />
+          <circle cx="60" cy="36" r="11" fill="#FFFFFF" stroke="#94A3B8" strokeWidth="2" />
+          <circle cx="48" cy="48" r="12" fill="#334155" />
+          <circle cx="43" cy="46" r="2.2" fill="#FFFFFF" />
+          <circle cx="53" cy="46" r="2.2" fill="#FFFFFF" />
+          <line x1="38" y1="68" x2="38" y2="82" stroke="#334155" strokeWidth="4" strokeLinecap="round" />
+          <line x1="58" y1="68" x2="58" y2="82" stroke="#334155" strokeWidth="4" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'frog':
+      return (
+        <svg viewBox="0 0 96 96" className="w-full h-full drop-shadow-xs" aria-hidden="true">
+          <ellipse cx="48" cy="74" rx="30" ry="8" fill="#4ADE80" stroke="#15803D" strokeWidth="2.5" />
+          <ellipse cx="48" cy="54" rx="24" ry="18" fill="#22C55E" stroke="#15803D" strokeWidth="2.5" />
+          <circle cx="36" cy="34" r="9" fill="#22C55E" stroke="#15803D" strokeWidth="2.5" />
+          <circle cx="60" cy="34" r="9" fill="#22C55E" stroke="#15803D" strokeWidth="2.5" />
+          <circle cx="36" cy="34" r="4.5" fill="#FFFFFF" />
+          <circle cx="60" cy="34" r="4.5" fill="#FFFFFF" />
+          <circle cx="36" cy="34" r="2" fill="#0F172A" />
+          <circle cx="60" cy="34" r="2" fill="#0F172A" />
+          <path d="M36 56 Q48 64 60 56" fill="none" stroke="#14532D" strokeWidth="3" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'spider':
+      return (
+        <svg viewBox="0 0 96 96" className="w-full h-full drop-shadow-xs" aria-hidden="true">
+          <line x1="48" y1="10" x2="48" y2="34" stroke="#94A3B8" strokeWidth="2" strokeDasharray="3 2" />
+          <circle cx="48" cy="48" r="16" fill="#4338CA" stroke="#1E1B4B" strokeWidth="2.5" />
+          <circle cx="42" cy="46" r="3" fill="#FFFFFF" />
+          <circle cx="54" cy="46" r="3" fill="#FFFFFF" />
+          <circle cx="42" cy="46" r="1.4" fill="#0F172A" />
+          <circle cx="54" cy="46" r="1.4" fill="#0F172A" />
+          <path d="M34 42 L18 32 M32 48 L16 48 M34 54 L18 64 M62 42 L78 32 M64 48 L80 48 M62 54 L78 64" stroke="#312E81" strokeWidth="3.5" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'music_drum':
+      return (
+        <svg viewBox="0 0 96 96" className="w-full h-full drop-shadow-xs" aria-hidden="true">
+          <rect x="22" y="34" width="52" height="40" rx="8" fill="#E11D48" stroke="#881337" strokeWidth="3" />
+          <ellipse cx="48" cy="34" rx="26" ry="9" fill="#FEF3C7" stroke="#B45309" strokeWidth="2.5" />
+          <path d="M24 38 L38 72 L48 38 L58 72 L72 38" fill="none" stroke="#FACC15" strokeWidth="3" />
+          <line x1="20" y1="18" x2="44" y2="34" stroke="#78350F" strokeWidth="3.5" strokeLinecap="round" />
+          <line x1="76" y1="18" x2="52" y2="34" stroke="#78350F" strokeWidth="3.5" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'hot_cold':
+      return (
+        <svg viewBox="0 0 96 96" className="w-full h-full drop-shadow-xs" aria-hidden="true">
+          <rect x="14" y="42" width="28" height="32" rx="6" fill="#EA580C" stroke="#7C2D12" strokeWidth="2.5" />
+          <path d="M22 36 Q26 28 22 22 M34 36 Q38 28 34 22" fill="none" stroke="#F97316" strokeWidth="3" strokeLinecap="round" />
+          <rect x="54" y="42" width="28" height="32" rx="6" fill="#38BDF8" stroke="#0369A1" strokeWidth="2.5" />
+          <line x1="68" y1="22" x2="68" y2="36" stroke="#0284C7" strokeWidth="2.5" />
+          <line x1="61" y1="29" x2="75" y2="29" stroke="#0284C7" strokeWidth="2.5" />
+        </svg>
+      );
+
+    case 'shape_diamond':
+      return (
+        <svg viewBox="0 0 96 96" className="w-full h-full drop-shadow-xs" aria-hidden="true">
+          <polygon points="48,14 80,48 48,82 16,48" fill="#06B6D4" stroke="#155E75" strokeWidth="3.5" />
+          <polygon points="48,26 68,48 48,70 28,48" fill="#67E8F9" />
+        </svg>
+      );
+
     default:
       return (
         <svg viewBox="0 0 96 96" className="w-full h-full drop-shadow-xs" aria-hidden="true">

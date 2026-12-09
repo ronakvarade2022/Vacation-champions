@@ -68,6 +68,11 @@ import {
   type KgFinalAssessmentItem,
   type KgRevisionActivityItem,
 } from '../data/kg/kgPhase5RevisionAndAssessmentData';
+import {
+  KG_EXPANSION_FLASHCARDS,
+  KG_EXPANSION_LESSONS,
+  getExpansionQuestions,
+} from '../data/kg/kgFullYearExpansionData';
 import type { KgClassLevel } from '../types';
 
 export const KG_CMS_PICTURES_STORAGE_KEY = 'msz_kg_cms_pictures_v1';
@@ -282,6 +287,7 @@ export function getAllMergedKgFlashcards(includeUnpublished = false): KgFlashcar
     ...KG_PHASE3_GK_FLASHCARDS,
     ...KG_PHASE4_COMPUTER_FLASHCARDS,
     ...KG_PHASE5_GOOD_HABITS_FLASHCARDS,
+    ...KG_EXPANSION_FLASHCARDS,
   ]) {
     mergedMap.set(baseCard.id, {
       ...baseCard,
@@ -329,6 +335,7 @@ export function getAllMergedKgLessons(includeUnpublished = false): KgLessonItem[
     ...KG_PHASE3_GK_LESSONS,
     ...KG_PHASE4_COMPUTER_LESSONS,
     ...KG_PHASE5_GOOD_HABITS_LESSONS,
+    ...KG_EXPANSION_LESSONS,
   ]) {
     mergedMap.set(baseLesson.id, {
       ...baseLesson,
@@ -557,7 +564,9 @@ function collectBuiltInQuestions(): KgManagedQuestionItem[] {
         ...getPhase3GkPracticeAndAssessmentQuestions(c, s, 'practice'),
         ...getPhase3GkPracticeAndAssessmentQuestions(c, s, 'assessment'),
         ...getPhase4ComputerPracticeAndAssessmentQuestions(c, s),
-        ...getPhase5GoodHabitsQuestions(c, s)
+        ...getPhase5GoodHabitsQuestions(c, s),
+        ...getExpansionQuestions(c, s, 'practice'),
+        ...getExpansionQuestions(c, s, 'assessment')
       );
     }
   }
@@ -1705,6 +1714,7 @@ export async function deleteKgLearningItem(
     ...KG_PHASE3_GK_FLASHCARDS,
     ...KG_PHASE4_COMPUTER_FLASHCARDS,
     ...KG_PHASE5_GOOD_HABITS_FLASHCARDS,
+    ...KG_EXPANSION_FLASHCARDS,
   ];
   const allBuiltInLessons = [
     ...KG_DEFAULT_LESSONS,
@@ -1712,6 +1722,7 @@ export async function deleteKgLearningItem(
     ...KG_PHASE3_GK_LESSONS,
     ...KG_PHASE4_COMPUTER_LESSONS,
     ...KG_PHASE5_GOOD_HABITS_LESSONS,
+    ...KG_EXPANSION_LESSONS,
   ];
   const allBuiltInQuestions = collectBuiltInQuestions();
 
