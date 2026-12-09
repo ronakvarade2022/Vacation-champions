@@ -1,0 +1,6 @@
+---
+deployment:
+  tasks:
+    - /bin/bash -c 'for d in "$HOME"/nodevenv/*/22/bin "$HOME"/nodevenv/*/20/bin "$HOME"/nodevenv/*/*/22/bin "$HOME"/nodevenv/*/*/20/bin; do [ -x "$d/node" ] && export PATH="$d:$PATH" && break; done; if command -v npm >/dev/null 2>&1; then npm install --no-audit --no-fund && npm run build; fi'
+    - /bin/mkdir -p tmp
+    - /bin/touch tmp/restart.txt
