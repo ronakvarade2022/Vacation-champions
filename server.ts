@@ -126,6 +126,10 @@ import {
   updateOwnerFreeTierLimits
 } from './server/aiPolicyManager.ts';
 import { isGeminiConfigured } from './server/geminiClient.ts';
+import {
+  getTtsAudioServiceStatus,
+  handleTtsAudioRequest
+} from './server/ttsAudioService.ts';
 
 dotenv.config();
 
@@ -4823,6 +4827,21 @@ app.post('/api/daily-activity/expand', async (req: Request, res: Response) => {
       message: 'Unable to expand activity bank at the moment.',
     });
   }
+});
+
+// 11g. Universal Server-Side MP3 Narration Audio Service (Smart TV, Desktop, Tablet & Mobile)
+// Generates cached audio/mpeg streams with RFC 7233 Byte-Range support (iPad/macOS Safari compatible)
+app.get('/api/audio/status', (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-cache');
+  return res.json(getTtsAudioServiceStatus());
+});
+
+app.head('/api/audio/tts', async (req: Request, res: Response) => {
+  await handleTtsAudioRequest(req, res, resolveClientIp(req));
+});
+
+app.get('/api/audio/tts', async (req: Request, res: Response) => {
+  await handleTtsAudioRequest(req, res, resolveClientIp(req));
 });
 
 // Setup Vite or static serving

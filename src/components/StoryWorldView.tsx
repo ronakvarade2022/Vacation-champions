@@ -561,11 +561,13 @@ export const StoryWorldView: React.FC<StoryWorldViewProps> = ({
                   <div className="flex items-center gap-1 text-[11px] font-bold text-amber-900 bg-amber-50 px-2.5 py-1.5 rounded-xl border border-amber-300">
                     <Volume2 className="w-3.5 h-3.5 text-orange-600 shrink-0" />
                     <span>
-                      {selectedStory.language === 'English'
-                        ? 'Indian English Female Voice'
+                      {speechState.voiceName
+                        ? speechState.voiceName
+                        : selectedStory.language === 'English'
+                        ? 'HD Indian English Audio'
                         : selectedStory.language === 'Hindi'
-                        ? 'Natural Hindi Female Voice'
-                        : 'Natural Marathi Female Voice'}
+                        ? 'HD Hindi Audio'
+                        : 'HD Marathi Audio'}
                     </span>
                   </div>
                 </div>
@@ -576,7 +578,9 @@ export const StoryWorldView: React.FC<StoryWorldViewProps> = ({
                 <div className="flex items-center gap-2">
                   <span
                     className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider ${
-                      speechState.isPlaying
+                      speechState.isLoading || speechState.status === 'loading'
+                        ? 'bg-sky-600 text-white'
+                        : speechState.isPlaying
                         ? 'bg-emerald-600 text-white'
                         : speechState.isPaused
                         ? 'bg-amber-600 text-white'
@@ -587,7 +591,9 @@ export const StoryWorldView: React.FC<StoryWorldViewProps> = ({
                         : 'bg-slate-200 text-slate-700'
                     }`}
                   >
-                    {speechState.isPlaying
+                    {speechState.isLoading || speechState.status === 'loading'
+                      ? '⏳ Loading…'
+                      : speechState.isPlaying
                       ? '● Playing'
                       : speechState.isPaused
                       ? '⏸ Paused'
@@ -598,7 +604,9 @@ export const StoryWorldView: React.FC<StoryWorldViewProps> = ({
                       : 'Ready'}
                   </span>
                   <span>
-                    {speechState.isPlaying
+                    {speechState.isLoading || speechState.status === 'loading'
+                      ? `Loading Part ${activePartNumber} of ${totalPartsCount}… • ${getReadingSpeedLabel(playbackSpeed)}`
+                      : speechState.isPlaying
                       ? `Part ${activePartNumber} of ${totalPartsCount} (Sentence ${(speechState.currentSentenceIndex || 0) + 1} of ${speechState.totalSentencesInParagraph || 1}) • ${getReadingSpeedLabel(playbackSpeed)}`
                       : speechState.isPaused
                       ? `Paused at Part ${activePartNumber} of ${totalPartsCount} (Sentence ${(speechState.currentSentenceIndex || 0) + 1}) • ${getReadingSpeedLabel(playbackSpeed)}`

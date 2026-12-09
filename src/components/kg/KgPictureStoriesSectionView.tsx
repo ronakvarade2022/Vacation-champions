@@ -7,10 +7,12 @@ import {
   Gauge,
   Heart,
   Languages,
+  Loader2,
   Pause,
   Play,
   RotateCcw,
   Sparkles,
+  Square,
 } from 'lucide-react';
 import type { KgClassLevel } from '../../types';
 import type { KgPictureAsset } from '../../data/kg/kgPictureLibrary';
@@ -226,6 +228,12 @@ export const KgPictureStoriesSectionView: React.FC<KgPictureStoriesSectionViewPr
 
   const handlePauseAudio = () => {
     kgAudioService.pauseSequence();
+  };
+
+  const handleStopAudio = () => {
+    kgAudioService.stopAll();
+    setPlaybackStatus('stopped');
+    setAudioNotice(null);
   };
 
   const handleSpeedChange = (nextRate: number) => {
@@ -451,14 +459,18 @@ export const KgPictureStoriesSectionView: React.FC<KgPictureStoriesSectionViewPr
                 {/* Audio Narration Bar */}
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2.5">
-                    {playbackStatus === 'playing' ? (
+                    {playbackStatus === 'playing' || playbackStatus === 'loading' ? (
                       <button
                         type="button"
                         onClick={handlePauseAudio}
                         className="min-h-[50px] px-5 py-2.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm flex items-center gap-2 shadow-[0_4px_0_#b45309] active:translate-y-0.5 cursor-pointer"
                       >
-                        <Pause className="w-5 h-5" />
-                        <span>Pause Story</span>
+                        {playbackStatus === 'loading' ? (
+                          <Loader2 className="w-5 h-5 animate-spin" />
+                        ) : (
+                          <Pause className="w-5 h-5" />
+                        )}
+                        <span>{playbackStatus === 'loading' ? 'Loading Audio…' : 'Pause Story'}</span>
                       </button>
                     ) : (
                       <button
@@ -490,6 +502,19 @@ export const KgPictureStoriesSectionView: React.FC<KgPictureStoriesSectionViewPr
                       <RotateCcw className="w-4 h-4" />
                       <span>Replay Page</span>
                     </button>
+
+                    {(playbackStatus === 'playing' ||
+                      playbackStatus === 'loading' ||
+                      playbackStatus === 'paused') && (
+                      <button
+                        type="button"
+                        onClick={handleStopAudio}
+                        className="min-h-[50px] px-4 py-2.5 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white font-black text-sm flex items-center gap-2 shadow-[0_4px_0_#9f1239] active:translate-y-0.5 cursor-pointer"
+                      >
+                        <Square className="w-4 h-4" />
+                        <span>Stop</span>
+                      </button>
+                    )}
 
                     <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border-2 border-indigo-300 text-xs font-extrabold text-indigo-950">
                       <Gauge className="w-4 h-4 text-indigo-600 shrink-0" />

@@ -501,7 +501,18 @@ export const AiAcademyAudioPlayer: React.FC<AiAcademyAudioPlayerProps> = ({
         : 0
       : speechState?.progressPercent || 0;
 
-  const statusLabel = isPlaying
+  const isLoading =
+    readerMode === 'audio' &&
+    isAudioActive &&
+    Boolean(speechState?.isLoading || speechState?.status === 'loading');
+
+  const statusLabel = isLoading
+    ? selectedLanguage === 'Marathi'
+      ? 'ऑडिओ लोड होत आहे…'
+      : selectedLanguage === 'Hindi'
+      ? 'ऑडियो लोड हो रहा है…'
+      : 'Loading Audio…'
+    : isPlaying
     ? copy.speakingPrefix
     : isPaused
     ? copy.pausedPrefix

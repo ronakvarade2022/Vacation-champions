@@ -867,6 +867,8 @@ export default defineConfig(() => {
               id.includes('src/services/portalFirestoreService') ||
               id.includes('src/services/specialContentFirestoreService') ||
               id.includes('src/services/paymentService') ||
+              id.includes('src/services/globalAudioCoordinator') ||
+              id.includes('src/services/universalAudioService') ||
               id.includes('src/services/speechService') ||
               id.includes('src/services/supportService') ||
               id.includes('src/utils/subscriptionAccess') ||

@@ -537,7 +537,9 @@ export const ShivajiStoriesView: React.FC<ShivajiStoriesViewProps> = ({
                 <div className="flex items-center gap-2">
                   <span
                     className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider ${
-                      speechState.isPlaying
+                      speechState.isLoading || speechState.status === 'loading'
+                        ? 'bg-sky-600 text-white'
+                        : speechState.isPlaying
                         ? 'bg-emerald-600 text-white'
                         : speechState.isPaused
                         ? 'bg-amber-600 text-white'
@@ -548,7 +550,9 @@ export const ShivajiStoriesView: React.FC<ShivajiStoriesViewProps> = ({
                         : 'bg-slate-200 text-slate-700'
                     }`}
                   >
-                    {speechState.isPlaying
+                    {speechState.isLoading || speechState.status === 'loading'
+                      ? '⏳ Loading…'
+                      : speechState.isPlaying
                       ? '● Playing'
                       : speechState.isPaused
                       ? '⏸ Paused'
@@ -559,7 +563,9 @@ export const ShivajiStoriesView: React.FC<ShivajiStoriesViewProps> = ({
                       : 'Ready'}
                   </span>
                   <span>
-                    {speechState.isPlaying
+                    {speechState.isLoading || speechState.status === 'loading'
+                      ? `Loading Part ${activePartNumber} of ${totalPartsCount}… • ${getReadingSpeedLabel(speechRate)}`
+                      : speechState.isPlaying
                       ? `Part ${activePartNumber} of ${totalPartsCount} (Sentence ${(speechState.currentSentenceIndex || 0) + 1} of ${speechState.totalSentencesInParagraph || 1}) • ${getReadingSpeedLabel(speechRate)}`
                       : speechState.isPaused
                       ? `Paused at Part ${activePartNumber} of ${totalPartsCount} (Sentence ${(speechState.currentSentenceIndex || 0) + 1}) • ${getReadingSpeedLabel(speechRate)}`
@@ -569,6 +575,11 @@ export const ShivajiStoriesView: React.FC<ShivajiStoriesViewProps> = ({
                       ? `Audio Stopped • Ready to Play (${totalPartsCount} Parts) • ${getReadingSpeedLabel(speechRate)}`
                       : `Ready to Play Complete Story (${totalPartsCount} Parts) • ${getReadingSpeedLabel(speechRate)}`}
                   </span>
+                  {speechState.voiceName && (
+                    <span className="hidden sm:inline-block px-2 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-[10px] font-bold text-amber-900">
+                      {speechState.voiceName}
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-2 flex-1 min-w-[140px]">

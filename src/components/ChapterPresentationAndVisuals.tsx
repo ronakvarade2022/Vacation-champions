@@ -385,7 +385,7 @@ export const SubjectVisualDiagramCard: React.FC<SubjectVisualDiagramProps> = ({
   const displaySubtitle = classLevel === 'Class 1' && visualDescription ? visualDescription : spec.subtitle;
 
   const speakShortText = (text: string) => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    if (!speechService.isSupported()) return;
     const lang: StoryLanguage =
       narrationLanguage ||
       (subject.toLowerCase().includes('marathi') ? 'Marathi' : 'English');
@@ -1120,8 +1120,8 @@ export const ChapterPresentationPlayer: React.FC<ChapterPresentationPlayerProps>
   };
 
   const handlePlaySlideAudio = () => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      setAudioUnavailableMsg('Voice narration is not supported in this browser.');
+    if (!speechService.isSupported()) {
+      setAudioUnavailableMsg('Audio narration is not supported in this browser.');
       return;
     }
     setAudioUnavailableMsg('');
@@ -1160,7 +1160,15 @@ export const ChapterPresentationPlayer: React.FC<ChapterPresentationPlayerProps>
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer"
           >
             {audioState?.isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-            <span>{audioState?.isPlaying ? 'Pause Narration' : audioState?.isPaused ? 'Resume' : 'Narrate Slide'}</span>
+            <span>
+              {audioState?.isLoading || audioState?.status === 'loading'
+                ? 'Loading Audio…'
+                : audioState?.isPlaying
+                ? 'Pause Narration'
+                : audioState?.isPaused
+                ? 'Resume'
+                : 'Narrate Slide'}
+            </span>
           </button>
           {(audioState?.isPlaying || audioState?.isPaused) && (
             <button

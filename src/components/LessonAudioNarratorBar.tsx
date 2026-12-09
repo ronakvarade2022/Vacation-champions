@@ -57,13 +57,7 @@ export const LessonAudioNarratorBar: React.FC<LessonAudioNarratorBarProps> = ({
   const resolvedParagraphs = narrationParagraphs || paragraphs || [];
   const resolvedLanguage = languageOrMedium || medium || 'English';
 
-  const isSpeechSupported = useMemo(
-    () =>
-      typeof window !== 'undefined' &&
-      'speechSynthesis' in window &&
-      typeof SpeechSynthesisUtterance !== 'undefined',
-    []
-  );
+  const isSpeechSupported = useMemo(() => speechService.isSupported(), []);
 
   const cleanParagraphs = useMemo(
     () =>
@@ -235,6 +229,9 @@ export const LessonAudioNarratorBar: React.FC<LessonAudioNarratorBarProps> = ({
     );
   }
 
+  const isLoading =
+    isThisInstanceActive &&
+    Boolean(speechState?.isLoading || speechState?.status === 'loading');
   const isPlaying = isThisInstanceActive && Boolean(speechState?.isPlaying);
   const isPaused = isThisInstanceActive && Boolean(speechState?.isPaused);
   const activeCaption =
@@ -299,7 +296,7 @@ export const LessonAudioNarratorBar: React.FC<LessonAudioNarratorBarProps> = ({
               className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
             >
               <Pause className="w-3.5 h-3.5" />
-              <span>Pause</span>
+              <span>{isLoading ? 'Loading Audio…' : 'Pause'}</span>
             </button>
           )}
 
@@ -389,7 +386,7 @@ export const LessonAudioNarratorBar: React.FC<LessonAudioNarratorBarProps> = ({
       {/* Live Caption Bar */}
       <div className="px-3 py-2 rounded-xl bg-white/90 border border-slate-200/90 text-xs text-slate-800 flex items-start gap-2">
         <span className="px-1.5 py-0.5 rounded bg-slate-900 text-amber-300 font-mono text-[10px] font-bold uppercase shrink-0 mt-0.5">
-          {isPlaying ? 'Live Caption' : 'Caption Ready'}
+          {isLoading ? 'Loading Audio…' : isPlaying ? 'Live Caption' : 'Caption Ready'}
         </span>
         <p className="font-medium leading-relaxed">{activeCaption}</p>
       </div>

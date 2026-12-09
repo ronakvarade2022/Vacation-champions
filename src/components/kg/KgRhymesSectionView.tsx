@@ -3,11 +3,13 @@ import {
   AlertCircle,
   CheckCircle2,
   Languages,
+  Loader2,
   Music,
   Pause,
   Play,
   RotateCcw,
   Sparkles,
+  Square,
   Volume2,
 } from 'lucide-react';
 import type { KgClassLevel } from '../../types';
@@ -185,6 +187,12 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
 
   const handlePauseRhyme = () => {
     kgAudioService.pauseSingingRhyme();
+  };
+
+  const handleStopRhyme = () => {
+    kgAudioService.stopAll();
+    setPlaybackStatus('stopped');
+    setActiveLineIdx(-1);
   };
 
   const handlePlaySingleLine = async (_line: string, lineIdx: number) => {
@@ -429,14 +437,18 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
                   {/* Musical Singing Controls */}
                   <div className="flex-1 w-full space-y-3.5">
                     <div className="flex flex-wrap items-center gap-3">
-                      {playbackStatus === 'playing' ? (
+                      {playbackStatus === 'playing' || playbackStatus === 'loading' ? (
                         <button
                           type="button"
                           onClick={handlePauseRhyme}
                           className="min-h-[54px] px-6 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm sm:text-base flex items-center gap-2.5 shadow-[0_4px_0_#b45309] active:translate-y-0.5 cursor-pointer"
                         >
-                          <Pause className="w-5 h-5" />
-                          <span>Pause Song</span>
+                          {playbackStatus === 'loading' ? (
+                            <Loader2 className="w-5 h-5 animate-spin" />
+                          ) : (
+                            <Pause className="w-5 h-5" />
+                          )}
+                          <span>{playbackStatus === 'loading' ? 'Loading Song…' : 'Pause Song'}</span>
                         </button>
                       ) : (
                         <button
@@ -459,6 +471,19 @@ export const KgRhymesSectionView: React.FC<KgRhymesSectionViewProps> = ({
                         <RotateCcw className="w-5 h-5" />
                         <span>Replay</span>
                       </button>
+
+                      {(playbackStatus === 'playing' ||
+                        playbackStatus === 'loading' ||
+                        playbackStatus === 'paused') && (
+                        <button
+                          type="button"
+                          onClick={handleStopRhyme}
+                          className="min-h-[54px] px-5 py-3 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white font-black text-sm sm:text-base flex items-center gap-2 shadow-[0_4px_0_#9f1239] active:translate-y-0.5 cursor-pointer"
+                        >
+                          <Square className="w-5 h-5" />
+                          <span>Stop</span>
+                        </button>
+                      )}
                     </div>
 
                     {/* Play Style Mode & Speed Bar */}

@@ -7,13 +7,14 @@
 
 import { speechService } from './speechService';
 import { globalAudioCoordinator } from './globalAudioCoordinator';
+import { universalAudioService } from './universalAudioService';
 import {
   kgSingingRhymeEngine,
   type KgRhymePlayMode,
 } from './kgSingingRhymeEngine';
 
 export type KgAudioLang = 'en-IN' | 'mr-IN' | 'hi-IN';
-export type KgPlaybackStatus = 'idle' | 'playing' | 'paused' | 'stopped' | 'completed';
+export type KgPlaybackStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'stopped' | 'completed';
 export type { KgRhymePlayMode };
 
 export interface KgAudioPlaybackCallbacks {
@@ -121,13 +122,32 @@ class KgAudioEngine {
   }
 
   public inspectBrowserVoice(lang: KgAudioLang): KgVoiceInspectionResult {
+    // Priority 1B: Universal Server MP3 Audio works natively for English (en-IN), Hindi (hi-IN),
+    // and Marathi (mr-IN) on Smart TVs, Windows/Mac desktops, iPads, and Android without requiring
+    // local SpeechSynthesis voice packs!
+    if (universalAudioService.isServerTtsAvailableNow()) {
+      const label =
+        lang === 'mr-IN'
+          ? 'HD Marathi Audio (MP3)'
+          : lang === 'hi-IN'
+          ? 'HD Hindi Audio (MP3)'
+          : 'HD Indian English Audio (MP3)';
+      return {
+        lang,
+        hasNativeVoice: true,
+        hasDevanagariVoice: lang !== 'en-IN',
+        canSpeakCleanly: true,
+        voiceName: label,
+      };
+    }
+
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
       return {
         lang,
         hasNativeVoice: false,
         hasDevanagariVoice: false,
         canSpeakCleanly: false,
-        notice: 'Browser speech playback is unavailable here. Attach a verified audio clip or read the phonetic guide.',
+        notice: 'Browser speech playback is unavailable offline. Reconnect to play HD Audio or attach a verified audio clip.',
       };
     }
 
@@ -201,7 +221,10 @@ class KgAudioEngine {
   }
 
   public pauseSequence(): boolean {
-    if (!this.activeSequence || this.activeSequence.status !== 'playing') {
+    if (
+      !this.activeSequence ||
+      (this.activeSequence.status !== 'playing' && this.activeSequence.status !== 'loading')
+    ) {
       return false;
     }
     this.playbackSequenceId++;
@@ -315,10 +338,15 @@ class KgAudioEngine {
     }
 
     this.stopAll();
-    // Inspect voices synchronously without stalling the user gesture!
+    // Inspect local browser voice synchronously for concurrent Web Audio singing overlay
     speechService.loadVoices();
-    const inspection = this.inspectBrowserVoice(params.lang);
-    const canSpeakLyrics = inspection.canSpeakCleanly && params.mode === 'sing_along';
+    const localVoiceInfo =
+      typeof window !== 'undefined' && 'speechSynthesis' in window
+        ? speechService.getVoiceAvailabilityInfo(
+            params.lang === 'mr-IN' ? 'Marathi' : params.lang === 'hi-IN' ? 'Hindi' : 'English'
+          )
+        : null;
+    const canSpeakLyrics = Boolean(localVoiceInfo?.hasOSFallback) && params.mode === 'sing_along';
 
     const audioCheck = await globalAudioCoordinator.ensureAudioContextRunning();
     if (!audioCheck.ctx || audioCheck.state !== 'running') {
@@ -367,8 +395,13 @@ class KgAudioEngine {
     globalAudioCoordinator.unlockFromUserGesture();
     this.stopAll();
     speechService.loadVoices();
-    const inspection = this.inspectBrowserVoice(params.lang);
-    const canSpeakLyrics = inspection.canSpeakCleanly && params.mode === 'sing_along';
+    const localVoiceInfo =
+      typeof window !== 'undefined' && 'speechSynthesis' in window
+        ? speechService.getVoiceAvailabilityInfo(
+            params.lang === 'mr-IN' ? 'Marathi' : params.lang === 'hi-IN' ? 'Hindi' : 'English'
+          )
+        : null;
+    const canSpeakLyrics = Boolean(localVoiceInfo?.hasOSFallback) && params.mode === 'sing_along';
 
     return kgSingingRhymeEngine.playSingleLine({
       rhymeId: params.rhymeId,
@@ -482,14 +515,13 @@ class KgAudioEngine {
     }
 
     const anySegmentHasCustomAudio = cleanSegments.some((s) => Boolean(s.audioUrl));
-    if (!anySegmentHasCustomAudio) {
+    const hasUniversalMp3 = universalAudioService.isServerTtsAvailableNow();
+    if (!anySegmentHasCustomAudio && !hasUniversalMp3) {
       if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-        const msg = 'Voice narration requires browser speech or an uploaded audio clip on this TV/device.';
-        session.status = 'stopped';
-        this.activeSequence = null;
-        options.onStateChange?.('stopped');
-        options.onError?.(msg);
-        return { started: false, mode: 'unavailable', notice: msg };
+        // Still allow Tier 3 Guided Visual Reading via speechService!
+        options.onStateChange?.('playing');
+        void this.runSegmentsFromIndex(session, seq, 0);
+        return { started: true, mode: 'speech-synthesis' };
       }
       const mappedLang =
         options.lang === 'mr-IN' ? 'Marathi' : options.lang === 'hi-IN' ? 'Hindi' : 'English';
@@ -501,20 +533,9 @@ class KgAudioEngine {
       if (seq !== this.playbackSequenceId || this.activeSequence !== session) {
         return { started: false, mode: 'unavailable' };
       }
-      const inspection = this.inspectBrowserVoice(options.lang);
-      if (!inspection.canSpeakCleanly) {
-        this.playCardFlipSound();
-        const notice =
-          inspection.notice || `Native ${mappedLang} voice is unavailable on this device.`;
-        session.status = 'stopped';
-        this.activeSequence = null;
-        options.onStateChange?.('stopped');
-        options.onError?.(notice);
-        return { started: false, mode: 'needs-verified-audio', notice };
-      }
     }
 
-    options.onStateChange?.('playing');
+    options.onStateChange?.(hasUniversalMp3 && !anySegmentHasCustomAudio ? 'loading' : 'playing');
     void this.runSegmentsFromIndex(session, seq, 0);
     return {
       started: true,
@@ -532,7 +553,7 @@ class KgAudioEngine {
       if (
         seq !== this.playbackSequenceId ||
         this.activeSequence !== session ||
-        session.status !== 'playing'
+        (session.status !== 'playing' && session.status !== 'loading')
       ) {
         return;
       }
@@ -553,7 +574,7 @@ class KgAudioEngine {
       if (
         seq !== this.playbackSequenceId ||
         this.activeSequence !== session ||
-        session.status !== 'playing'
+        (session.status !== 'playing' && session.status !== 'loading')
       ) {
         return;
       }
@@ -638,13 +659,22 @@ class KgAudioEngine {
       void speechService
         .speakSimpleText(text, lang, {
           rate,
-          allowConcurrentMusic: true,
+          // allowConcurrentMusic: false lets KG stories & lessons use Priority 1B Universal MP3 audio!
+          // skipGlobalClaim: true avoids stopping kg-audio's active sequence session (already claimed above).
+          allowConcurrentMusic: false,
+          skipGlobalClaim: true,
           onState: (info) => {
             if (seq !== this.playbackSequenceId) {
               done(false);
               return;
             }
-            if (info.status === 'completed') {
+            if (info.status === 'loading' && this.activeSequence) {
+              this.activeSequence.status = 'loading';
+              this.activeSequence.options.onStateChange?.('loading');
+            } else if (info.status === 'playing' && this.activeSequence) {
+              this.activeSequence.status = 'playing';
+              this.activeSequence.options.onStateChange?.('playing');
+            } else if (info.status === 'completed') {
               done(true);
             } else if (info.error) {
               this.activeSequence?.options.onError?.(info.error);
@@ -724,51 +754,29 @@ class KgAudioEngine {
       return { started: false, mode: 'unavailable' };
     }
 
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    if (!speechService.isSupported()) {
       const msg = options?.phoneticCue
-        ? `Audio requires browser speech or a verified audio clip. Say: ${options.phoneticCue}`
-        : 'Speech playback is not supported in this environment.';
+        ? `Audio playback is unavailable in this browser. Say: ${options.phoneticCue}`
+        : 'Audio playback is not supported in this environment.';
       options?.callbacks?.onError?.(msg);
       return { started: false, mode: 'unavailable', notice: msg };
     }
 
-    const mappedLang = lang === 'mr-IN' ? 'Marathi' : lang === 'hi-IN' ? 'Hindi' : 'English';
-    speechService.loadVoices();
-    const diag = globalAudioCoordinator.getDiagnostics();
-    if (diag.speechVoiceCount === 0 && !diag.isSmartTv) {
-      await speechService.ensureVoicesLoaded(mappedLang, 180);
-    }
-    if (seq !== this.playbackSequenceId) {
-      return { started: false, mode: 'unavailable' };
-    }
-
     const inspection = this.inspectBrowserVoice(lang);
-    if (!inspection.canSpeakCleanly) {
-      this.playCardFlipSound();
-      const notice =
-        inspection.notice ||
-        `Native ${mappedLang} voice is unavailable on this device.`;
-      options?.callbacks?.onError?.(notice);
-      return {
-        started: false,
-        mode: 'needs-verified-audio',
-        notice,
-      };
-    }
 
     try {
       options?.callbacks?.onStart?.();
       const started = await speechService.speakSimpleText(cleanText, lang, {
         rate,
-        allowConcurrentMusic: true,
+        // allowConcurrentMusic: false lets KG alphabet/phonics/Maths/English/Hindi/Marathi use Priority 1B Universal MP3!
+        allowConcurrentMusic: false,
+        skipGlobalClaim: true,
         onState: (info) => {
           if (seq !== this.playbackSequenceId) return;
           if (info.status === 'completed') {
             options?.callbacks?.onComplete?.();
           } else if (info.error) {
             options?.callbacks?.onError?.(info.error);
-          } else if (info.warning && lang !== 'en-IN') {
-            options?.callbacks?.onError?.(info.warning);
           }
         },
       });
@@ -778,7 +786,7 @@ class KgAudioEngine {
         notice: inspection.notice,
       };
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Speech synthesis unavailable';
+      const msg = err instanceof Error ? err.message : 'Audio playback unavailable';
       options?.callbacks?.onError?.(msg);
       return { started: false, mode: 'unavailable', notice: msg };
     }

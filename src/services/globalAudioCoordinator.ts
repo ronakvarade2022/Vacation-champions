@@ -160,11 +160,16 @@ class GlobalAudioCoordinator {
 
   private volumeListeners = new Set<(effectiveVolume: number, rawVolume: number, muted: boolean) => void>();
   private engineStopHandlers = new Map<AudioEngineId, () => void>();
+  private gestureUnlockHooks = new Set<() => void>();
   private activeHtmlAudioSet = new Set<HTMLAudioElement>();
   private activeEngineId: AudioEngineId | null = null;
 
   public registerEngine(id: AudioEngineId, stopHandler: () => void): void {
     this.engineStopHandlers.set(id, stopHandler);
+  }
+
+  public registerGestureUnlockHook(hook: () => void): void {
+    this.gestureUnlockHooks.add(hook);
   }
 
   /**
@@ -391,6 +396,16 @@ class GlobalAudioCoordinator {
       }
     }
 
+    // Invoke registered HTML5 audio unlock hooks synchronously inside user click / TV remote OK gesture
+    this.gestureUnlockHooks.forEach((hook) => {
+      try {
+        hook();
+        unlockedAny = true;
+      } catch {
+        // Ignore individual hook errors
+      }
+    });
+
     if (unlockedAny) {
       this.isGestureUnlocked = true;
     }
@@ -519,8 +534,15 @@ class GlobalAudioCoordinator {
         ? clampVolume(options.volume) * this.getEffectiveVolume()
         : this.getEffectiveVolume();
     audio.muted = audio.volume <= 0.001;
-    if (typeof options?.playbackRate === 'number' && Number.isFinite(options.playbackRate)) {
-      audio.playbackRate = Math.max(0.5, Math.min(2.0, options.playbackRate));
+    const targetPlaybackRate =
+      typeof options?.playbackRate === 'number' && Number.isFinite(options.playbackRate)
+        ? Math.max(0.5, Math.min(2.0, options.playbackRate))
+        : 1.0;
+    try {
+      audio.defaultPlaybackRate = targetPlaybackRate;
+      audio.playbackRate = targetPlaybackRate;
+    } catch {
+      // Ignore
     }
 
     const loadTimeoutMs = options?.loadTimeoutMs ?? 12000;
@@ -531,7 +553,21 @@ class GlobalAudioCoordinator {
     };
 
     audio.onwaiting = () => options?.onBufferingChange?.(true);
-    audio.onplaying = () => options?.onBufferingChange?.(false);
+    audio.onloadedmetadata = () => {
+      try {
+        audio.playbackRate = targetPlaybackRate;
+      } catch {
+        // Ignore
+      }
+    };
+    audio.onplaying = () => {
+      try {
+        audio.playbackRate = targetPlaybackRate;
+      } catch {
+        // Ignore
+      }
+      options?.onBufferingChange?.(false);
+    };
     audio.oncanplay = () => options?.onBufferingChange?.(false);
 
     audio.onended = () => {

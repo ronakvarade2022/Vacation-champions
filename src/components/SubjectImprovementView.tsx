@@ -297,8 +297,8 @@ export const SubjectImprovementView: React.FC<SubjectImprovementViewProps> = ({
   };
 
   const handleSpeak = (text: string, lang: 'en-IN' | 'mr-IN' | 'hi-IN') => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      setSpeechNotice('Audio speech synthesis is unavailable in this browser.');
+    if (!speechService.isSupported()) {
+      setSpeechNotice('Audio playback is unavailable in this browser.');
       return;
     }
     setSpeechNotice('');
