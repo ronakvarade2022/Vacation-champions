@@ -1,6 +1,5 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { transform as esbuildTransform } from 'esbuild';
 import path from 'path';
 import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -523,46 +522,19 @@ function smartTvJsCompatibilityPlugin(): Plugin {
     name: 'mystudyzone-smart-tv-js-compat',
     apply: 'build',
     enforce: 'post',
-    async renderChunk(code, chunk) {
+    renderChunk(code, chunk) {
       if (!chunk.fileName.endsWith('.js')) return null;
 
-      let transformedCode = code;
-      let changed = false;
+      // Vite 8 / Rolldown natively downlevels ES2019-ES2022 syntax (`??`, `?.`, `||=`, `&&=`,
+      // optional `catch {}`) via `build.target: ['es2018', 'chrome61', 'safari12']`.
+      // Here we only run the lightweight lexer pass to rewrite ES2020 BigInt literals (`0n`,
+      // `1000000000n`, etc. from @firebase/firestore) into `__mszBI(...)` so older Smart TV
+      // browsers (Chrome < 67 / Tizen 4-5 / webOS 4 / Safari < 14) never hit a parse SyntaxError.
+      const biResult = transformBigIntLiteralsForSmartTv(code);
+      if (biResult.replacedCount === 0) return null;
 
-      // 1. Downlevel ES2019-ES2022 syntax (`??`, `?.`, `||=`, `&&=`, `??=`, optional `catch{`)
-      if (
-        transformedCode.includes('??') ||
-        transformedCode.includes('?.') ||
-        transformedCode.includes('||=') ||
-        transformedCode.includes('&&=') ||
-        /\bcatch\s*\{/.test(transformedCode)
-      ) {
-        try {
-          const result = await esbuildTransform(transformedCode, {
-            target: ['chrome61', 'safari12', 'es2018'],
-            loader: 'js',
-            format: 'esm',
-            minify: true,
-            legalComments: 'none',
-          });
-          transformedCode = result.code;
-          changed = true;
-        } catch {
-          // Keep current code if esbuild cannot downlevel a specific chunk
-        }
-      }
-
-      // 2. Eliminate ES2020 BigInt literals (`0n`, `1000000000n`, etc.) that cause fatal
-      // parse-time SyntaxError on Smart TV browsers (Chrome < 67 / Tizen 4-5 / webOS 4 / Safari < 14)
-      const biResult = transformBigIntLiteralsForSmartTv(transformedCode);
-      if (biResult.replacedCount > 0) {
-        transformedCode = biResult.code;
-        changed = true;
-      }
-
-      if (!changed) return null;
       return {
-        code: transformedCode,
+        code: biResult.code,
         map: null,
       };
     },
@@ -779,6 +751,11 @@ export default defineConfig(() => {
       },
       chunkSizeWarningLimit: 25000,
       rolldownOptions: {
+        onwarn(warning, defaultHandler) {
+          // BigInt literals in @firebase/firestore are safely rewritten by smartTvJsCompatibilityPlugin
+          if (warning.code === 'TOLERATED_TRANSFORM') return;
+          defaultHandler(warning);
+        },
         output: {
           manualChunks(id: string) {
             if (
