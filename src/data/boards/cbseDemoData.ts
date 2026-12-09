@@ -6,9 +6,8 @@ import type { DemoWorksheetSpec } from '../classDemoWorksheetsData';
  * Strictly 2 unique, NCERT/NCF-SE aligned CBSE demo questions per class (Class 1 to Class 10).
  * Zero overlap with Maharashtra or ICSE demo questions.
  */
-export const CBSE_DEMO_QUESTIONS_BY_CLASS: Record<
-  ClassLevel,
-  readonly [ClassDemoQuestion, ClassDemoQuestion]
+export const CBSE_DEMO_QUESTIONS_BY_CLASS: Partial<
+  Record<ClassLevel, readonly [ClassDemoQuestion, ClassDemoQuestion]>
 > = {
   'Class 1': [
     {
@@ -316,9 +315,8 @@ export const CBSE_DEMO_QUESTIONS_BY_CLASS: Record<
  * Strictly 4 unique CBSE Demo Worksheets per class (Class 1 to Class 10 = 40 total worksheets).
  * Every question prompt is unique across all classes and boards.
  */
-export const CBSE_DEMO_WORKSHEETS_BANK: Record<
-  ClassLevel,
-  readonly [DemoWorksheetSpec, DemoWorksheetSpec, DemoWorksheetSpec, DemoWorksheetSpec]
+export const CBSE_DEMO_WORKSHEETS_BANK: Partial<
+  Record<ClassLevel, readonly [DemoWorksheetSpec, DemoWorksheetSpec, DemoWorksheetSpec, DemoWorksheetSpec]>
 > = {
   'Class 1': [
     {

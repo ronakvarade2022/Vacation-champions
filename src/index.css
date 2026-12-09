@@ -87,10 +87,22 @@ html.tv-nav-active [role="tab"]:focus,
 html.tv-nav-active input:focus,
 html.tv-nav-active select:focus,
 html.tv-nav-active textarea:focus,
-html.tv-nav-active [tabindex="0"]:focus {
+html.tv-nav-active [tabindex="0"]:focus,
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+[role="tab"]:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex="0"]:focus-visible {
   outline: 3px solid #f59e0b !important;
   outline-offset: 2px !important;
   box-shadow: 0 0 0 5px rgba(15, 41, 82, 0.35) !important;
+}
+
+body, .overflow-y-auto, .overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
 }
 
 /* Prevent sticky header from eating vertical viewport on landscape Smart TV browsers */
@@ -259,5 +271,31 @@ html.tv-browser-detected .cv-auto-section {
     overscroll-behavior-y: contain;
   }
 }
+
+/* KG Interactive 3D Flashcard Flip Animation */
+.kg-flip-perspective {
+  perspective: 1200px;
+}
+
+.kg-flip-inner {
+  position: relative;
+  width: 100%;
+  transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+  transform-style: preserve-3d;
+}
+
+.kg-flip-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.kg-flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.kg-flip-face-back {
+  transform: rotateY(180deg);
+}
+
 
 

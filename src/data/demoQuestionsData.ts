@@ -24,9 +24,8 @@ export interface ClassDemoQuestion {
  * Strictly 2 unique, class-appropriate, syllabus-aligned demo questions per class (Class 1 to Class 10).
  * No question, topic prompt, or ID is repeated across classes.
  */
-export const DEMO_QUESTIONS_BY_CLASS: Record<
-  ClassLevel,
-  readonly [ClassDemoQuestion, ClassDemoQuestion]
+export const DEMO_QUESTIONS_BY_CLASS: Partial<
+  Record<ClassLevel, readonly [ClassDemoQuestion, ClassDemoQuestion]>
 > = {
   'Class 1': [
     {
@@ -317,7 +316,7 @@ export const DEMO_QUESTIONS_BY_CLASS: Record<
 export function getDemoQuestionsForClass(
   classLevel: ClassLevel
 ): readonly [ClassDemoQuestion, ClassDemoQuestion] {
-  return DEMO_QUESTIONS_BY_CLASS[classLevel];
+  return DEMO_QUESTIONS_BY_CLASS[classLevel] || DEMO_QUESTIONS_BY_CLASS['Class 1']!;
 }
 
 /**
@@ -329,10 +328,18 @@ export function getDemoQuestionsForBoardAndClass(
   classLevel: ClassLevel = 'Class 1'
 ): readonly [ClassDemoQuestion, ClassDemoQuestion] {
   if (board === 'CBSE') {
-    return CBSE_DEMO_QUESTIONS_BY_CLASS[classLevel] || DEMO_QUESTIONS_BY_CLASS[classLevel];
+    return (
+      CBSE_DEMO_QUESTIONS_BY_CLASS[classLevel] ||
+      DEMO_QUESTIONS_BY_CLASS[classLevel] ||
+      DEMO_QUESTIONS_BY_CLASS['Class 1']!
+    );
   }
   if (board === 'ICSE') {
-    return ICSE_DEMO_QUESTIONS_BY_CLASS[classLevel] || DEMO_QUESTIONS_BY_CLASS[classLevel];
+    return (
+      ICSE_DEMO_QUESTIONS_BY_CLASS[classLevel] ||
+      DEMO_QUESTIONS_BY_CLASS[classLevel] ||
+      DEMO_QUESTIONS_BY_CLASS['Class 1']!
+    );
   }
-  return DEMO_QUESTIONS_BY_CLASS[classLevel];
+  return DEMO_QUESTIONS_BY_CLASS[classLevel] || DEMO_QUESTIONS_BY_CLASS['Class 1']!;
 }

@@ -295,10 +295,50 @@ export async function fetchAllQuestionErrorReports(): Promise<TetCtetQuestionErr
         localReports.forEach((r) => map.set(r.id, r));
         snap.forEach((docSnap) => {
           const data = docSnap.data() as Partial<TetCtetQuestionErrorReport>;
-          if (data && data.id && data.questionId && data.moduleId) {
-            const existing = map.get(data.id);
-            if (!existing || new Date(data.updatedAt || 0) > new Date(existing.updatedAt || 0)) {
-              map.set(data.id, data as TetCtetQuestionErrorReport);
+          if (data && (data.id || docSnap.id) && data.questionId && data.moduleId) {
+            const normalizedId = String(data.id || docSnap.id);
+            const normalizedOptions = Array.isArray(data.originalOptions)
+              ? ([
+                  String(data.originalOptions[0] ?? ''),
+                  String(data.originalOptions[1] ?? ''),
+                  String(data.originalOptions[2] ?? ''),
+                  String(data.originalOptions[3] ?? ''),
+                ] as [string, string, string, string])
+              : (['', '', '', ''] as [string, string, string, string]);
+            const normalizedRecord: TetCtetQuestionErrorReport = {
+              id: normalizedId,
+              reportNumber: String(data.reportNumber || `QER-${normalizedId.slice(-5).toUpperCase()}`),
+              studentId: String(data.studentId || 'student'),
+              studentName: String(data.studentName || 'Student Candidate'),
+              mockTestId: String(data.mockTestId || ''),
+              testNumber: Number(data.testNumber) || 1,
+              moduleId: data.moduleId,
+              moduleTitle: String(data.moduleTitle || data.moduleId),
+              subjectId: data.subjectId || 'CDP',
+              subject: String(data.subject || data.subjectId || 'General'),
+              questionId: String(data.questionId),
+              questionNumber: Number(data.questionNumber) || 1,
+              originalQuestionText: String(data.originalQuestionText || ''),
+              originalOptions: normalizedOptions,
+              originalCorrectAnswer: Number.isFinite(Number(data.originalCorrectAnswer))
+                ? Number(data.originalCorrectAnswer)
+                : 0,
+              originalExplanation: String(data.originalExplanation || ''),
+              selectedLanguage: String(data.selectedLanguage || 'English'),
+              reportCategory: data.reportCategory || 'Other',
+              studentExplanation: String(data.studentExplanation || ''),
+              status: data.status || 'Submitted',
+              createdAt: String(data.createdAt || new Date().toISOString()),
+              updatedAt: String(data.updatedAt || data.createdAt || new Date().toISOString()),
+              reviewedByAdmin: data.reviewedByAdmin,
+              reviewedAt: data.reviewedAt,
+              adminRemarks: data.adminRemarks,
+              proposedCorrectionId: data.proposedCorrectionId,
+              statusHistory: Array.isArray(data.statusHistory) ? data.statusHistory : [],
+            };
+            const existing = map.get(normalizedId);
+            if (!existing || new Date(normalizedRecord.updatedAt || 0) > new Date(existing.updatedAt || 0)) {
+              map.set(normalizedId, normalizedRecord);
             }
           }
         });
@@ -593,6 +633,22 @@ export async function adminCreateSeparateProposedCorrection(params: {
   allReports[repIdx] = updatedReport;
   writeLocalTable(REPORTS_STORAGE_KEY, allReports);
   notifyReportSubscribers();
+
+  try {
+    if (db && auth?.currentUser) {
+      await updateDoc(doc(db, FIRESTORE_REPORTS_COLLECTION, report.id), {
+        status: nextStatus,
+        updatedAt: nowIso,
+        reviewedByAdmin: cleanAdmin,
+        reviewedAt: nowIso,
+        adminRemarks: correctionRecord.correctionSummary,
+        proposedCorrectionId: correctionRecord.id,
+        statusHistory: updatedReport.statusHistory,
+      });
+    }
+  } catch {
+    // Local table already updated
+  }
 
   return {
     success: true,

@@ -13,6 +13,7 @@ import {
   SubjectName,
   TextbookExerciseSolutionItem,
 } from '../../types';
+import type { InstructionMedium } from '../../types/lessonPlanner';
 import {
   buildPrimaryMiddleMathBlueprint,
   classifyMathChapterBlueprint,
@@ -21,6 +22,7 @@ import {
 } from './mathClassifierAndPrimaryEngine';
 import { buildSecondaryAlgebraCommercialMathBlueprint } from './mathSecondaryEngine';
 import { buildGeometryTrigonometryStatsMathBlueprint } from './mathGeometryStatsEngine';
+import { buildMaharashtraStd1CompletePackage } from './maharashtraStd1TextbookContent';
 
 export interface CompleteMathChapterPackage {
   detailedExplanation: string[];
@@ -50,63 +52,11 @@ export function isMathematicsSubject(subject: SubjectName): boolean {
   );
 }
 
-function buildStandard1MathPrimaryPackage(params: {
-  classLevel: ClassLevel;
-  subject: SubjectName;
-  chapterNumber: number;
-  chapterTitle: string;
-}): CompleteMathChapterPackage {
-  const { classLevel, subject, chapterNumber, chapterTitle } = params;
-  const cleanTitle = chapterTitle.replace(/^(Chapter|Unit|Module|Art|पाठ|घटक)\s*[0-9१२३४५६७८९०]+\s*:\s*/i, '').trim();
-
-  const qualityControlReport: ChapterQualityControlReport = {
-    qualityStatus: 'SOURCE REQUIRED',
-    statusReason: `Verified textbook bundle for ${classLevel} ${subject} Chapter ${chapterNumber} ("${cleanTitle}") is required before publishing math notes and solutions.`,
-    sourceVerificationTag: 'CONTENT_SOURCE_REQUIRED',
-    totalExerciseSetsIdentified: 0,
-    totalQuestionsIdentified: 0,
-    totalSubQuestionsSolved: 0,
-    criteria: {
-      A_completeChapterExplanation: false,
-      B_allAvailableTextbookExercisesCovered: false,
-      C_everyApplicableQuestionAnswered: false,
-      D_mathCalculationsIndependentlyChecked: false,
-      E_grammarAnswersChecked: 'N/A',
-      F_scienceFactsVerified: 'N/A',
-      G_answerKeysComplete: false,
-      H_notebookExercisesChapterSpecific: false,
-    },
-  };
-
-  return {
-    detailedExplanation: [],
-    topicWiseExplanations: [],
-    keyPoints: [],
-    keyDefinitions: [],
-    formulasAndRules: [],
-    solvedExamples: [],
-    chapterSummary: `Verified Balbharati Mathematics textbook bundle pending for Chapter ${chapterNumber}: "${cleanTitle}".`,
-    shortRevisionNotes: {
-      onePageSummary: `Verified textbook notes pending for "${cleanTitle}".`,
-      quickRevisionPoints: [],
-      memoryTricks: [],
-      importantFacts: [],
-    },
-    difficultWordsAndMeanings: [],
-    diagramsAndVisuals: [],
-    textbookExerciseSolutions: [],
-    classNotebookExercises: [],
-    qaBank: [],
-    additionalPracticeQuestions: [],
-    revisionChecklist: [],
-    qualityControlReport,
-  };
-}
-
 export function buildMathematicsChapterCompletePackage(params: {
   board: EducationBoard;
   classLevel: ClassLevel;
   subject: SubjectName;
+  medium?: InstructionMedium;
   chapterNumber: number;
   chapterTitle: string;
   chapterIdPrefix: string;
@@ -116,6 +66,7 @@ export function buildMathematicsChapterCompletePackage(params: {
     board,
     classLevel,
     subject,
+    medium = 'English',
     chapterNumber,
     chapterTitle,
     chapterIdPrefix,
@@ -125,11 +76,13 @@ export function buildMathematicsChapterCompletePackage(params: {
   const classNum = parseInt(String(classLevel).replace('Class ', ''), 10) || 1;
 
   if (board === 'Maharashtra' && classNum === 1) {
-    return buildStandard1MathPrimaryPackage({
+    return buildMaharashtraStd1CompletePackage({
       classLevel,
       subject,
+      medium,
       chapterNumber,
       chapterTitle,
+      chapterIdPrefix,
     });
   }
   const blueprintId = classifyMathChapterBlueprint(chapterTitle, classNum);

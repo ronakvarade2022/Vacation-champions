@@ -645,6 +645,7 @@ function buildSingleChapterStudyMaterial(params: {
   board: EducationBoard;
   classLevel: ClassLevel;
   subject: SubjectName;
+  medium?: InstructionMedium;
   chapterNumber: number;
   chapterTitle: string;
   officialTextbook: OfficialTextbookResource;
@@ -658,6 +659,7 @@ function buildSingleChapterStudyMaterial(params: {
     board,
     classLevel,
     subject,
+    medium,
     chapterNumber,
     chapterTitle,
     officialTextbook,
@@ -674,6 +676,7 @@ function buildSingleChapterStudyMaterial(params: {
         board,
         classLevel,
         subject,
+        medium,
         chapterNumber,
         chapterTitle,
         chapterIdPrefix: chapterId,
@@ -683,6 +686,7 @@ function buildSingleChapterStudyMaterial(params: {
         board,
         classLevel,
         subject,
+        medium,
         chapterNumber,
         chapterTitle,
         chapterIdPrefix: chapterId,
@@ -840,6 +844,7 @@ export function getStudyMaterialForChapter(
     board,
     classLevel,
     subject,
+    medium,
     chapterNumber: resolvedChapterNumber,
     chapterTitle,
     officialTextbook,
@@ -919,6 +924,7 @@ export function getStudyMaterialsForSubject(
       board,
       classLevel,
       subject,
+      medium,
       chapterNumber,
       chapterTitle: chapters[index],
       officialTextbook,

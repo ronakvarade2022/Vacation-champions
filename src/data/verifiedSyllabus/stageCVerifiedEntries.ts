@@ -8726,7 +8726,7 @@ export const STAGE_C_VERIFIED_ENTRIES_MAP: Readonly<Record<string, StageCVerifie
       {
         "sequenceIndex": 7,
         "chapterNumber": 7,
-        "chapterTitle": "७. अक्षरगट क्र.१ – क म ल अ आ ।",
+        "chapterTitle": "७. अक्षरगट क्र.१ – क म ल अ आ ा",
         "sectionType": "chapter"
       },
       {
@@ -8750,7 +8750,7 @@ export const STAGE_C_VERIFIED_ENTRIES_MAP: Readonly<Record<string, StageCVerifie
       {
         "sequenceIndex": 11,
         "chapterNumber": 11,
-        "chapterTitle": "११. अक्षरगट क्र.२ – घ र ब ड़ ई ी",
+        "chapterTitle": "११. अक्षरगट क्र.२ – घ र ब इ ई ि ी",
         "sectionType": "chapter"
       },
       {
@@ -8924,7 +8924,7 @@ export const STAGE_C_VERIFIED_ENTRIES_MAP: Readonly<Record<string, StageCVerifie
       {
         "sequenceIndex": 40,
         "chapterNumber": 40,
-        "chapterTitle": "४०. अक्षरगट क्र.९ – क्ष ज्ञ ऑ अं अः ऋ",
+        "chapterTitle": "४०. अक्षरगट क्र.९ – क्ष ज्ञ ॲ ऑ अं अः ऋ",
         "sectionType": "chapter"
       },
       {
@@ -9014,7 +9014,7 @@ export const STAGE_C_VERIFIED_ENTRIES_MAP: Readonly<Record<string, StageCVerifie
           {
             "sequenceIndex": 7,
             "chapterNumber": 7,
-            "chapterTitle": "७. अक्षरगट क्र.१ – क म ल अ आ ।",
+            "chapterTitle": "७. अक्षरगट क्र.१ – क म ल अ आ ा",
             "sectionType": "chapter"
           },
           {
@@ -9038,7 +9038,7 @@ export const STAGE_C_VERIFIED_ENTRIES_MAP: Readonly<Record<string, StageCVerifie
           {
             "sequenceIndex": 11,
             "chapterNumber": 11,
-            "chapterTitle": "११. अक्षरगट क्र.२ – घ र ब ड़ ई ी",
+            "chapterTitle": "११. अक्षरगट क्र.२ – घ र ब इ ई ि ी",
             "sectionType": "chapter"
           },
           {
@@ -9212,7 +9212,7 @@ export const STAGE_C_VERIFIED_ENTRIES_MAP: Readonly<Record<string, StageCVerifie
           {
             "sequenceIndex": 40,
             "chapterNumber": 40,
-            "chapterTitle": "४०. अक्षरगट क्र.९ – क्ष ज्ञ ऑ अं अः ऋ",
+            "chapterTitle": "४०. अक्षरगट क्र.९ – क्ष ज्ञ ॲ ऑ अं अः ऋ",
             "sectionType": "chapter"
           },
           {
@@ -9314,7 +9314,7 @@ export const STAGE_C_VERIFIED_ENTRIES_MAP: Readonly<Record<string, StageCVerifie
           {
             "sequenceIndex": 9,
             "chapterNumber": 9,
-            "chapterTitle": "९. अक्षरगट क्र.१ – क म ल अ आ ।",
+            "chapterTitle": "९. अक्षरगट क्र.१ – क म ल अ आ ा",
             "sectionType": "chapter"
           },
           {
@@ -9326,7 +9326,7 @@ export const STAGE_C_VERIFIED_ENTRIES_MAP: Readonly<Record<string, StageCVerifie
           {
             "sequenceIndex": 11,
             "chapterNumber": 11,
-            "chapterTitle": "११. अक्षरगट क्र.२ – घ र ब ड़ ई ी",
+            "chapterTitle": "११. अक्षरगट क्र.२ – घ र ब इ ई ि ी",
             "sectionType": "chapter"
           },
           {
@@ -9434,7 +9434,7 @@ export const STAGE_C_VERIFIED_ENTRIES_MAP: Readonly<Record<string, StageCVerifie
           {
             "sequenceIndex": 29,
             "chapterNumber": 29,
-            "chapterTitle": "२९. अक्षरगट क्र.९ – क्ष ज्ञ ऑ अं अः ऋ",
+            "chapterTitle": "२९. अक्षरगट क्र.९ – क्ष ज्ञ ॲ ऑ अं अः ऋ",
             "sectionType": "chapter"
           },
           {
@@ -9572,7 +9572,7 @@ export const STAGE_C_VERIFIED_ENTRIES_MAP: Readonly<Record<string, StageCVerifie
           {
             "sequenceIndex": 7,
             "chapterNumber": 7,
-            "chapterTitle": "७. अक्षरगट क्र.१ – क म ल अ आ ।",
+            "chapterTitle": "७. अक्षरगट क्र.१ – क म ल अ आ ा",
             "sectionType": "chapter"
           },
           {
@@ -9596,7 +9596,7 @@ export const STAGE_C_VERIFIED_ENTRIES_MAP: Readonly<Record<string, StageCVerifie
           {
             "sequenceIndex": 11,
             "chapterNumber": 11,
-            "chapterTitle": "११. अक्षरगट क्र.२ – घ र ब ड़ ई ी",
+            "chapterTitle": "११. अक्षरगट क्र.२ – घ र ब इ ई ि ी",
             "sectionType": "chapter"
           },
           {
@@ -9770,7 +9770,7 @@ export const STAGE_C_VERIFIED_ENTRIES_MAP: Readonly<Record<string, StageCVerifie
           {
             "sequenceIndex": 40,
             "chapterNumber": 40,
-            "chapterTitle": "४०. अक्षरगट क्र.९ – क्ष ज्ञ ऑ अं अः ऋ",
+            "chapterTitle": "४०. अक्षरगट क्र.९ – क्ष ज्ञ ॲ ऑ अं अः ऋ",
             "sectionType": "chapter"
           },
           {
@@ -9860,7 +9860,7 @@ export const STAGE_C_VERIFIED_ENTRIES_MAP: Readonly<Record<string, StageCVerifie
           {
             "sequenceIndex": 7,
             "chapterNumber": 7,
-            "chapterTitle": "७. अक्षरगट क्र.१ – क म ल अ आ ।",
+            "chapterTitle": "७. अक्षरगट क्र.१ – क म ल अ आ ा",
             "sectionType": "chapter"
           },
           {
@@ -9884,7 +9884,7 @@ export const STAGE_C_VERIFIED_ENTRIES_MAP: Readonly<Record<string, StageCVerifie
           {
             "sequenceIndex": 11,
             "chapterNumber": 11,
-            "chapterTitle": "११. अक्षरगट क्र.२ – घ र ब ड़ ई ी",
+            "chapterTitle": "११. अक्षरगट क्र.२ – घ र ब इ ई ि ी",
             "sectionType": "chapter"
           },
           {
@@ -10058,7 +10058,7 @@ export const STAGE_C_VERIFIED_ENTRIES_MAP: Readonly<Record<string, StageCVerifie
           {
             "sequenceIndex": 40,
             "chapterNumber": 40,
-            "chapterTitle": "४०. अक्षरगट क्र.९ – क्ष ज्ञ ऑ अं अः ऋ",
+            "chapterTitle": "४०. अक्षरगट क्र.९ – क्ष ज्ञ ॲ ऑ अं अः ऋ",
             "sectionType": "chapter"
           },
           {

@@ -324,3 +324,159 @@ export function getEffectiveSyllabusForConsumer(params: {
     ...(variant ? { mediumVariantApplied: variant } : {}),
   };
 }
+
+/**
+ * Idempotently stores the verified Maharashtra State Board Standard 1 syllabus
+ * (English, Mathematics, Marathi) in the existing Firestore `special_content` structure
+ * using deterministic document IDs (`syllabus_mh_std1_english`, `syllabus_mh_std1_mathematics`,
+ * `syllabus_mh_std1_marathi`) to prevent duplicate records while preserving original PDF URLs
+ * and exact textbook chapter sequence across Student and Teacher Portals.
+ */
+export async function syncVerifiedMaharashtraStd1SyllabusToFirestore(): Promise<{
+  syncedCount: number;
+  documentIds: string[];
+}> {
+  const { doc, setDoc } = await import('firebase/firestore');
+  const { auth, db, ensureFirestoreOnline } = await import('./firebase');
+  const { getMaharashtraStd1Chapter1Source } = await import(
+    '../data/notes/maharashtraStd1TextbookContent'
+  );
+
+  const std1Subjects: { id: string; ch1Id: string; subject: SubjectName }[] = [
+    {
+      id: 'syllabus_mh_std1_english',
+      ch1Id: 'chapter_content_mh_std1_english_ch1',
+      subject: 'English',
+    },
+    {
+      id: 'syllabus_mh_std1_mathematics',
+      ch1Id: 'chapter_content_mh_std1_mathematics_ch1',
+      subject: 'Mathematics',
+    },
+    {
+      id: 'syllabus_mh_std1_marathi',
+      ch1Id: 'chapter_content_mh_std1_marathi_ch1',
+      subject: 'Marathi',
+    },
+  ];
+
+  const documentIds: string[] = [];
+  let syncedCount = 0;
+
+  // Only attempt Firestore write if admin is authenticated (respects Firestore security rules)
+  const fbUser = auth.currentUser;
+  const isAdminUser =
+    Boolean(fbUser?.emailVerified) &&
+    (fbUser?.email || '').trim().toLowerCase() === 'ronakvarade2022@gmail.com';
+
+  for (const item of std1Subjects) {
+    const entry = getCentralSyllabusEntry('Maharashtra', 'Class 1', item.subject);
+    if (!entry) continue;
+    documentIds.push(item.id, item.ch1Id);
+
+    const ch1Source = getMaharashtraStd1Chapter1Source(
+      item.subject,
+      'English',
+      `NOTES-MAHARASHTRA-C1-${item.subject.toUpperCase()}-CH1`
+    );
+
+    if (isAdminUser) {
+      try {
+        await ensureFirestoreOnline();
+        const ref = doc(db, 'special_content', item.id);
+        const nowIso = new Date().toISOString();
+        await setDoc(
+          ref,
+          {
+            id: item.id,
+            contentType: 'study_material_item',
+            title: `${entry.textbookTitle} (Verified Official Syllabus)`,
+            published: true,
+            board: 'Maharashtra',
+            classLevel: 'Class 1',
+            subject: item.subject,
+            materialCategory: 'textbook',
+            payload: {
+              board: 'Maharashtra',
+              classLevel: 'Class 1',
+              subject: item.subject,
+              materialCategory: 'textbook',
+              textbookTitle: entry.textbookTitle,
+              publisher: entry.publisher,
+              academicYearEdition: entry.academicYearEdition,
+              officialSourceUrl: entry.officialSourceUrl,
+              verificationStatus: entry.verificationStatus,
+              verificationNote: entry.verificationNote,
+              totalChapters: entry.chapters.length,
+              chapters: entry.chapters,
+              mediumVariants: entry.mediumVariants.map((mv) => ({
+                medium: mv.medium,
+                languageRole: mv.languageRole,
+                status: mv.status,
+                textbookTitle: mv.textbookTitle,
+                officialSourceUrl: mv.officialSourceUrl,
+                totalChapters: mv.chapters.length,
+                chapters: mv.chapters,
+              })),
+            },
+            updatedAt: nowIso,
+          },
+          { merge: true }
+        );
+        syncedCount += 1;
+
+        if (ch1Source) {
+          const ch1Ref = doc(db, 'special_content', item.ch1Id);
+          await setDoc(
+            ch1Ref,
+            {
+              id: item.ch1Id,
+              contentType: 'study_material_item',
+              title: `${ch1Source.exactChapterName} — Verified 11-Section Textbook Content`,
+              published: true,
+              board: 'Maharashtra',
+              classLevel: 'Class 1',
+              subject: item.subject,
+              materialCategory: 'notes',
+              payload: {
+                board: 'Maharashtra',
+                classLevel: 'Class 1',
+                subject: item.subject,
+                chapterNumber: 1,
+                exactChapterName: ch1Source.exactChapterName,
+                textbookTitle: ch1Source.textbookTitle,
+                pdfFileName: ch1Source.pdfFileName,
+                officialSourceUrl: ch1Source.pdfUrl,
+                textbookPageRef: ch1Source.textbookPageRef,
+                pdfPageRef: ch1Source.pdfPageRef,
+                sectionsPopulated: {
+                  introduction: 'PASS',
+                  explanation: 'PASS',
+                  examples: 'PASS',
+                  video: 'PENDING',
+                  practice: 'PASS',
+                  keyWords: 'PASS',
+                  worksheet: 'PASS',
+                  quiz: 'PASS',
+                  revision: 'PASS',
+                  assessment: 'PASS',
+                  bookAnswers: 'PASS',
+                },
+                chapterContent: ch1Source,
+              },
+              updatedAt: nowIso,
+            },
+            { merge: true }
+          );
+          syncedCount += 1;
+        }
+      } catch {
+        // Non-blocking if offline or rules-restricted
+      }
+    }
+  }
+
+  return { syncedCount, documentIds };
+}
+
+

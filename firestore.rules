@@ -71,6 +71,7 @@ service cloud.firestore {
              (!('board' in data) || (data.board in ['Maharashtra', 'CBSE', 'ICSE'])) &&
              (!('primaryBoard' in data) || (data.primaryBoard in ['Maharashtra', 'CBSE', 'ICSE'])) &&
              (!('classLevel' in data) || (data.classLevel is string && data.classLevel.size() <= 20)) &&
+             (!('educationCategory' in data) || (data.educationCategory in ['KG', 'SCHOOL'])) &&
              (!('medium' in data) || (data.medium in ['English', 'Marathi', 'Hindi', 'Semi-English'])) &&
              (!('qualification' in data) || (data.qualification is string && data.qualification.size() <= 100)) &&
              (!('city' in data) || (data.city is string && data.city.size() <= 80)) &&
@@ -2016,6 +2017,111 @@ service cloud.firestore {
                        incoming().id == existing().id &&
                        incoming().createdAt == existing().createdAt;
       allow delete: if isValidId(activityId) && isAdmin();
+    }
+
+    // 30. Collection: /kg_picture_library/{pictureId} (KG Central Picture Library CMS)
+    function isValidKgPictureItem(data) {
+      return data.keys().hasAll([
+               'id', 'title', 'category', 'word', 'ageTags',
+               'approved', 'published', 'payload', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'title', 'category', 'word', 'ageTags',
+               'approved', 'published', 'deleted', 'payload', 'updatedAt', 'createdAt'
+             ]) &&
+             isValidId(data.id) &&
+             data.title is string && data.title.size() > 0 && data.title.size() <= 160 &&
+             data.category in [
+               'alphabet', 'fruits_vegetables', 'animals_birds', 'flowers_trees',
+               'vehicles', 'body_parts', 'toys', 'household_objects',
+               'shapes_colours', 'counting_objects', 'classroom_objects',
+               'community_helpers', 'nature_weather_habits', 'festivals_symbols_places',
+               'computer_technology', 'good_habits_safety'
+             ] &&
+             data.word is string && data.word.size() > 0 && data.word.size() <= 100 &&
+             data.ageTags is list && data.ageTags.size() <= 3 &&
+             data.approved is bool &&
+             data.published is bool &&
+             (!('deleted' in data) || data.deleted is bool) &&
+             data.payload is map &&
+             data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 50 &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50)) &&
+             !('email' in data) &&
+             !('mobile' in data) &&
+             !('phone' in data) &&
+             !('passwordHash' in data) &&
+             !('isAdmin' in data) &&
+             !('role' in data);
+    }
+
+    match /kg_picture_library/{pictureId} {
+      allow get: if isValidId(pictureId) && (
+        isAdmin() || existing().published == true
+      );
+      allow list: if isAdmin() || resource.data.published == true;
+      allow create: if isValidId(pictureId) &&
+                       isAdmin() &&
+                       isValidKgPictureItem(incoming()) &&
+                       incoming().id == pictureId;
+      allow update: if isValidId(pictureId) &&
+                       isAdmin() &&
+                       isValidKgPictureItem(incoming()) &&
+                       incoming().id == existing().id;
+      allow delete: if isValidId(pictureId) && isAdmin();
+    }
+
+    // 31. Collection: /kg_learning_content/{itemId} (KG Flashcards & Visual Lessons CMS)
+    function isValidKgLearningContentItem(data) {
+      return data.keys().hasAll([
+               'id', 'itemType', 'kgClass', 'subject', 'title', 'published', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'itemType', 'kgClass', 'subject', 'title', 'published',
+               'deleted', 'payload', 'hiddenDefaultIds', 'updatedAt', 'createdAt'
+             ]) &&
+             isValidId(data.id) &&
+             data.itemType in [
+               'flashcard', 'lesson', 'rhyme', 'story',
+               'drawing_template', 'puzzle_activity', 'practice_question', 'assessment_question',
+               'revision_activity', 'final_assessment_item', 'manifest'
+             ] &&
+             data.kgClass in ['Nursery', 'LKG', 'UKG'] &&
+             data.subject in [
+               'english', 'english-phonics', 'mathematics',
+               'marathi', 'hindi', 'environmental-studies',
+               'general-knowledge', 'rhymes', 'stories',
+               'drawing-colouring', 'puzzles-games', 'computer-basics',
+               'good-habits', 'revision-hub', 'final-assessment'
+             ] &&
+             data.title is string && data.title.size() > 0 && data.title.size() <= 200 &&
+             data.published is bool &&
+             (!('deleted' in data) || data.deleted is bool) &&
+             (!('payload' in data) || data.payload is map) &&
+             (!('hiddenDefaultIds' in data) || (data.hiddenDefaultIds is list && data.hiddenDefaultIds.size() <= 500)) &&
+             data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 50 &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50)) &&
+             !('email' in data) &&
+             !('mobile' in data) &&
+             !('phone' in data) &&
+             !('passwordHash' in data) &&
+             !('isAdmin' in data) &&
+             !('role' in data);
+    }
+
+    match /kg_learning_content/{itemId} {
+      allow get: if isValidId(itemId) && (
+        isAdmin() || existing().published == true
+      );
+      allow list: if isAdmin() || resource.data.published == true;
+      allow create: if isValidId(itemId) &&
+                       isAdmin() &&
+                       isValidKgLearningContentItem(incoming()) &&
+                       incoming().id == itemId;
+      allow update: if isValidId(itemId) &&
+                       isAdmin() &&
+                       isValidKgLearningContentItem(incoming()) &&
+                       incoming().id == existing().id;
+      allow delete: if isValidId(itemId) && isAdmin();
     }
   }
 }

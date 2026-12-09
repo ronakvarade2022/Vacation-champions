@@ -31,13 +31,14 @@ import { ALL_10_CLASSES_META, getSubjectsForClass } from '../../data/classCurric
 import { getAvailableMediumsForBoard } from '../../services/specialContentFirestoreService';
 import type { ClassLevel, EducationBoard, SubjectName } from '../../types';
 import type { InstructionMedium } from '../../types/lessonPlanner';
-import { getBoardShortLabel, getClassSubscriptionInfo } from '../../utils/subscriptionAccess';
+import { getBoardShortLabel, getClassSubscriptionInfo, isKgClassLevel } from '../../utils/subscriptionAccess';
 import {
   getChapterTestLocalResults,
   getChapterWorkflowProgressMap,
 } from '../../utils/studyLibraryLocalStore';
 import { DashboardCardIcon } from '../DashboardCardArtwork';
 import { CircularProgressRing } from './CircularProgressRing';
+import { KgStudentDashboard } from './KgStudentDashboard';
 
 export interface StudentPortalHomeProps {
   selectedBoard: EducationBoard;
@@ -65,10 +66,25 @@ export const StudentPortalHome: React.FC<StudentPortalHomeProps> = ({
     allAttempts,
     switchActiveBoardAndClass,
     updateStudentMedium,
+    logout,
   } = useApp();
 
   const [showBoardSwitcher, setShowBoardSwitcher] = useState(false);
   const [cardQuery, setCardQuery] = useState('');
+
+  if (
+    currentStudent &&
+    currentStudent.accountRole !== 'teacher' &&
+    isKgClassLevel(currentStudent.primaryClassLevel || currentStudent.classLevel)
+  ) {
+    return (
+      <KgStudentDashboard
+        student={currentStudent}
+        onOpenProfile={() => onNavigateTab('profile')}
+        onLogout={logout}
+      />
+    );
+  }
 
   const effectiveBoard = currentStudent ? currentStudent.board || selectedBoard : selectedBoard;
   const effectiveClass = currentStudent ? currentStudent.classLevel : selectedClass;

@@ -84,6 +84,9 @@ export const SUBJECT_CODES: Record<SubjectName, string> = {
 };
 
 const CLASS_STAGE_DESCRIPTORS: Record<ClassLevel, string> = {
+  'Nursery': 'Nursery Early Childhood Foundation',
+  'LKG': 'Junior KG (LKG) Preschool Stage',
+  'UKG': 'Senior KG (UKG) Preschool Readiness Stage',
   'Class 1': 'Class 1 Primary Foundation',
   'Class 2': 'Class 2 Elementary Stage',
   'Class 3': 'Class 3 Preparatory Stage',

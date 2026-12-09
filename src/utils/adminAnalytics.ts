@@ -111,6 +111,9 @@ export function computeBoardAwareQuestionAnalytics(
   boardFilter: 'all' | EducationBoard = 'all'
 ): BoardAwareQuestionAnalytics {
   const classCounts: Record<ClassLevel, number> = {
+    'Nursery': 0,
+    'LKG': 0,
+    'UKG': 0,
     'Class 1': 0,
     'Class 2': 0,
     'Class 3': 0,

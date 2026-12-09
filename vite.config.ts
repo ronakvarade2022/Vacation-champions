@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import { transform as esbuildTransform } from 'esbuild';
 import path from 'path';
 import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -18,23 +19,49 @@ function findMatchingBraceEnd(str: string, openBraceIdx: number): number {
   return -1;
 }
 
+function hexToRgbTuple(hex: string): [number, number, number] | null {
+  const clean = hex.trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{3}$/.test(clean)) {
+    return [
+      parseInt(clean[0] + clean[0], 16),
+      parseInt(clean[1] + clean[1], 16),
+      parseInt(clean[2] + clean[2], 16),
+    ];
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(clean)) {
+    return [
+      parseInt(clean.slice(0, 2), 16),
+      parseInt(clean.slice(2, 4), 16),
+      parseInt(clean.slice(4, 6), 16),
+    ];
+  }
+  return null;
+}
+
 /**
- * Smart TV & Legacy Chromium (Chromium 74–108) CSS Compatibility Plugin.
+ * Smart TV & Legacy Chromium (Chromium 64–110 / Safari 12–16.3) CSS Compatibility Plugin.
  *
  * Tailwind CSS v4 wraps its theme (`--spacing`, colors, fonts), base reset, and utility classes
- * inside `@layer theme`, `@layer base`, and `@layer utilities`, and uses modern logical properties
- * (`padding-inline`, `margin-block`) and `:where()` selectors.
+ * inside `@layer`, uses logical properties (`padding-inline`, `margin-block`), CSS Color 4
+ * `color-mix(in oklab, ...)` / `in oklab` gradients, `100dvh`, and `:where()` selectors.
  *
- * On ViewSonic Smart TV / ViewBoard Android WebViews running Chromium < 99 (where CSS `@layer`
- * is unsupported), the browser discards the entire `@layer` blocks — causing all layout, icon sizing,
- * flex/grid, and button styles to disappear completely.
- *
- * This plugin unwraps `@layer` blocks in the emitted CSS bundle while preserving declaration order
- * (theme -> base -> components -> utilities), expands logical shorthands, and normalizes `:where()`
- * selectors so the website renders identically on Chromium 74–108 Smart TVs, mobile, and desktop.
+ * On older Smart TV WebViews (Samsung Tizen, LG webOS, ViewSonic ViewBoard, older Android TV)
+ * and older iOS Safari, unsupported `@layer`, `color-mix()`, `in oklab`, and `dvh` rules are
+ * dropped completely by the CSS parser. This plugin compiles them down to universal CSS.
  */
 export function transformCssForSmartTvCompatibility(inputCss: string): string {
   let out = inputCss;
+
+  // Build lookup table of CSS color custom properties (`--color-amber-200: #fee685`, etc.)
+  const colorVarHexMap: Record<string, string> = {
+    '--color-white': '#ffffff',
+    '--color-black': '#000000',
+  };
+  const varDefRegex = /(--color-[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{3,6})\b/g;
+  let varMatch: RegExpExecArray | null;
+  while ((varMatch = varDefRegex.exec(out)) !== null) {
+    colorVarHexMap[varMatch[1]] = varMatch[2];
+  }
 
   // 1. Remove standalone @layer declaration statements (e.g. `@layer components;`)
   out = out.replace(/@layer\s+[a-zA-Z0-9_.,\s-]+;/g, '');
@@ -61,16 +88,16 @@ export function transformCssForSmartTvCompatibility(inputCss: string): string {
     out = out.slice(0, match.index) + inner + out.slice(closeIdx + 1);
   }
 
-  // 4. Normalize `:is(:where(.group):hover ...)` and `:where(.space-y-...>:not(:last-child))` for Chromium < 88
+  // 4. Normalize `:where()` / `:is()` selectors for Chromium < 88 / Safari < 14
   out = out.replace(/:is\(:where\(\.group\):hover\s+([^)]+)\)/g, '.group:hover $1');
   out = out.replace(/:where\((\.[^()>]+>:not\(:last-child\))\)/g, '$1');
   out = out.replace(/abbr:where\(\[title\]\)/g, 'abbr[title]');
   out = out.replace(
-    /\[hidden\]:where\(:not\(\[hidden=until-found\]\)\)/g,
+    /\[hidden\]:where\(:not\(\[hidden=['"]?until-found['"]?\]\)\)/g,
     '[hidden]:not([hidden=until-found])'
   );
   out = out.replace(
-    /input:where\(\[type=button\],\[type=reset\],\[type=submit\]\)/g,
+    /input:where\(\[type=['"]?button['"]?\],\[type=['"]?reset['"]?\],\[type=['"]?submit['"]?\]\)/g,
     'input[type=button],input[type=reset],input[type=submit]'
   );
 
@@ -102,11 +129,11 @@ export function transformCssForSmartTvCompatibility(inputCss: string): string {
   out = out.replace(/([\{;])scale:([0-9.]+)/g, '$1transform:scale($2);scale:$2');
   out = out.replace(/([\{;])rotate:(-?[0-9.]+deg)/g, '$1transform:rotate($2);rotate:$2');
 
-  // 7. Remove `@supports (background-image:linear-gradient(in lab, red, red)){...}` and `@supports (color:lab(0% 0 0)){...}`
-  // so `:root` colors remain standard `#hex` and gradients never get overridden with `in oklab` on Smart TV browsers (Chromium < 111)
+  // 7. Remove `@supports (background-image:linear-gradient(in lab, red, red)){...}`,
+  // `@supports (color:lab(0% 0 0)){...}`, and `@supports (color:color-mix(in lab, red, red)){...}`
   while (true) {
     const match =
-      /@supports\s*\((?:background-image:linear-gradient\(in\s+lab|color:lab\(0%\s+0\s+0\))[^\{]*\{/.exec(
+      /@supports\s*\((?:background-image:linear-gradient\(in\s+lab|color:lab\(0%\s+0\s+0\)|color:color-mix\(in\s+lab)[^\{]*\{/.exec(
         out
       );
     if (!match) break;
@@ -117,9 +144,6 @@ export function transformCssForSmartTvCompatibility(inputCss: string): string {
   }
 
   // 8. Strip CSS Color 4 ` in oklab` / ` in oklch` / ` in lab` / ` in lch` from gradient directions
-  // (`--tw-gradient-position:to right in oklab` -> `--tw-gradient-position:to right`)
-  // In Chromium < 111 (ViewSonic Smart TV browsers), `linear-gradient(to right in oklab, ...)` is invalid CSS
-  // and causes all `.bg-gradient-to-*` buttons (Share App, Install App, Login, shortcut cards) to lose their background!
   out = out.replace(
     /(--tw-gradient-position\s*:\s*[^;\}]+?)\s+in\s+(?:oklab|oklch|lab|lch|srgb|hsl)\b/gi,
     '$1'
@@ -129,10 +153,46 @@ export function transformCssForSmartTvCompatibility(inputCss: string): string {
     '$1'
   );
 
-  // 9. Ensure 2-stop gradients (`from-* to-*` without `via-*`) resolve directly without relying on multi-comma `var()` fallback or `@property`
+  // 9. Ensure 2-stop gradients (`from-* to-*` without `via-*`) resolve directly without `@property`
   out = out.replace(
     /--tw-gradient-via-stops:initial/g,
     '--tw-gradient-via-stops:var(--tw-gradient-position),var(--tw-gradient-from) var(--tw-gradient-from-position),var(--tw-gradient-to) var(--tw-gradient-to-position)'
+  );
+
+  // 10. Convert `color-mix(in oklab, <color> <pct>%, transparent)` to universal `rgba(r,g,b,a)`
+  // Prevents Chromium < 111 / older Smart TVs & Safari < 16.2 from dropping borders, glass cards, and modal backdrops
+  out = out.replace(
+    /color-mix\(\s*in\s+(?:oklab|oklch|lab|lch|srgb)\s*,\s*(var\((--color-[a-z0-9-]+)\)|#[0-9a-fA-F]{3,6}|white|black|currentcolor)\s+([0-9.]+)%\s*,\s*transparent\s*\)/gi,
+    (fullMatch, token: string, varName: string | undefined, pctStr: string) => {
+      const alpha = Math.max(0, Math.min(1, Number((parseFloat(pctStr) / 100).toFixed(3))));
+      const lowerToken = token.toLowerCase();
+      if (lowerToken === 'currentcolor') {
+        return `rgba(100,116,139,${alpha})`;
+      }
+      const hex =
+        lowerToken === 'white'
+          ? '#ffffff'
+          : lowerToken === 'black'
+          ? '#000000'
+          : varName
+          ? colorVarHexMap[varName]
+          : token;
+      if (hex) {
+        const rgb = hexToRgbTuple(hex);
+        if (rgb) {
+          return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha})`;
+        }
+      }
+      return fullMatch;
+    }
+  );
+
+  // 11. Add `vh` fallbacks before `dvh` declarations for Smart TV WebViews & iOS Safari < 15.4
+  out = out.replace(/([\{;])height:100dvh(?=[;\}])/g, '$1height:100vh;height:100dvh');
+  out = out.replace(/([\{;])min-height:100dvh(?=[;\}])/g, '$1min-height:100vh;min-height:100dvh');
+  out = out.replace(
+    /([\{;])max-width:min\(1440px,\s*177\.778dvh\s*-\s*206\.222px\)(?=[;\}])/g,
+    '$1max-width:min(1440px,calc((100vh - 116px) * 16 / 9));max-width:min(1440px,177.778dvh - 206.222px)'
   );
 
   return out;
@@ -166,12 +226,48 @@ function smartTvCssCompatibilityPlugin(): Plugin {
   };
 }
 
+function smartTvJsCompatibilityPlugin(): Plugin {
+  return {
+    name: 'mystudyzone-smart-tv-js-compat',
+    apply: 'build',
+    enforce: 'post',
+    async renderChunk(code, chunk) {
+      if (!chunk.fileName.endsWith('.js')) return null;
+      // Only transform if modern syntax unsupported by older Smart TV WebViews (Chrome < 80 / Safari < 13.1) is present
+      if (
+        !code.includes('??') &&
+        !code.includes('?.') &&
+        !code.includes('||=') &&
+        !code.includes('&&=')
+      ) {
+        return null;
+      }
+      try {
+        const result = await esbuildTransform(code, {
+          target: ['chrome64', 'safari12', 'es2018'],
+          loader: 'js',
+          format: 'esm',
+          minify: true,
+          legalComments: 'none',
+        });
+        return {
+          code: result.code,
+          map: null,
+        };
+      } catch {
+        return null;
+      }
+    },
+  };
+}
+
 export default defineConfig(() => {
   return {
     plugins: [
       react(),
       tailwindcss(),
       smartTvCssCompatibilityPlugin(),
+      smartTvJsCompatibilityPlugin(),
       VitePWA({
         registerType: 'autoUpdate',
         manifestFilename: 'manifest.json',
@@ -246,7 +342,13 @@ export default defineConfig(() => {
             '**/admin-*',
           ],
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//, /^\/functions\//, /^\/\.netlify\//],
+          navigateFallbackDenylist: [
+            /^\/api\//,
+            /^\/functions\//,
+            /^\/\.netlify\//,
+            /^\/assets\//,
+            /\.[a-z0-9]{2,6}(?:\?.*)?$/i,
+          ],
           runtimeCaching: [
             {
               urlPattern: /^\/api\/.*/i,
@@ -312,7 +414,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
+          enabled: false,
           type: 'module',
         },
       }),
@@ -342,8 +444,8 @@ export default defineConfig(() => {
       watch: null,
     },
     build: {
-      target: ['es2019', 'chrome80'],
-      cssTarget: 'chrome80',
+      target: ['es2018', 'chrome64', 'safari12'],
+      cssTarget: 'chrome64',
       modulePreload: {
         polyfill: false,
         resolveDependencies: (_filename, deps) => {
@@ -481,7 +583,6 @@ export default defineConfig(() => {
               id.includes('src/services/specialContentFirestoreService') ||
               id.includes('src/services/paymentService') ||
               id.includes('src/services/speechService') ||
-              id.includes('src/services/helpAssistantService') ||
               id.includes('src/services/supportService') ||
               id.includes('src/utils/subscriptionAccess') ||
               id.includes('src/utils/subscriptionDateUtils') ||
@@ -494,7 +595,6 @@ export default defineConfig(() => {
               id.includes('src/hooks/usePWAInstall') ||
               id.includes('src/data/planCatalog') ||
               id.includes('src/data/navigationConfig') ||
-              id.includes('src/data/helpSupportKnowledgeBase') ||
               id.includes('src/data/tetCtetSyllabi') ||
               id.includes('src/types/') ||
               id.endsWith('src/types.ts')

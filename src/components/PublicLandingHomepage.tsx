@@ -413,7 +413,7 @@ export function PublicLandingHomepage({
           <button
             type="button"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="flex items-center gap-2.5 sm:gap-3.5 text-left group focus:outline-none"
+            className="flex items-center gap-2.5 sm:gap-3.5 text-left group rounded-2xl focus-visible:outline-2 focus-visible:outline-amber-500"
           >
             <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-sky-50 via-white to-amber-50 border border-sky-200 shadow-sm flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
               <svg viewBox="0 0 80 72" className="w-10 h-10 sm:w-12 sm:h-12">

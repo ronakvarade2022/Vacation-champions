@@ -110,7 +110,12 @@ export const PasswordResetModal: React.FC<PasswordResetModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-indigo-100 my-6 animate-in fade-in zoom-in-95 duration-200">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Create New Password"
+        className="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-indigo-100 my-6 animate-in fade-in zoom-in-95 duration-200"
+      >
         {/* Header */}
         <div className="bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 p-5 sm:p-6 text-white relative">
           <button

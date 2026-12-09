@@ -1,8 +1,7 @@
-import React, { useState, useEffect, startTransition, Suspense, Component, type ErrorInfo, type ReactNode } from 'react';
+import React, { useState, useEffect, Suspense, Component, type ErrorInfo, type ReactNode } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { Header } from './components/Header';
 import { PublicLandingHomepage } from './components/PublicLandingHomepage';
-import { HelpSupportAssistant } from './components/HelpSupportAssistant';
 import { PWAOfflineIndicator } from './components/PWAInstallButton';
 import { WhatsAppChannelButton } from './components/WhatsAppChannelButton';
 import { SectionLoadingFallback } from './components/SectionLoadingFallback';
@@ -13,8 +12,15 @@ import {
   useSmartTvNavigation,
   safeScrollToTop,
   safeScrollToElementById,
+  safeLocalStorageRemove,
   isSmartTvOrSingleWindowBrowser,
 } from './utils/smartTvCompatibility';
+
+const HelpSupportAssistant = lazyWithRetry(() =>
+  import('./components/HelpSupportAssistant').then((m) => ({
+    default: m.HelpSupportAssistant,
+  }))
+);
 import { type ActivePortalId } from './components/portals/portalNavConfig';
 import {
   getChapterTestLocalResults,
@@ -316,15 +322,16 @@ import {
   canAccessFeature,
   canAccessSubject,
   getBoardShortLabel,
+  getKgClassDisplayLabel,
   getStudentPlanInfo,
+  isKgClassLevel,
 } from './utils/subscriptionAccess';
 import {
   sanitizeReferralCode,
   clearStoredBrowserReferralCodes,
   readActiveUrlReferralCode,
 } from './utils/referralCoding';
-import { Trophy, ShieldCheck, ShieldAlert, X, RefreshCw, WifiOff, LogIn, ArrowLeft } from 'lucide-react';
-import './firebase';
+import { Trophy, ShieldCheck, ShieldAlert, X, RefreshCw, WifiOff, LogIn, ArrowLeft, Bot } from 'lucide-react';
 
 const FEATURE_TITLES: Record<string, string> = {
   stories: 'Story World (45+ Audio Moral Stories)',
@@ -558,11 +565,7 @@ const AppContent: React.FC = () => {
   });
 
   useEffect(() => {
-    try {
-      localStorage.removeItem('mystudyzone_view_mode');
-    } catch {
-      // Ignore storage errors
-    }
+    safeLocalStorageRemove('mystudyzone_view_mode');
 
     if (typeof document !== 'undefined') {
       document.documentElement.classList.toggle('desktop-site-active', viewMode === 'desktop');
@@ -699,13 +702,18 @@ const AppContent: React.FC = () => {
     }
   }, [currentTab, activeRole, currentUser?.role, currentStudent?.id, currentStudent?.accountRole, currentStudent?.classLevel, activeBoard]);
 
-  // Warm-cache core portal shells & modals during idle time so clicking any Portal opens in 0ms
+  // Lightweight idle warm-cache ONLY for login/membership modals on fast non-metered connections
   useEffect(() => {
     if (isSmartTvOrSingleWindowBrowser()) {
       return;
     }
     const conn = typeof navigator !== 'undefined' ? (navigator as any).connection : undefined;
-    if (conn?.saveData || conn?.effectiveType === '2g' || conn?.effectiveType === 'slow-2g') {
+    if (
+      conn?.saveData ||
+      conn?.effectiveType === '2g' ||
+      conn?.effectiveType === 'slow-2g' ||
+      conn?.effectiveType === '3g'
+    ) {
       return;
     }
 
@@ -714,7 +722,7 @@ const AppContent: React.FC = () => {
         void factory().catch(() => {});
       };
       if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
-        return (window as any).requestIdleCallback(safeRun, { timeout: delay + 1200 });
+        return (window as any).requestIdleCallback(safeRun, { timeout: delay + 1500 });
       }
       return setTimeout(safeRun, delay);
     };
@@ -722,36 +730,19 @@ const AppContent: React.FC = () => {
     const h1 = idlePrefetch(
       () =>
         Promise.all([
-          import('./components/portals/PortalShellLayout'),
-          import('./components/portals/StudentPortalHome'),
-          import('./components/portals/TeacherPortalHome'),
-          import('./components/zones/ParentZoneView'),
-          import('./components/zones/SchoolCollegeZoneView'),
-          import('./components/zones/CoachingInstituteZoneView'),
-        ]),
-      450
-    );
-
-    const h2 = idlePrefetch(
-      () =>
-        Promise.all([
           import('./components/AuthModal'),
           import('./components/MembershipModal'),
-          import('./components/StudyMaterialsView'),
-          import('./components/portals/EmbeddedDigitalClassroomStage'),
         ]),
-      1200
+      2400
     );
 
     return () => {
       if (typeof window !== 'undefined' && 'cancelIdleCallback' in window) {
         try {
           (window as any).cancelIdleCallback(h1);
-          (window as any).cancelIdleCallback(h2);
         } catch {}
       } else {
         clearTimeout(h1);
-        clearTimeout(h2);
       }
     };
   }, []);
@@ -787,6 +778,14 @@ const AppContent: React.FC = () => {
         setIsAuthOpen(true);
         setIsAuthModalOpen(true);
       } else if (pathname.startsWith('/study/')) {
+        if (
+          currentStudent &&
+          currentStudent.accountRole !== 'teacher' &&
+          isKgClassLevel(currentStudent.primaryClassLevel || currentStudent.classLevel)
+        ) {
+          setCurrentTab('dashboard');
+          return;
+        }
         const parts = window.location.pathname
           .split('/')
           .filter(Boolean)
@@ -962,6 +961,33 @@ const AppContent: React.FC = () => {
     levelParam?: QuizLevel,
     subSectionParam?: string
   ) => {
+    const isSignedInKgAccount = Boolean(
+      currentStudent &&
+        currentStudent.accountRole !== 'teacher' &&
+        isKgClassLevel(currentStudent.primaryClassLevel || currentStudent.classLevel)
+    );
+    const kgRestrictedSchoolTabs = new Set([
+      'study-materials',
+      'study-material',
+      'worksheets',
+      'quizzes',
+      'exam-engine',
+      'scholarship',
+      'additional-curriculum',
+      'math-formula-library',
+      'grammar-centre',
+      'essay-writing-centre',
+      'subject-improvement',
+      'dashboard-student-preview',
+    ]);
+    if (isSignedInKgAccount && kgRestrictedSchoolTabs.has(tab)) {
+      setActivePortalWorkspace('student');
+      setStudentSidebarId('dashboard');
+      setCurrentTab('dashboard');
+      safeScrollToTop();
+      return;
+    }
+
     if (tab === 'help-support') {
       if (currentTab === 'public-home') {
         setIsHelpDrawerOpen(true);
@@ -1056,80 +1082,78 @@ const AppContent: React.FC = () => {
       setSubviewOriginTab(currentTab);
     }
 
-    startTransition(() => {
-      if (tab !== 'worksheets') {
-        setWorksheetsInitialClass(undefined);
-        setWorksheetsInitialBoard(undefined);
+    if (tab !== 'worksheets') {
+      setWorksheetsInitialClass(undefined);
+      setWorksheetsInitialBoard(undefined);
+    }
+    if (tab !== 'study-materials' && tab !== 'study-material') {
+      setStudyInitialClass(undefined);
+      setStudyInitialBoard(undefined);
+      setStudyInitialSectionTab(undefined);
+      setStudyOpenMasterTemplate(false);
+      setStudyInitialPortalView(undefined);
+    } else if (subSectionParam === 'master_chapter_student') {
+      setStudyInitialSectionTab('chapter_explanation');
+      setStudyOpenMasterTemplate(true);
+      setStudyInitialPortalView('student');
+    } else if (subSectionParam === 'master_chapter_teacher') {
+      setStudyInitialSectionTab('chapter_explanation');
+      setStudyOpenMasterTemplate(true);
+      setStudyInitialPortalView('teacher');
+    } else if (subSectionParam) {
+      setStudyOpenMasterTemplate(false);
+      setStudyInitialPortalView(undefined);
+      const subTabMap: Record<string, StudyLibrarySectionTab> = {
+        textbooks: 'textbooks',
+        chapter_notes: 'chapter_notes',
+        textbook_solutions: 'textbook_solutions',
+        class_notebook: 'class_notebook',
+        word_meanings: 'word_meanings',
+        practice_questions: 'practice_questions',
+        short_revision: 'short_revision',
+        revision_notes: 'short_revision',
+        qa_bank: 'qa_bank',
+        chapter_test: 'chapter_test',
+        model_papers: 'model_papers',
+        pyq_papers: 'pyq_papers',
+        video_lessons: 'video_lessons',
+        math_hub: 'math_hub',
+        science_diagrams: 'science_diagrams',
+        english_grammar: 'english_grammar',
+        scholarship_olympiad: 'scholarship_olympiad',
+      };
+      if (subTabMap[subSectionParam]) {
+        setStudyInitialSectionTab(subTabMap[subSectionParam]);
       }
-      if (tab !== 'study-materials' && tab !== 'study-material') {
-        setStudyInitialClass(undefined);
-        setStudyInitialBoard(undefined);
-        setStudyInitialSectionTab(undefined);
-        setStudyOpenMasterTemplate(false);
-        setStudyInitialPortalView(undefined);
-      } else if (subSectionParam === 'master_chapter_student') {
-        setStudyInitialSectionTab('chapter_explanation');
-        setStudyOpenMasterTemplate(true);
-        setStudyInitialPortalView('student');
-      } else if (subSectionParam === 'master_chapter_teacher') {
-        setStudyInitialSectionTab('chapter_explanation');
-        setStudyOpenMasterTemplate(true);
-        setStudyInitialPortalView('teacher');
-      } else if (subSectionParam) {
-        setStudyOpenMasterTemplate(false);
-        setStudyInitialPortalView(undefined);
-        const subTabMap: Record<string, StudyLibrarySectionTab> = {
-          textbooks: 'textbooks',
-          chapter_notes: 'chapter_notes',
-          textbook_solutions: 'textbook_solutions',
-          class_notebook: 'class_notebook',
-          word_meanings: 'word_meanings',
-          practice_questions: 'practice_questions',
-          short_revision: 'short_revision',
-          revision_notes: 'short_revision',
-          qa_bank: 'qa_bank',
-          chapter_test: 'chapter_test',
-          model_papers: 'model_papers',
-          pyq_papers: 'pyq_papers',
-          video_lessons: 'video_lessons',
-          math_hub: 'math_hub',
-          science_diagrams: 'science_diagrams',
-          english_grammar: 'english_grammar',
-          scholarship_olympiad: 'scholarship_olympiad',
-        };
-        if (subTabMap[subSectionParam]) {
-          setStudyInitialSectionTab(subTabMap[subSectionParam]);
-        }
-      } else {
-        setStudyOpenMasterTemplate(false);
-        setStudyInitialPortalView(undefined);
-      }
-      if (tab === 'ai-tools') {
-        setAiToolsInitialTarget(null);
-      }
-      if (tab !== 'trilingual-dictionary') {
-        setDictionaryInitialQuery(undefined);
-      }
+    } else {
+      setStudyOpenMasterTemplate(false);
+      setStudyInitialPortalView(undefined);
+    }
+    if (tab === 'ai-tools') {
+      setAiToolsInitialTarget(null);
+    }
+    if (tab !== 'trilingual-dictionary') {
+      setDictionaryInitialQuery(undefined);
+    }
 
-      if (subjectParam) {
-        setQuizInitialSubject(subjectParam);
-      }
-      if (levelParam) {
-        setQuizInitialLevel(levelParam);
-      }
-      if (tab === 'core-skills-lab-vedic') {
-        setInitialCoreSkillProgram('vedic-maths');
-        setCurrentTab('core-skills-lab');
-      } else if (tab === 'core-skills-lab-abacus') {
-        setInitialCoreSkillProgram('abacus');
-        setCurrentTab('core-skills-lab');
-      } else if (tab === 'core-skills-lab-phonics') {
-        setInitialCoreSkillProgram('phonics');
-        setCurrentTab('core-skills-lab');
-      } else {
-        setCurrentTab(tab === 'study-material' ? 'study-materials' : tab);
-      }
-    });
+    if (subjectParam) {
+      setQuizInitialSubject(subjectParam);
+    }
+    if (levelParam) {
+      setQuizInitialLevel(levelParam);
+    }
+    if (tab === 'core-skills-lab-vedic') {
+      setInitialCoreSkillProgram('vedic-maths');
+      setCurrentTab('core-skills-lab');
+    } else if (tab === 'core-skills-lab-abacus') {
+      setInitialCoreSkillProgram('abacus');
+      setCurrentTab('core-skills-lab');
+    } else if (tab === 'core-skills-lab-phonics') {
+      setInitialCoreSkillProgram('phonics');
+      setCurrentTab('core-skills-lab');
+    } else {
+      setCurrentTab(tab === 'study-material' ? 'study-materials' : tab);
+    }
     safeScrollToTop();
   };
 
@@ -1964,7 +1988,12 @@ const AppContent: React.FC = () => {
     !isPublicHomepageView && !isAdminWorkspace && !isStandalonePublicSubpage;
 
   const effectivePortalBoard = currentStudent ? activeBoard : publicBoard;
-  const effectivePortalClass = currentStudent?.classLevel || publicClass;
+  const effectivePortalClass: ClassLevel =
+    currentStudent &&
+    currentStudent.accountRole !== 'teacher' &&
+    isKgClassLevel(currentStudent.primaryClassLevel || currentStudent.classLevel)
+      ? (currentStudent.primaryClassLevel || currentStudent.classLevel)
+      : currentStudent?.classLevel || publicClass;
   const effectivePortalMedium = (currentStudent?.medium as InstructionMedium | undefined) || 'English';
 
   const portalShellUserTitle = (() => {
@@ -1980,7 +2009,7 @@ const AppContent: React.FC = () => {
   const portalShellUserSubtitle = (() => {
     if (activePortalWorkspace === 'teacher') {
       return currentStudent?.accountRole === 'teacher'
-        ? `${effectivePortalClass} • ${getBoardShortLabel(effectivePortalBoard)}`
+        ? `${getKgClassDisplayLabel(effectivePortalClass)} • ${getBoardShortLabel(effectivePortalBoard)}`
         : 'Teacher Preview';
     }
     if (activePortalWorkspace === 'parent') {
@@ -1992,7 +2021,7 @@ const AppContent: React.FC = () => {
     if (activePortalWorkspace === 'institute_admin') {
       return currentUser ? 'Director / Academy Admin' : '18 Skill Programs';
     }
-    return `${effectivePortalClass} • ${getBoardShortLabel(effectivePortalBoard)}`;
+    return `${getKgClassDisplayLabel(effectivePortalClass)} • ${getBoardShortLabel(effectivePortalBoard)}`;
   })();
 
   const portalShellAuthenticated = Boolean(currentStudent || currentUser);
@@ -3178,6 +3207,38 @@ const AppContent: React.FC = () => {
                 safeScrollToTop();
               };
 
+              const isSignedInKgStudent = Boolean(
+                currentStudent &&
+                  currentStudent.accountRole !== 'teacher' &&
+                  (currentStudent.primaryClassLevel === 'Nursery' ||
+                    currentStudent.primaryClassLevel === 'LKG' ||
+                    currentStudent.primaryClassLevel === 'UKG' ||
+                    currentStudent.classLevel === 'Nursery' ||
+                    currentStudent.classLevel === 'LKG' ||
+                    currentStudent.classLevel === 'UKG')
+              );
+
+              if (
+                isSignedInKgStudent &&
+                studentSidebarId !== 'my-progress' &&
+                studentSidebarId !== 'help-support'
+              ) {
+                return (
+                  <StudentPortalHome
+                    selectedBoard={effectivePortalBoard}
+                    selectedClass={effectivePortalClass}
+                    onSelectBoard={setPublicBoard}
+                    onSelectClass={setPublicClass}
+                    onOpenSidebarSection={handlePortalSidebarSelect}
+                    onNavigateTab={handleNavigateTab}
+                    onOpenMembership={(tc, tb) =>
+                      openMembershipWithPlan('premium', tc, tb, 'BOARD_CLASS', true)
+                    }
+                    onOpenAuth={(tab) => openAuthModalWithTab(tab || 'login', 'student')}
+                  />
+                );
+              }
+
               if (studentSidebarId === 'my-subjects') {
                 return (
                   <StudentSubjectsDirectoryWorkspace
@@ -3559,26 +3620,52 @@ const AppContent: React.FC = () => {
         )}
       </Suspense>
 
-      {/* Unified AI-Powered Help & Support Assistant */}
-      <HelpSupportAssistant
-        isOpen={isHelpDrawerOpen}
-        onOpenChange={setIsHelpDrawerOpen}
-        onNavigateAction={handleHelpSupportNavigation}
-        activeTab={currentTab}
-        activePortalContext={
-          currentTab === 'public-home'
-            ? 'homepage'
-            : activePortalWorkspace === 'parent'
-            ? 'parent'
-            : activePortalWorkspace === 'school_admin'
-            ? 'college'
-            : activePortalWorkspace === 'institute_admin'
-            ? 'institute'
-            : activePortalWorkspace === 'teacher'
-            ? 'teacher'
-            : 'student'
-        }
-      />
+      {/* Unified AI-Powered Help & Support Assistant (lazy-loaded on click) */}
+      {!isHelpDrawerOpen ? (
+        <div className="fixed bottom-4 right-4 z-40 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsHelpDrawerOpen(true)}
+            className="group flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-gradient-to-r from-indigo-900 via-blue-800 to-indigo-900 hover:from-indigo-800 hover:to-blue-700 text-white shadow-xl border-2 border-amber-400/90 transition-all cursor-pointer hover:scale-[1.02]"
+            aria-label="Open MyStudyZone AI Help & Support Assistant"
+          >
+            <span className="w-7 h-7 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center shadow-xs">
+              <Bot className="w-4 h-4" />
+            </span>
+            <div className="text-left leading-tight">
+              <div className="text-xs font-extrabold tracking-wide flex items-center gap-1.5">
+                <span>AI Help &amp; Support</span>
+                <span className="inline-block w-2 h-2 rounded-full bg-amber-400" />
+              </div>
+              <div className="text-[10px] text-amber-200 font-semibold hidden sm:block">
+                {currentTab === 'public-home' ? 'Homepage' : 'Instant Help'}
+              </div>
+            </div>
+          </button>
+        </div>
+      ) : (
+        <Suspense fallback={null}>
+          <HelpSupportAssistant
+            isOpen={isHelpDrawerOpen}
+            onOpenChange={setIsHelpDrawerOpen}
+            onNavigateAction={handleHelpSupportNavigation}
+            activeTab={currentTab}
+            activePortalContext={
+              currentTab === 'public-home'
+                ? 'homepage'
+                : activePortalWorkspace === 'parent'
+                ? 'parent'
+                : activePortalWorkspace === 'school_admin'
+                ? 'college'
+                : activePortalWorkspace === 'institute_admin'
+                ? 'institute'
+                : activePortalWorkspace === 'teacher'
+                ? 'teacher'
+                : 'student'
+            }
+          />
+        </Suspense>
+      )}
 
       {/* Non-intrusive PWA Offline Connectivity Banner */}
       <PWAOfflineIndicator />

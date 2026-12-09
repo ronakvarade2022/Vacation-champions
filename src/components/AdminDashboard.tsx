@@ -189,6 +189,16 @@ const AdminContentPreviewSection = lazyWithRetry(() =>
     default: m.AdminContentPreviewSection,
   }))
 );
+const AdminKgDashboardPreviewSection = lazyWithRetry(() =>
+  import('./admin/AdminKgDashboardPreviewSection').then((m) => ({
+    default: m.AdminKgDashboardPreviewSection,
+  }))
+);
+const AdminKgContentManagerSection = lazyWithRetry(() =>
+  import('./admin/AdminKgContentManagerSection').then((m) => ({
+    default: m.AdminKgContentManagerSection,
+  }))
+);
 
 type AdminViewLevel = 'home' | 'category' | 'subsection';
 
@@ -562,6 +572,8 @@ export const AdminDashboard: React.FC = () => {
       'additional-curriculum': 13,
       'textbooks-directory': totalTextbooks,
       'chapters-notes-solutions': totalChapters,
+      'kg-dashboard-preview': 3,
+      'kg-content-cms': 3,
       'study-library-cms': totalChapters,
       'papers-videos-inspector': totalSubjects,
       questions: allQuestions.length,
@@ -680,6 +692,26 @@ export const AdminDashboard: React.FC = () => {
 
         {/* Top Quick Actions */}
         <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
+          <button
+            type="button"
+            data-testid="admin-open-kg-dashboard-preview-btn"
+            onClick={() => handleOpenSubsection('kg-dashboard-preview')}
+            className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-pink-500 via-rose-500 to-amber-500 hover:from-pink-600 hover:to-amber-600 text-white font-black text-xs shadow-md transition-all flex items-center gap-2 cursor-pointer"
+          >
+            <Sparkles className="w-4 h-4 text-yellow-200" />
+            <span>KG Dashboard Preview</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="admin-open-kg-content-cms-btn"
+            onClick={() => handleOpenSubsection('kg-content-cms')}
+            className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-black text-xs shadow-md transition-all flex items-center gap-2 cursor-pointer"
+          >
+            <Layers className="w-4 h-4 text-yellow-200" />
+            <span>KG Content &amp; Picture CMS</span>
+          </button>
+
           <button
             type="button"
             onClick={() => handleOpenSubsection('admin-content-preview')}
@@ -1202,6 +1234,14 @@ export const AdminDashboard: React.FC = () => {
 
             {activeSubsection === 'admin-content-preview' && (
               <AdminContentPreviewSection />
+            )}
+
+            {activeSubsection === 'kg-dashboard-preview' && (
+              <AdminKgDashboardPreviewSection />
+            )}
+
+            {activeSubsection === 'kg-content-cms' && (
+              <AdminKgContentManagerSection />
             )}
 
             {activeSubsection === 'settings' && (

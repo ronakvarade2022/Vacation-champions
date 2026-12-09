@@ -14,7 +14,9 @@ import {
   SubjectName,
   TextbookExerciseSolutionItem,
 } from '../../types';
+import type { InstructionMedium } from '../../types/lessonPlanner';
 import { analyzeClass1To8ChapterTopic } from './icseClass1To8StudyMaterialEngine';
+import { buildMaharashtraStd1CompletePackage } from './maharashtraStd1TextbookContent';
 
 export interface CompleteSubjectChapterPackage {
   detailedExplanation: string[];
@@ -767,6 +769,7 @@ export function buildSubjectChapterCompletePackage(params: {
   board: EducationBoard;
   classLevel: ClassLevel;
   subject: SubjectName;
+  medium?: InstructionMedium;
   chapterNumber: number;
   chapterTitle: string;
   chapterIdPrefix: string;
@@ -776,6 +779,7 @@ export function buildSubjectChapterCompletePackage(params: {
     board,
     classLevel,
     subject,
+    medium = 'English',
     chapterNumber,
     chapterTitle,
     chapterIdPrefix,
@@ -785,11 +789,13 @@ export function buildSubjectChapterCompletePackage(params: {
   const classNum = parseInt(String(classLevel).replace('Class ', ''), 10) || 1;
 
   if (board === 'Maharashtra' && classNum === 1) {
-    return buildStandard1PrimaryPackage({
+    return buildMaharashtraStd1CompletePackage({
       classLevel,
       subject,
+      medium,
       chapterNumber,
       chapterTitle,
+      chapterIdPrefix,
     });
   }
   const cleanTitle = chapterTitle

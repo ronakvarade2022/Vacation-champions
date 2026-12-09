@@ -10,7 +10,7 @@ export interface BoardClassStageInfo {
   chaptersBySubject: Partial<Record<SubjectName, string[]>>;
 }
 
-export const CBSE_CURRICULUM_BY_CLASS: Record<ClassLevel, BoardClassStageInfo> = {
+export const CBSE_CURRICULUM_BY_CLASS: Partial<Record<ClassLevel, BoardClassStageInfo>> = {
   'Class 1': {
     classLevel: 'Class 1',
     classNumber: 1,

@@ -1,17 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  CheckCircle2,
-  Clock,
   Eye,
   FileCheck2,
   Filter,
   Flag,
   RefreshCw,
   Search,
-  ShieldAlert,
   ShieldCheck,
   X,
-  XCircle,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import {
@@ -19,7 +15,6 @@ import {
   TET_CTET_REPORT_STATUSES,
   TetCtetProposedCorrectionRecord,
   TetCtetQuestionErrorReport,
-  TetCtetReportCategory,
   TetCtetReportStatus,
 } from '../../types/questionErrorReport';
 import {
@@ -86,6 +81,8 @@ export const AdminQuestionErrorReportsSection: React.FC = () => {
       const latest = await fetchAllQuestionErrorReports();
       setReports(latest);
       setProposedCorrections(getAllProposedCorrectionRecords());
+    } catch (err) {
+      console.warn('[AdminQuestionErrorReportsSection] Refresh failed:', err);
     } finally {
       setIsRefreshing(false);
     }
@@ -132,9 +129,9 @@ export const AdminQuestionErrorReportsSection: React.FC = () => {
       }
       if (
         qQuery &&
-        !r.questionId.toLowerCase().includes(qQuery) &&
-        !r.reportNumber.toLowerCase().includes(qQuery) &&
-        !r.originalQuestionText.toLowerCase().includes(qQuery)
+        !String(r.questionId || '').toLowerCase().includes(qQuery) &&
+        !String(r.reportNumber || '').toLowerCase().includes(qQuery) &&
+        !String(r.originalQuestionText || '').toLowerCase().includes(qQuery)
       ) {
         return false;
       }
@@ -143,7 +140,7 @@ export const AdminQuestionErrorReportsSection: React.FC = () => {
       }
       if (
         filterLanguage !== 'ALL' &&
-        String(r.selectedLanguage).toLowerCase() !== filterLanguage.toLowerCase()
+        String(r.selectedLanguage || '').toLowerCase() !== filterLanguage.toLowerCase()
       ) {
         return false;
       }
@@ -164,14 +161,15 @@ export const AdminQuestionErrorReportsSection: React.FC = () => {
   ]);
 
   const openReportInspector = (rep: TetCtetQuestionErrorReport, openCorrection = false) => {
+    const opts = Array.isArray(rep.originalOptions) ? rep.originalOptions : [];
     setInspectingReport(rep);
     setAdminNotesInput(rep.adminRemarks || '');
-    setPropQuestionText(rep.originalQuestionText);
-    setPropOpt0(rep.originalOptions[0] || '');
-    setPropOpt1(rep.originalOptions[1] || '');
-    setPropOpt2(rep.originalOptions[2] || '');
-    setPropOpt3(rep.originalOptions[3] || '');
-    setPropCorrectAnswer(rep.originalCorrectAnswer);
+    setPropQuestionText(rep.originalQuestionText || '');
+    setPropOpt0(opts[0] || '');
+    setPropOpt1(opts[1] || '');
+    setPropOpt2(opts[2] || '');
+    setPropOpt3(opts[3] || '');
+    setPropCorrectAnswer(Number.isFinite(Number(rep.originalCorrectAnswer)) ? Number(rep.originalCorrectAnswer) : 0);
     setPropExplanation(rep.originalExplanation || '');
     setPropLanguages(
       rep.selectedLanguage === 'Urdu'
@@ -615,14 +613,14 @@ export const AdminQuestionErrorReportsSection: React.FC = () => {
                         <span>Question ID: {rep.questionId}</span>
                         <span>
                           Correct Answer Key: Option{' '}
-                          {String.fromCharCode(65 + rep.originalCorrectAnswer)}
+                          {String.fromCharCode(65 + (Number(rep.originalCorrectAnswer) || 0))}
                         </span>
                       </div>
                       <p className="font-bold text-slate-900 bg-white p-3 rounded-xl border border-slate-200 leading-relaxed whitespace-pre-line">
                         {rep.originalQuestionText}
                       </p>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                        {rep.originalOptions.map((opt, oIdx) => {
+                        {(Array.isArray(rep.originalOptions) ? rep.originalOptions : []).map((opt, oIdx) => {
                           const isKey = oIdx === rep.originalCorrectAnswer;
                           return (
                             <div
@@ -684,9 +682,9 @@ export const AdminQuestionErrorReportsSection: React.FC = () => {
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            void handleStatusAction(rep, 'Confirmed');
+                          onClick={async () => {
                             openReportInspector(rep, true);
+                            await handleStatusAction(rep, 'Confirmed');
                           }}
                           className="px-2.5 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 font-bold text-[11px] cursor-pointer"
                         >
@@ -778,11 +776,11 @@ export const AdminQuestionErrorReportsSection: React.FC = () => {
                         {corr.originalQuestionSnapshot.questionText}
                       </p>
                       <div className="space-y-1">
-                        {corr.originalQuestionSnapshot.options.map((o, idx) => (
+                        {(corr.originalQuestionSnapshot?.options || []).map((o, idx) => (
                           <div
                             key={idx}
                             className={`px-2 py-1 rounded text-[11px] ${
-                              idx === corr.originalQuestionSnapshot.correctAnswer
+                              idx === corr.originalQuestionSnapshot?.correctAnswer
                                 ? 'bg-emerald-50 font-bold text-emerald-900'
                                 : 'text-slate-600'
                             }`}
@@ -800,12 +798,12 @@ export const AdminQuestionErrorReportsSection: React.FC = () => {
                           Approved Proposed Correction Record
                         </span>
                         <span className="text-[10px] font-bold text-indigo-800">
-                          Languages Revalidated: {corr.affectedLanguages.join(', ')}
+                          Languages Revalidated: {(corr.affectedLanguages || []).join(', ')}
                         </span>
                       </div>
                       <p className="font-bold text-slate-900">{corr.proposedQuestionText}</p>
                       <div className="space-y-1">
-                        {corr.proposedOptions.map((o, idx) => (
+                        {(corr.proposedOptions || []).map((o, idx) => (
                           <div
                             key={idx}
                             className={`px-2 py-1 rounded text-[11px] ${
@@ -914,7 +912,7 @@ export const AdminQuestionErrorReportsSection: React.FC = () => {
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {inspectingReport.originalOptions.map((opt, idx) => {
+                  {(Array.isArray(inspectingReport.originalOptions) ? inspectingReport.originalOptions : []).map((opt, idx) => {
                     const isCorrect = idx === inspectingReport.originalCorrectAnswer;
                     return (
                       <div

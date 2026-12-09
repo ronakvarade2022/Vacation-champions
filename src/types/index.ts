@@ -10,7 +10,9 @@ export type EducationBoard = 'Maharashtra' | 'CBSE' | 'ICSE';
 
 export type BoardClassKey = `${EducationBoard}__${ClassLevel}`;
 
-export type ClassLevel = 
+export type KgClassLevel = 'Nursery' | 'LKG' | 'UKG';
+
+export type SchoolClassLevel =
   | 'Class 1'
   | 'Class 2' 
   | 'Class 3' 
@@ -21,6 +23,10 @@ export type ClassLevel =
   | 'Class 8'
   | 'Class 9'
   | 'Class 10';
+
+export type ClassLevel = KgClassLevel | SchoolClassLevel;
+
+export type EducationCategory = 'KG' | 'SCHOOL';
 
 export type SubjectName =
   // 14 Existing Core Subjects (Preserved Exactly)
@@ -97,6 +103,7 @@ export interface StudentProfile {
   mobile: string;
   email: string;
   board?: EducationBoard;
+  educationCategory?: EducationCategory;
   classLevel: ClassLevel;
   medium?: 'English' | 'Marathi' | 'Hindi' | 'Semi-English';
   schoolName?: string;

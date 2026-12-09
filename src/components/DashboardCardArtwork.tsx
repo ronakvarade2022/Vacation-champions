@@ -107,6 +107,8 @@ export const UploadedExtraCourseIcon: React.FC<UploadedExtraCourseIconProps> = (
           <img
             src={UPLOADED_PREMIUM_COURSES_IMAGE}
             alt={meta.title}
+            loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
             className={`absolute pointer-events-none select-none ${CARD_CROP_CLASSES[courseId]}`}
@@ -149,6 +151,8 @@ export const UploadedExtraCourseIcon: React.FC<UploadedExtraCourseIconProps> = (
           <img
             src={UPLOADED_PREMIUM_COURSES_IMAGE}
             alt={meta.title}
+            loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
             className={`absolute pointer-events-none select-none ${ICON_CROP_CLASSES[courseId]}`}

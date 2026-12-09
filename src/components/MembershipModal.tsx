@@ -492,7 +492,12 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/80 backdrop-blur-md p-3 sm:p-4 overflow-y-auto overscroll-contain">
-      <div className="bg-white rounded-3xl max-w-4xl w-full border border-amber-200 shadow-2xl overflow-hidden m-auto my-auto animate-in zoom-in-95 duration-200">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="MyStudyZone Subscription Plans"
+        className="bg-white rounded-3xl max-w-4xl w-full border border-amber-200 shadow-2xl overflow-hidden m-auto my-auto animate-in zoom-in-95 duration-200"
+      >
         {/* Top Header */}
         <div className="bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-950 text-white p-5 sm:p-6 flex items-center justify-between">
           <div className="flex items-center gap-3">

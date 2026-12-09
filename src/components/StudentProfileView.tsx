@@ -37,7 +37,8 @@ import {
   Copy,
   Share2,
   Gift,
-  Link as LinkIcon
+  Link as LinkIcon,
+  LogOut
 } from 'lucide-react';
 import {
   ALL_BOARDS,
@@ -47,6 +48,8 @@ import {
   getPrimaryBaseBoard,
   getPrimaryBaseClass,
   getBoardShortLabel,
+  getKgClassDisplayLabel,
+  isKgClassLevel,
 } from '../utils/subscriptionAccess';
 import {
   generateUniqueStudentReferralCode,
@@ -79,7 +82,8 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
     activeBoard,
     switchActiveBoardAndClass,
     updateStudentScholarshipMedium,
-    updateStudentAssignment
+    updateStudentAssignment,
+    logout
   } = useApp();
   const [copiedRefLink, setCopiedRefLink] = useState(false);
   const [copiedRefCode, setCopiedRefCode] = useState(false);
@@ -246,10 +250,18 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
               </span>
             </div>
             <p className="text-xs text-slate-500 font-medium mt-0.5">
-              Learn, Practice, Explore and Achieve Excellence. • Account UID: <span className="font-mono font-bold text-slate-700">{currentStudent.id}</span> • Active: <strong className="text-slate-800">{activeBoardLabel} • {currentStudent.classLevel}</strong> • Base Free: <strong className="text-indigo-700">{baseBoardLabel} • {getPrimaryBaseClass(currentStudent)}</strong>
+              Learn, Practice, Explore and Achieve Excellence. • Account UID: <span className="font-mono font-bold text-slate-700">{currentStudent.id}</span> • Active: <strong className="text-slate-800">{activeBoardLabel} • {getKgClassDisplayLabel(currentStudent.classLevel)}</strong> • Base Free: <strong className="text-indigo-700">{baseBoardLabel} • {getKgClassDisplayLabel(getPrimaryBaseClass(currentStudent))}</strong>
             </p>
           </div>
         </div>
+        <button
+          type="button"
+          onClick={() => void logout()}
+          className="px-4 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs flex items-center gap-1.5 shadow-sm transition-all cursor-pointer shrink-0"
+        >
+          <LogOut className="w-4 h-4" />
+          <span>Sign Out / Logout</span>
+        </button>
       </div>
 
       {/* Profile Page Header Banner */}

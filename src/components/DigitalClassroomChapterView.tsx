@@ -90,7 +90,8 @@ export type ClassroomStepId =
   | 'worksheet'
   | 'quiz'
   | 'revision'
-  | 'assessment';
+  | 'assessment'
+  | 'book_answers';
 
 interface ClassroomStepMeta {
   id: ClassroomStepId;
@@ -111,6 +112,7 @@ export const CLASSROOM_STEPS: readonly ClassroomStepMeta[] = [
   { id: 'quiz', num: 8, title: 'Quiz', workflowStepId: 'check_answer_key', icon: Trophy },
   { id: 'revision', num: 9, title: 'Revision', workflowStepId: 'chapter_revision', icon: RefreshCw },
   { id: 'assessment', num: 10, title: 'Assessment', workflowStepId: 'read_notes', icon: BarChart3 },
+  { id: 'book_answers', num: 11, title: 'Book Answers', workflowStepId: 'textbook_solutions', icon: BookOpenCheck },
 ] as const;
 
 // Legacy export preserved for compatibility with existing callers
@@ -132,7 +134,7 @@ function mapLegacyCardToStep(card?: ClassroomCardId | null): ClassroomStepId {
     case 'easy_concepts':
       return 'explanation';
     case 'book_answers':
-      return 'examples';
+      return 'book_answers';
     case 'practice_sheet':
       return 'practice';
     case 'match_game':
@@ -515,6 +517,14 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
   };
 
   const easyConceptSteps = useMemo(() => {
+    const introParagraphs =
+      chapter.detailedExplanation && chapter.detailedExplanation.length > 0
+        ? chapter.detailedExplanation
+        : [
+            chapter.overview || masterChapter.overview,
+            ...digitalPkg.storyBasedExplanation.narrativeParagraphs.slice(0, 2),
+          ];
+
     const steps: {
       stepLabel: string;
       title: string;
@@ -524,13 +534,10 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
       teacherCue?: string;
     }[] = [
       {
-        stepLabel: 'Introduction',
-        title: `Introduction: ${chapter.chapterTitle}`,
-        paragraphs: [
-          chapter.overview || masterChapter.overview,
-          ...digitalPkg.storyBasedExplanation.narrativeParagraphs.slice(0, 2),
-        ].filter((p) => Boolean(p && p.trim())),
-        example: digitalPkg.storyBasedExplanation.moralOrConceptTakeaway,
+        stepLabel: 'Complete Chapter Text',
+        title: `Complete Textbook Walkthrough: ${chapter.chapterTitle}`,
+        paragraphs: introParagraphs.filter((p) => Boolean(p && p.trim())),
+        example: chapter.chapterSummary || digitalPkg.storyBasedExplanation.moralOrConceptTakeaway,
       },
     ];
 
@@ -549,6 +556,8 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
   }, [
     chapter.chapterTitle,
     chapter.overview,
+    chapter.detailedExplanation,
+    chapter.chapterSummary,
     masterChapter.overview,
     masterChapter.smartExplanation.blocks,
     digitalPkg.storyBasedExplanation,
@@ -1373,10 +1382,24 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
               </div>
             )}
 
-            {/* STEP 3: EXAMPLES & BOOK ANSWERS */}
+            {/* STEP 3: EXAMPLES (Textbook Examples + Supplementary Clarifying Examples) */}
             {activeStep === 'examples' && (() => {
               const sq = solutionSearch.trim().toLowerCase();
-              const solutions = bookAnswerItems.filter(
+              const workedExamples =
+                chapter.solvedExamples && chapter.solvedExamples.length > 0
+                  ? chapter.solvedExamples.map((ex, idx) => ({
+                      qNo: ex.prompt.startsWith('[')
+                        ? ex.prompt.slice(1, ex.prompt.indexOf(']'))
+                        : `Example ${idx + 1}`,
+                      typeLabel: ex.prompt.toLowerCase().includes('supplementary')
+                        ? 'Supplementary Clarifying Example'
+                        : 'Textbook Example',
+                      question: ex.prompt.replace(/^\[[^\]]+\]\s*/, ''),
+                      solution: ex.solution,
+                    }))
+                  : bookAnswerItems;
+
+              const solutions = workedExamples.filter(
                 (s) =>
                   !sq ||
                   s.question.toLowerCase().includes(sq) ||
@@ -1387,23 +1410,37 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
               return (
                 <div className="space-y-4" data-testid="blackboard-content-examples">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-base sm:text-lg font-display font-black text-[#0b2358]">
-                      3. Worked Examples &amp; Textbook Answers ({solutions.length})
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next: Record<number, boolean> = {};
-                        solutions.forEach((_, idx) => {
-                          next[idx] = !allExpanded;
-                        });
-                        setExpandedSolutions(next);
-                        if (!allExpanded) markStepCompleted('examples');
-                      }}
-                      className="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-black cursor-pointer"
-                    >
-                      {allExpanded ? 'Collapse All' : 'Expand All'}
-                    </button>
+                    <div>
+                      <h3 className="text-base sm:text-lg font-display font-black text-[#0b2358]">
+                        3. Worked Textbook &amp; Clarifying Examples ({solutions.length})
+                      </h3>
+                      <p className="text-xs text-slate-600">
+                        Original textbook examples are clearly distinguished from supplementary clarifying examples.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => selectStep('book_answers')}
+                        className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black cursor-pointer"
+                      >
+                        Go to 11. Book Answers
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next: Record<number, boolean> = {};
+                          solutions.forEach((_, idx) => {
+                            next[idx] = !allExpanded;
+                          });
+                          setExpandedSolutions(next);
+                          if (!allExpanded) markStepCompleted('examples');
+                        }}
+                        className="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-black cursor-pointer"
+                      >
+                        {allExpanded ? 'Collapse All' : 'Expand All'}
+                      </button>
+                    </div>
                   </div>
 
                   <div className="relative">
@@ -1412,7 +1449,7 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
                       type="text"
                       value={solutionSearch}
                       onChange={(e) => setSolutionSearch(e.target.value)}
-                      placeholder="Search textbook questions, solved examples, or solutions..."
+                      placeholder="Search textbook examples or step-by-step solutions..."
                       className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-slate-300 text-xs sm:text-sm"
                     />
                   </div>
@@ -1420,6 +1457,7 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
                   <div className="space-y-2.5">
                     {solutions.map((sol, idx) => {
                       const isOpen = Boolean(expandedSolutions[idx]);
+                      const isSupplementary = String(sol.typeLabel || '').toLowerCase().includes('supplementary');
                       return (
                         <div key={idx} className="rounded-xl bg-white border border-slate-200 overflow-hidden">
                           <button
@@ -1431,11 +1469,21 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
                             className="w-full p-3.5 text-left flex items-start justify-between gap-3 hover:bg-slate-50 cursor-pointer"
                           >
                             <div>
-                              <span className="text-[11px] font-black text-blue-700">
-                                {sol.qNo || `Example ${idx + 1}`}
-                                {sol.marks ? ` • ${sol.marks} Marks` : ''}
-                              </span>
-                              <p className="text-sm font-bold text-slate-900 mt-0.5">{sol.question}</p>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-[11px] font-black text-blue-700">
+                                  {sol.qNo || `Example ${idx + 1}`}
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-md text-[10px] font-black ${
+                                    isSupplementary
+                                      ? 'bg-purple-100 text-purple-900'
+                                      : 'bg-emerald-100 text-emerald-900'
+                                  }`}
+                                >
+                                  {sol.typeLabel || 'Textbook Example'}
+                                </span>
+                              </div>
+                              <p className="text-sm font-bold text-slate-900 mt-1">{sol.question}</p>
                             </div>
                             {isOpen ? (
                               <ChevronUp className="w-4 h-4 text-slate-500 shrink-0 mt-1" />
@@ -1460,9 +1508,20 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
             {activeStep === 'video' && (
               <div className="space-y-4" data-testid="blackboard-content-video">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-base sm:text-lg font-display font-black text-[#0b2358]">
-                    4. Chapter YouTube Video &amp; Visual Slide Lesson
-                  </h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-base sm:text-lg font-display font-black text-[#0b2358]">
+                      4. Chapter YouTube Video &amp; Visual Slide Lesson
+                    </h3>
+                    <span
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-black uppercase ${
+                        hasLoadedVideo
+                          ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                          : 'bg-amber-100 text-amber-900 border border-amber-300'
+                      }`}
+                    >
+                      {hasLoadedVideo ? 'VIDEO LINKED' : 'VIDEO PENDING'}
+                    </span>
+                  </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
@@ -1827,7 +1886,8 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
               <div className="space-y-4" data-testid="blackboard-content-keywords">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-base sm:text-lg font-display font-black text-[#0b2358]">
-                    6. Key Words &amp; Definitions ({keyDefinitions.length})
+                    6. Textbook Key Words, Meanings &amp; Chapter Context (
+                    {(chapter.difficultWordsAndMeanings?.length || 0) + keyDefinitions.length})
                   </h3>
                   <button
                     type="button"
@@ -1838,29 +1898,73 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {keyDefinitions.map((item, idx) => (
-                    <div key={idx} className="p-4 rounded-xl bg-white border border-sky-200 shadow-2xs space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-black text-[#1d4ed8]">{item.term}</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void speechService.startStoryNarration(
-                              [`${item.term}. ${item.meaning}`],
-                              narrationLanguage,
-                              () => {}
-                            )
-                          }
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[11px] font-bold text-[#1d4ed8] cursor-pointer"
-                        >
-                          <Volume2 className="w-3.5 h-3.5" />
-                          <span>Hear</span>
-                        </button>
-                      </div>
-                      <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">{item.meaning}</p>
+                {chapter.difficultWordsAndMeanings && chapter.difficultWordsAndMeanings.length > 0 && (
+                  <div className="space-y-2.5">
+                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-600">
+                      Extracted Textbook Vocabulary ({chapter.difficultWordsAndMeanings.length} Words)
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {chapter.difficultWordsAndMeanings.map((w, idx) => (
+                        <div key={idx} className="p-4 rounded-xl bg-white border border-sky-200 shadow-2xs space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-black text-[#1d4ed8]">{w.word}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void speechService.startStoryNarration(
+                                  [`${w.word}. ${w.meaning}. ${w.usageExample}`],
+                                  narrationLanguage,
+                                  () => {}
+                                )
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[11px] font-bold text-[#1d4ed8] cursor-pointer"
+                            >
+                              <Volume2 className="w-3.5 h-3.5" />
+                              <span>Hear</span>
+                            </button>
+                          </div>
+                          <p className="text-xs sm:text-sm text-slate-800 font-semibold leading-relaxed">
+                            {w.meaning}
+                          </p>
+                          {w.usageExample && (
+                            <p className="text-xs text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-100">
+                              <strong>Chapter Context:</strong> {w.usageExample}
+                            </p>
+                          )}
+                        </div>
+                      ))}
                     </div>
-                  ))}
+                  </div>
+                )}
+
+                <div className="space-y-2.5">
+                  <h4 className="text-xs font-black uppercase tracking-wider text-slate-600">
+                    Key Terms &amp; Definitions ({keyDefinitions.length})
+                  </h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {keyDefinitions.map((item, idx) => (
+                      <div key={idx} className="p-4 rounded-xl bg-white border border-sky-200 shadow-2xs space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-black text-[#1d4ed8]">{item.term}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void speechService.startStoryNarration(
+                                [`${item.term}. ${item.meaning}`],
+                                narrationLanguage,
+                                () => {}
+                              )
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[11px] font-bold text-[#1d4ed8] cursor-pointer"
+                          >
+                            <Volume2 className="w-3.5 h-3.5" />
+                            <span>Hear</span>
+                          </button>
+                        </div>
+                        <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">{item.meaning}</p>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}
@@ -1902,6 +2006,46 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
                   </div>
                 </div>
 
+                {chapter.classNotebookExercises && chapter.classNotebookExercises.length > 0 && (
+                  <div className="space-y-2.5">
+                    {chapter.classNotebookExercises.map((nb, idx) => {
+                      const keyIdx = idx + 100;
+                      return (
+                        <div key={nb.id || idx} className="p-4 rounded-xl bg-white border border-slate-200 space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <span className="text-[11px] font-black text-violet-700">
+                                {nb.qNo} • {nb.typeLabel}
+                              </span>
+                              <p className="text-sm font-bold text-slate-900 whitespace-pre-line mt-0.5">
+                                {nb.prompt}
+                              </p>
+                            </div>
+                            <span className="text-xs font-mono font-bold text-slate-600 shrink-0">
+                              [{nb.marks}M]
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRevealedModelAnswers((prev) => ({ ...prev, [keyIdx]: !prev[keyIdx] }));
+                              markStepCompleted('worksheet');
+                            }}
+                            className="text-xs font-black text-[#1d4ed8] hover:underline cursor-pointer"
+                          >
+                            {revealedModelAnswers[keyIdx] ? 'Hide Answer Key' : 'Show Answer Key'}
+                          </button>
+                          {revealedModelAnswers[keyIdx] && (
+                            <p className="text-xs sm:text-sm text-slate-800 bg-emerald-50 p-3 rounded-lg whitespace-pre-line">
+                              {nb.modelAnswer}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
                 {masterChapter.worksheetsAndModelPaper.testQuestions.length > 0 ? (
                   <div className="space-y-2.5">
                     {masterChapter.worksheetsAndModelPaper.testQuestions.map((tq, i) => (
@@ -1925,7 +2069,7 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
                           {revealedModelAnswers[i] ? 'Hide Model Answer' : 'Show Model Answer'}
                         </button>
                         {revealedModelAnswers[i] && (
-                          <p className="text-xs sm:text-sm text-slate-800 bg-emerald-50 p-3 rounded-lg">
+                          <p className="text-xs sm:text-sm text-slate-800 bg-emerald-50 p-3 rounded-lg whitespace-pre-line">
                             {tq.modelAnswer}
                           </p>
                         )}
@@ -2105,7 +2249,7 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
               <div className="space-y-4" data-testid="blackboard-content-assessment">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-base sm:text-lg font-display font-black text-[#0b2358]">
-                    10. Chapter Self-Assessment &amp; Ask Doubts
+                    10. Chapter Assessment, Marks Distribution &amp; Evaluation
                   </h3>
                   <button
                     type="button"
@@ -2132,8 +2276,10 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
                   </div>
                   <div className="p-4 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-between gap-2">
                     <div>
-                      <div className="text-[11px] font-black uppercase text-indigo-800">Practice Mode</div>
-                      <div className="text-xs font-bold text-indigo-950 mt-0.5">Full Chapter Quiz</div>
+                      <div className="text-[11px] font-black uppercase text-indigo-800">Total Assessment</div>
+                      <div className="text-xs font-bold text-indigo-950 mt-0.5">
+                        {masterChapter.teacher.examBlueprint25.totalMarks} Marks ({masterChapter.teacher.examBlueprint25.durationMinutes} Mins)
+                      </div>
                     </div>
                     <button
                       type="button"
@@ -2144,6 +2290,77 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
                     </button>
                   </div>
                 </div>
+
+                {/* Marks Distribution Table (Knowledge, Understanding, Application, Skill) */}
+                <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-2.5">
+                  <h4 className="text-sm font-black text-slate-900">
+                    Assessment Marks Distribution &amp; Evaluation Criteria
+                  </h4>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {masterChapter.teacher.examBlueprint25.blueprintRows.map((row, idx) => (
+                      <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <div className="text-xs font-black text-[#1d4ed8]">{row.objective}</div>
+                        <div className="text-sm font-bold text-slate-900 mt-0.5">
+                          {row.marks} Marks ({row.percentage}%)
+                        </div>
+                        <div className="text-[11px] text-slate-600 mt-0.5">{row.questionTypes}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Chapter Evaluation Questions (Knowledge / Understanding / Application) with Answer Keys */}
+                {chapter.qaBank && chapter.qaBank.length > 0 && (
+                  <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-2.5">
+                    <h4 className="text-sm font-black text-slate-900">
+                      Chapter Assessment Questions &amp; Answer Key ({chapter.qaBank.length} Questions)
+                    </h4>
+                    <div className="space-y-2">
+                      {chapter.qaBank.map((qa, idx) => {
+                        const aIdx = idx + 200;
+                        return (
+                          <div key={qa.id || idx} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <span className="text-[11px] font-black text-indigo-700">
+                                  Q{idx + 1} • {qa.formatLabel}
+                                </span>
+                                <p className="text-xs sm:text-sm font-bold text-slate-900 mt-0.5 whitespace-pre-line">
+                                  {qa.question}
+                                </p>
+                              </div>
+                              <span className="text-xs font-mono font-bold text-slate-700 shrink-0">
+                                [{qa.marks}M]
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRevealedModelAnswers((prev) => ({ ...prev, [aIdx]: !prev[aIdx] }));
+                                markStepCompleted('assessment');
+                              }}
+                              className="text-xs font-black text-emerald-700 hover:underline cursor-pointer"
+                            >
+                              {revealedModelAnswers[aIdx] ? 'Hide Answer Key & Criteria' : 'Show Answer Key & Criteria'}
+                            </button>
+                            {revealedModelAnswers[aIdx] && (
+                              <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs sm:text-sm text-slate-900 space-y-1 whitespace-pre-line">
+                                <div>
+                                  <strong>Verified Answer:</strong> {qa.answer}
+                                </div>
+                                {qa.examTip && (
+                                  <div className="text-xs text-emerald-900">
+                                    <strong>Evaluation Criterion:</strong> {qa.examTip}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-3">
                   <h4 className="text-sm font-black text-slate-900">Ask a Question about this Chapter</h4>
@@ -2194,6 +2411,89 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
                 </div>
               </div>
             )}
+
+            {/* STEP 11: BOOK ANSWERS (Exact Textbook Exercises & Activities) */}
+            {activeStep === 'book_answers' && (() => {
+              const sq = solutionSearch.trim().toLowerCase();
+              const solutions = bookAnswerItems.filter(
+                (s) =>
+                  !sq ||
+                  s.question.toLowerCase().includes(sq) ||
+                  s.solution.toLowerCase().includes(sq)
+              );
+              const allExpanded =
+                solutions.length > 0 &&
+                solutions.every((_, idx) => Boolean(expandedSolutions[idx + 500]));
+              return (
+                <div className="space-y-4" data-testid="blackboard-content-book_answers">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-base sm:text-lg font-display font-black text-[#0b2358]">
+                        11. Official Textbook Exercises &amp; Book Answers ({solutions.length})
+                      </h3>
+                      <p className="text-xs text-slate-600">
+                        Source: {chapter.textbookRef} — Original textbook exercise sequence &amp; verified solutions.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next: Record<number, boolean> = { ...expandedSolutions };
+                        solutions.forEach((_, idx) => {
+                          next[idx + 500] = !allExpanded;
+                        });
+                        setExpandedSolutions(next);
+                        if (!allExpanded) markStepCompleted('book_answers');
+                      }}
+                      className="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-black cursor-pointer"
+                    >
+                      {allExpanded ? 'Collapse All' : 'Expand All'}
+                    </button>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {solutions.map((sol, idx) => {
+                      const sKey = idx + 500;
+                      const isOpen =
+                        expandedSolutions[sKey] !== undefined ? Boolean(expandedSolutions[sKey]) : true;
+                      return (
+                        <div key={idx} className="rounded-xl bg-white border border-amber-200 overflow-hidden shadow-2xs">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setExpandedSolutions((prev) => ({ ...prev, [sKey]: !isOpen }));
+                              markStepCompleted('book_answers');
+                            }}
+                            className="w-full p-3.5 text-left flex items-start justify-between gap-3 hover:bg-amber-50/40 cursor-pointer"
+                          >
+                            <div>
+                              <span className="text-[11px] font-black text-amber-800">
+                                {sol.qNo || `Textbook Exercise ${idx + 1}`}
+                                {sol.typeLabel ? ` • ${sol.typeLabel}` : ''}
+                                {sol.marks ? ` • ${sol.marks} Marks` : ''}
+                              </span>
+                              <p className="text-sm font-bold text-slate-900 mt-0.5 whitespace-pre-line">
+                                {sol.question}
+                              </p>
+                            </div>
+                            {isOpen ? (
+                              <ChevronUp className="w-4 h-4 text-slate-500 shrink-0 mt-1" />
+                            ) : (
+                              <ChevronDown className="w-4 h-4 text-slate-500 shrink-0 mt-1" />
+                            )}
+                          </button>
+                          {isOpen && (
+                            <div className="px-4 pb-4 pt-2 border-t border-amber-100 bg-emerald-50/50 text-xs sm:text-sm text-slate-900 whitespace-pre-line">
+                              {sol.solution}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
 
@@ -2301,7 +2601,7 @@ export const DigitalClassroomChapterView: React.FC<DigitalClassroomChapterViewPr
               </button>
               <button
                 type="button"
-                onClick={() => selectStep('examples')}
+                onClick={() => selectStep('book_answers')}
                 className="p-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-center space-y-1 cursor-pointer"
               >
                 <BookOpenCheck className="w-5 h-5 text-amber-600 mx-auto" />

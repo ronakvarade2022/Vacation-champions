@@ -182,11 +182,13 @@ import {
   getBoardDisplayName,
   getBoardShortLabel,
   getClassSubscriptionInfo,
+  getKgClassDisplayLabel,
   getPremiumActivatedBannerMessage,
   getPrimaryBaseBoard,
   getPrimaryBaseClass,
   getRawBoardClassSubscriptionsMap,
   getRawClassSubscriptionsMap,
+  isKgClassLevel,
   normalizeBoardValue,
   normalizeClassLevelValue,
   parseBoardAndClassFromWorksheetId,
@@ -1691,11 +1693,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       if (!fbUser) return;
       if (isHandlingAuthFlowRef.current) return;
-      const isLoggedOut = localStorage.getItem('vc_is_logged_out') === 'true';
+      let isLoggedOut = false;
+      let isAdminLocalSession = false;
+      try {
+        isLoggedOut = localStorage.getItem('vc_is_logged_out') === 'true';
+        isAdminLocalSession = Boolean(localStorage.getItem('vc_current_user')?.includes('"admin"'));
+      } catch {
+        // Ignore storage restrictions on locked-down Smart TV WebViews
+      }
       if (isLoggedOut) return;
 
       const fbEmail = (fbUser.email || '').trim().toLowerCase();
-      if (fbEmail === 'ronakvarade2022@gmail.com' && localStorage.getItem('vc_current_user')?.includes('"admin"')) {
+      if (fbEmail === 'ronakvarade2022@gmail.com' && isAdminLocalSession) {
         return;
       }
 
@@ -1976,15 +1985,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ])
         );
         const resolvedPrimary =
-          fbSub.primaryClassLevel || profile.primaryClassLevel || profile.classLevel;
+          normalizeClassLevelValue(fbSub.primaryClassLevel) ||
+          normalizeClassLevelValue(profile.primaryClassLevel) ||
+          profile.classLevel;
         const resolvedBoard = normalizeBoardValue(
           fbSub.activeWorkspaceBoard || fbSub.board || profile.activeWorkspaceBoard || profile.board || 'Maharashtra'
         );
-        const resolvedClassLevel =
+        const rawResolvedClassLevel =
           normalizeClassLevelValue(fbSub.activeWorkspaceClassLevel) ||
           normalizeClassLevelValue(fbSub.classLevel) ||
           normalizeClassLevelValue(profile.activeWorkspaceClassLevel) ||
           profile.classLevel;
+        const resolvedClassLevel =
+          profile.accountRole !== 'teacher' && isKgClassLevel(resolvedPrimary)
+            ? resolvedPrimary
+            : rawResolvedClassLevel;
         const resolvedPrimaryBoard = normalizeBoardValue(
           fbSub.primaryBoard || profile.primaryBoard || fbSub.board || resolvedBoard
         );
@@ -2224,6 +2239,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // 1. Same user (same mobile + same email) adding/activating an additional board/class on their existing account
     if (existingMobile && existingEmail && existingMobile.id === existingEmail.id) {
+      if (
+        resolvedAccountRole === 'student' &&
+        (isKgClassLevel(existingMobile.primaryClassLevel || existingMobile.classLevel) ||
+          isKgClassLevel(data.classLevel))
+      ) {
+        return {
+          success: false,
+          duplicateField: 'email',
+          existingStudentName: existingMobile.name,
+          existingBoard: getPrimaryBaseBoard(existingMobile),
+          existingClass: existingMobile.classLevel,
+          message: `Duplicate account not allowed: "${existingMobile.name}" is already registered in ${getKgClassDisplayLabel(
+            existingMobile.primaryClassLevel || existingMobile.classLevel
+          )} with this email and mobile number. Each Kindergarten student account is strictly restricted to its single registered KG class.`
+        };
+      }
       const targetCheck = canSwitchBoardAndClass(existingMobile, resolvedBoard, data.classLevel);
       return {
         success: false,
@@ -2297,6 +2328,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: newUid,
       accountRole: resolvedAccountRole,
       board: resolvedBoard,
+      educationCategory: isKgClassLevel(data.classLevel) ? 'KG' : 'SCHOOL',
       primaryBoard: resolvedBoard,
       primaryClassLevel: data.classLevel,
       medium: data.medium || 'English',
@@ -3828,6 +3860,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       normalizeClassLevelValue(currentStudent.primaryClassLevel) ||
       normalizeClassLevelValue(currentStudent.classLevel) ||
       'Class 1';
+
+    if (
+      currentStudent.accountRole !== 'teacher' &&
+      (isKgClassLevel(baseClass) || isKgClassLevel(normalizedTarget)) &&
+      normalizedTarget !== baseClass
+    ) {
+      return {
+        success: false,
+        message: `Kindergarten class isolation active: Your account is registered for ${getKgClassDisplayLabel(
+          baseClass
+        )} only and cannot activate or access ${getKgClassDisplayLabel(normalizedTarget)}.`
+      };
+    }
 
     const targetKey = buildBoardClassKey(resolvedBoard, normalizedTarget);
     const baseKey = buildBoardClassKey(baseBoard, baseClass);

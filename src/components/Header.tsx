@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { useApp, UserRole } from '../context/AppContext';
 import { ClassLevel, EducationBoard } from '../types';
 import {
@@ -48,7 +48,11 @@ import {
 } from '../utils/subscriptionAccess';
 import { BrandBookCapLogo } from './DashboardIllustrations';
 import { PWAInstallButton } from './PWAInstallButton';
-import { ShareMyAppModal } from './ShareMyAppFeature';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
+
+const ShareMyAppModal = lazyWithRetry(() =>
+  import('./ShareMyAppFeature').then((m) => ({ default: m.ShareMyAppModal }))
+);
 
 import type { PortalRole } from '../types';
 
@@ -942,17 +946,21 @@ export const Header: React.FC<HeaderProps> = ({
             </>
           )}
 
-          <ShareMyAppModal
-            isOpen={isShareAppOpen}
-            onClose={() => setIsShareAppOpen(false)}
-            defaultBoard={activeBoard}
-            defaultClass={currentStudent?.classLevel || 'Class 5'}
-            senderName={currentStudent?.name || currentUser?.displayName || ''}
-            onOpenStudentApp={() => {
-              setCurrentTab('all-courses');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-          />
+          {isShareAppOpen && (
+            <Suspense fallback={null}>
+              <ShareMyAppModal
+                isOpen={isShareAppOpen}
+                onClose={() => setIsShareAppOpen(false)}
+                defaultBoard={activeBoard}
+                defaultClass={currentStudent?.classLevel || 'Class 5'}
+                senderName={currentStudent?.name || currentUser?.displayName || ''}
+                onOpenStudentApp={() => {
+                  setCurrentTab('all-courses');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              />
+            </Suspense>
+          )}
 
           {/* Mobile Hamburger Menu Button */}
           {showStudentNavMenus && (

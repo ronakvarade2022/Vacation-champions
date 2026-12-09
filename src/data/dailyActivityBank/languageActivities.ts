@@ -1,4 +1,4 @@
-import type { ClassLevel, EducationBoard, InstructionMedium, SubjectName } from '../../types';
+import type { ClassLevel, EducationBoard, InstructionMedium, SchoolClassLevel, SubjectName } from '../../types';
 import type { ActivityDifficulty, DailyActivityItem } from '../../types/dailyActivity';
 
 const NOW_ISO = '2026-04-01T00:00:00.000Z';
@@ -66,7 +66,7 @@ function makeLangItem(params: {
   };
 }
 
-const WORD_BUILDER_BY_CLASS: Record<ClassLevel, { word: string; tiles: string[]; clue: string }> = {
+const WORD_BUILDER_BY_CLASS: Record<SchoolClassLevel, { word: string; tiles: string[]; clue: string }> = {
   'Class 1': { word: 'APPLE', tiles: ['P', 'A', 'L', 'E', 'P', 'T'], clue: 'A sweet red or green fruit.' },
   'Class 2': { word: 'TRAIN', tiles: ['R', 'A', 'T', 'N', 'I', 'S'], clue: 'Runs on railway tracks.' },
   'Class 3': { word: 'GARDEN', tiles: ['G', 'D', 'A', 'N', 'R', 'E', 'O'], clue: 'Place where flowers and trees grow.' },
@@ -80,7 +80,7 @@ const WORD_BUILDER_BY_CLASS: Record<ClassLevel, { word: string; tiles: string[];
 };
 
 const SENTENCE_ARRANGE_BY_CLASS: Record<
-  ClassLevel,
+  SchoolClassLevel,
   { words: string[]; answer: string[]; topic: string; difficulty: ActivityDifficulty }
 > = {
   'Class 1': {
@@ -148,7 +148,7 @@ const SENTENCE_ARRANGE_BY_CLASS: Record<
 };
 
 const GRAMMAR_BY_CLASS: Record<
-  ClassLevel,
+  SchoolClassLevel,
   { template: string; choices: string[]; answer: string; topic: string; explanation: string; difficulty: ActivityDifficulty }
 > = {
   'Class 1': {
@@ -235,7 +235,7 @@ const GRAMMAR_BY_CLASS: Record<
 
 export function buildCuratedLanguageActivities(): DailyActivityItem[] {
   const items: DailyActivityItem[] = [];
-  const allClasses: ClassLevel[] = [
+  const allClasses: SchoolClassLevel[] = [
     'Class 1',
     'Class 2',
     'Class 3',

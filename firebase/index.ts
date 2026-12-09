@@ -72,6 +72,9 @@ export function normalizeBackendBoard(raw?: string | null): BackendBoard {
 }
 
 export const VALID_CLASS_LEVELS = [
+  'Nursery',
+  'LKG',
+  'UKG',
   'Class 1',
   'Class 2',
   'Class 3',
@@ -84,8 +87,38 @@ export const VALID_CLASS_LEVELS = [
   'Class 10'
 ] as const;
 
+export function isBackendKgClassLevel(raw?: string | null): boolean {
+  const norm = normalizeBackendClassLevel(raw);
+  return norm === 'Nursery' || norm === 'LKG' || norm === 'UKG';
+}
+
 export function normalizeBackendClassLevel(raw?: string | null): string | null {
   const str = String(raw || '').trim();
+  if (!str) return null;
+  const upper = str.toUpperCase();
+  if (upper === 'NURSERY' || upper === 'KG-NURSERY' || upper === 'PRE-KG' || upper === 'PLAYGROUP / NURSERY') {
+    return 'Nursery';
+  }
+  if (
+    upper === 'LKG' ||
+    upper === 'JUNIOR KG' ||
+    upper === 'JUNIOR KG (LKG)' ||
+    upper === 'JR KG' ||
+    upper === 'JR. KG' ||
+    upper === 'LOWER KG'
+  ) {
+    return 'LKG';
+  }
+  if (
+    upper === 'UKG' ||
+    upper === 'SENIOR KG' ||
+    upper === 'SENIOR KG (UKG)' ||
+    upper === 'SR KG' ||
+    upper === 'SR. KG' ||
+    upper === 'UPPER KG'
+  ) {
+    return 'UKG';
+  }
   const match = /^(?:Class\s*)?(\d{1,2})(?:st|nd|rd|th)?$/i.exec(str);
   if (!match) return null;
   const num = parseInt(match[1], 10);

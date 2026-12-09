@@ -2,8 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <link rel="preload" as="image" href="/assets/aistudio/file_0000000069408208925cb4996617fdc1_eb497db6.png" type="image/png" fetchpriority="high" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
@@ -39,6 +39,10 @@
     <link rel="canonical" href="https://mystudyzone.in" />
     <style>
       html,body{margin:0;padding:0;background-color:#fffbeb;color:#0f172a;font-family:'Plus Jakarta Sans',system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;-webkit-text-size-adjust:100%;touch-action:manipulation}
+      @keyframes mszSpin{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}
+      .msz-boot-shell{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;background:#eff6ff;background-image:linear-gradient(180deg,#bae6fd 0%,#eff6ff 55%,#d9f99d 100%)}
+      .msz-boot-card{max-width:460px;width:100%;background:#ffffff;border:2px solid #bae6fd;border-radius:24px;padding:28px 24px;text-align:center;box-shadow:0 16px 40px rgba(15,23,42,0.12)}
+      .msz-boot-spinner{width:38px;height:38px;margin:0 auto 14px auto;border:4px solid #e0f2fe;border-top-color:#2563eb;border-radius:50%;animation:mszSpin 0.85s linear infinite}
     </style>
     <!-- Asynchronously load Google Fonts so they do not block initial paint -->
     <link
@@ -71,7 +75,7 @@
       }
     </script>
     <script>
-      // Early compatibility shims for Smart TV / ViewBoard Chromium 74-108 WebViews
+      // Early ES5 compatibility shims for Smart TV (Tizen/webOS/Android TV) & older Safari/Chromium
       if (typeof globalThis === 'undefined') {
         window.globalThis = window;
       }
@@ -88,6 +92,18 @@
           return Object.prototype.hasOwnProperty.call(Object(obj), prop);
         };
       }
+      if (!Object.fromEntries) {
+        Object.fromEntries = function(entries) {
+          var res = {};
+          if (!entries) return res;
+          for (var i = 0; i < entries.length; i++) {
+            if (entries[i] && entries[i].length >= 1) {
+              res[entries[i][0]] = entries[i][1];
+            }
+          }
+          return res;
+        };
+      }
       if (!Array.prototype.at) {
         Array.prototype.at = function(n) {
           var i = Math.trunc(n) || 0;
@@ -96,9 +112,51 @@
           return this[i];
         };
       }
+      if (!Array.prototype.flat) {
+        Array.prototype.flat = function(depth) {
+          var d = depth === undefined ? 1 : Number(depth);
+          var stack = [].slice.call(this);
+          var out = [];
+          while (stack.length) {
+            var next = stack.shift();
+            if (Array.isArray(next) && d > 0) {
+              out = out.concat(next.flat(d - 1));
+            } else {
+              out.push(next);
+            }
+          }
+          return out;
+        };
+      }
+      if (!Array.prototype.flatMap) {
+        Array.prototype.flatMap = function(cb, thisArg) {
+          return this.map(cb, thisArg).flat(1);
+        };
+      }
+      if (typeof Promise !== 'undefined' && !Promise.allSettled) {
+        Promise.allSettled = function(promises) {
+          return Promise.all(
+            Array.prototype.map.call(promises, function(p) {
+              return Promise.resolve(p).then(
+                function(value) { return { status: 'fulfilled', value: value }; },
+                function(reason) { return { status: 'rejected', reason: reason }; }
+              );
+            })
+          );
+        };
+      }
       if (typeof window.structuredClone !== 'function') {
         window.structuredClone = function(val) {
           return val === undefined ? undefined : JSON.parse(JSON.stringify(val));
+        };
+      }
+      if (typeof window.crypto !== 'undefined' && typeof window.crypto.randomUUID !== 'function') {
+        window.crypto.randomUUID = function() {
+          return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+            var r = Math.random() * 16 | 0;
+            var v = c === 'x' ? r : (r & 0x3 | 0x8);
+            return v.toString(16);
+          });
         };
       }
       window.dataLayer = window.dataLayer || [];
@@ -108,15 +166,78 @@
       window.addEventListener('unhandledrejection', function(event) {
         if (event && event.reason) {
           var msg = (event.reason.message || String(event.reason) || '');
-          if (msg.includes('WebSocket') || msg.includes('vite-hmr') || msg.includes('failed to connect to websocket')) {
+          if (msg.indexOf('WebSocket') !== -1 || msg.indexOf('vite-hmr') !== -1 || msg.indexOf('failed to connect to websocket') !== -1) {
             event.preventDefault();
-            console.debug('[Vite HMR Guard] Handled gracefully:', msg);
           }
         }
       });
-      // Prevent Vite CSS/module preload errors from crashing lazy component rendering on Smart TVs
-      window.addEventListener('vite:preloadError', function(event) {
+      window.addEventListener('vite:preloadError', function() {
         console.warn('[MyStudyZone Preload Notice]: Handled preload error gracefully.');
+      });
+      // Boot Watchdog: prevents permanent blank screen on legacy TVs or failed stale-cache loads
+      window.__mszBooted = false;
+      window.__mszShowBootRecovery = function(reasonText) {
+        if (window.__mszBooted) return;
+        var rootEl = document.getElementById('root');
+        if (!rootEl) return;
+        rootEl.innerHTML =
+          '<div class="msz-boot-shell">' +
+            '<div class="msz-boot-card">' +
+              '<div style="font-size:24px;font-weight:900;color:#1e3a8a;margin-bottom:6px">MyStudy<span style="color:#c026d3">Zone</span></div>' +
+              '<p style="font-size:15px;font-weight:700;color:#0f172a;margin:8px 0">Unable to finish loading on this browser right now.</p>' +
+              '<p style="font-size:13px;color:#475569;line-height:1.5;margin:0 0 18px 0">' + (reasonText || 'A slow network or cached app update interrupted startup. Tap Reload or Clear Cache below.') + '</p>' +
+              '<div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center">' +
+                '<button type="button" id="msz-boot-reload-btn" style="padding:12px 20px;border-radius:12px;border:none;background:#2563eb;color:#ffffff;font-weight:800;font-size:14px;cursor:pointer">Reload App</button>' +
+                '<button type="button" id="msz-boot-clear-btn" style="padding:12px 20px;border-radius:12px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-weight:800;font-size:14px;cursor:pointer">Clear Cache &amp; Retry</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+        var rBtn = document.getElementById('msz-boot-reload-btn');
+        var cBtn = document.getElementById('msz-boot-clear-btn');
+        if (rBtn) {
+          rBtn.onclick = function() { window.location.reload(); };
+          try { rBtn.focus(); } catch (e) {}
+        }
+        if (cBtn) {
+          cBtn.onclick = function() {
+            var finish = function() { window.location.reload(); };
+            try {
+              if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+                navigator.serviceWorker.getRegistrations().then(function(regs) {
+                  for (var i = 0; i < regs.length; i++) regs[i].unregister();
+                }).catch(function(){});
+              }
+              if ('caches' in window && caches.keys) {
+                caches.keys().then(function(keys) {
+                  return Promise.all(keys.map(function(k) { return caches.delete(k); }));
+                }).then(finish, finish);
+                return;
+              }
+            } catch (e) {}
+            finish();
+          };
+        }
+      };
+      var __mszBootTimer = window.setTimeout(function() {
+        if (!window.__mszBooted) {
+          window.__mszShowBootRecovery('Loading took longer than expected on this connection or browser.');
+        }
+      }, 15000);
+      window.__mszClearBootWatchdog = function() {
+        window.__mszBooted = true;
+        if (__mszBootTimer) {
+          window.clearTimeout(__mszBootTimer);
+          __mszBootTimer = 0;
+        }
+      };
+      window.addEventListener('error', function(evt) {
+        if (!window.__mszBooted && evt && evt.message && evt.message.indexOf('ResizeObserver') === -1) {
+          window.setTimeout(function() {
+            if (!window.__mszBooted) {
+              window.__mszShowBootRecovery('Startup script error detected (' + String(evt.message).slice(0, 90) + ').');
+            }
+          }, 1200);
+        }
       });
       // Capture PWA beforeinstallprompt early so late-mounted components can always trigger native install
       window.__mszDeferredInstallPrompt = null;
@@ -134,7 +255,19 @@
     </script>
   </head>
   <body class="bg-amber-50/40 text-slate-900 font-sans antialiased selection:bg-amber-200 selection:text-amber-900 min-h-screen overflow-x-hidden">
-    <div id="root"></div>
+    <div id="root">
+      <div class="msz-boot-shell" aria-busy="true" aria-label="Loading MyStudyZone">
+        <div class="msz-boot-card">
+          <div class="msz-boot-spinner"></div>
+          <div style="font-size:24px;font-weight:900;color:#1e3a8a;letter-spacing:-0.02em">
+            MyStudy<span style="color:#c026d3">Zone</span>
+          </div>
+          <p style="font-size:13px;font-weight:700;color:#475569;margin:6px 0 0 0">
+            Preparing Nursery to Class 10 learning workspace...
+          </p>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

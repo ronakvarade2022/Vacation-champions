@@ -19,7 +19,10 @@ import {
   buildBoardClassKey,
   formatStandardOrdinal,
   getBoardShortLabel,
-  getClassSubscriptionInfo
+  getClassSubscriptionInfo,
+  getKgClassDisplayLabel,
+  isKgClassLevel,
+  KG_CLASS_LEVELS,
 } from '../utils/subscriptionAccess';
 import { BOARD_META_LIST } from '../data/boards/boardMeta';
 import { ALL_18_SKILL_PROGRAMS } from '../data/skillPrograms/skillProgramsCatalog';
@@ -55,6 +58,12 @@ interface AuthModalProps {
   onPortalAuthSuccess?: (role: PortalRole) => void;
   onExistingAccountProceedToSubscription?: (targetClass: ClassLevel, targetBoard?: EducationBoard) => void;
 }
+
+const KG_REGISTRATION_CLASSES: { value: ClassLevel; label: string; shortLabel: string; subtitle: string; icon: string }[] = [
+  { value: 'Nursery', label: 'Nursery', shortLabel: 'Nursery', subtitle: 'Age 3–4 • Preschool Foundation', icon: '🌱' },
+  { value: 'LKG', label: 'Junior KG (LKG)', shortLabel: 'Junior KG (LKG)', subtitle: 'Age 4–5 • Lower Kindergarten', icon: '🎨' },
+  { value: 'UKG', label: 'Senior KG (UKG)', shortLabel: 'Senior KG (UKG)', subtitle: 'Age 5–6 • Upper Kindergarten', icon: '🌈' },
+];
 
 const CLASS_LEVELS: ClassLevel[] = [
   'Class 1',
@@ -319,6 +328,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         .then((res) => {
           if (cancelled) return;
           if (res.exists && res.matchedPair) {
+            if (
+              regRoleType === 'student' &&
+              (isKgClassLevel(res.existingClass) || isKgClassLevel(regClass))
+            ) {
+              setExistingAccountMatch(null);
+              return;
+            }
             const fallbackKeys = (res.activeClasses || (res.existingClass ? [res.existingClass] : [])).map((c) =>
               buildBoardClassKey(res.existingBoard || 'Maharashtra', c)
             );
@@ -757,6 +773,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
 
     if (existingCheck.exists) {
+      if (
+        regRoleType === 'student' &&
+        (isKgClassLevel(existingCheck.existingClass) || isKgClassLevel(regClass))
+      ) {
+        setError(
+          `Duplicate account not allowed: This ${
+            existingCheck.mismatchField === 'mobile'
+              ? `mobile number (${cleanMobile})`
+              : existingCheck.mismatchField === 'email'
+              ? `email address (${cleanEmail})`
+              : `email and mobile number`
+          } is already registered under "${existingCheck.existingStudentName || 'Registered Student'}" (${getKgClassDisplayLabel(
+            existingCheck.existingClass
+          )}). Each Kindergarten student account is strictly restricted to its single registered class. Please sign in to your existing account.`
+        );
+        return;
+      }
       if (existingCheck.matchedPair) {
         const fallbackKeys = (existingCheck.activeClasses || (existingCheck.existingClass ? [existingCheck.existingClass] : [])).map((c) =>
           buildBoardClassKey(existingCheck.existingBoard || 'Maharashtra', c)
@@ -906,6 +939,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         email: cleanEmail,
         mobile: cleanMobile,
         board: regBoard,
+        educationCategory: isKgClassLevel(regClass) ? 'KG' : 'SCHOOL',
         classLevel: regClass,
         medium: regMedium,
         city: regCity.trim() || 'Pune',
@@ -1233,7 +1267,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto overscroll-contain">
-      <div className="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-indigo-100 animate-in fade-in zoom-in-95 duration-200 m-auto my-auto">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${activePortalMeta.portalName} Sign In and Registration`}
+        className="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-indigo-100 animate-in fade-in zoom-in-95 duration-200 m-auto my-auto"
+      >
         {/* Portal-Specific Header */}
         <div className={`bg-gradient-to-r ${activePortalMeta.gradient} p-5 sm:p-6 text-white relative`}>
           <div className="flex items-center justify-between gap-2 mb-3">
@@ -2444,18 +2483,84 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-1">
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                    Select Class ({getBoardShortLabel(regBoard)} • Class 1 to Class 10) *
-                  </label>
-                  <span className="text-[10px] font-bold text-emerald-700">
-                    {existingAccountMatch
-                      ? existingAccountMatch.alreadyUnlockedTargetClass
-                        ? 'Unlocked on Account'
-                        : '₹99 / 365 Days to Activate'
-                      : 'Free Registration Included'}
-                  </span>
+                {/* Education Category Switcher: KINDERGARTEN (KG) vs SCHOOL EDUCATION */}
+                <div className="pt-1 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                      Select Education Category &amp; Class (Select Only One Class) *
+                    </label>
+                    <span className="text-[10px] font-bold text-emerald-700">
+                      {isKgClassLevel(regClass)
+                        ? `Kindergarten (KG) • ${getKgClassDisplayLabel(regClass)}`
+                        : existingAccountMatch
+                        ? existingAccountMatch.alreadyUnlockedTargetClass
+                          ? 'Unlocked on Account'
+                          : '₹99 / 365 Days to Activate'
+                        : 'Free Registration Included'}
+                    </span>
+                  </div>
+
+                  {/* Category Tabs: KINDERGARTEN (KG) | SCHOOL EDUCATION */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!isKgClassLevel(regClass)) {
+                          setRegClass('Nursery');
+                        }
+                      }}
+                      className={`p-2.5 rounded-xl border-2 text-left transition-all cursor-pointer ${
+                        isKgClassLevel(regClass)
+                          ? 'bg-gradient-to-r from-pink-500 to-amber-500 text-white border-pink-500 shadow-xs'
+                          : 'bg-pink-50/70 text-slate-800 border-pink-200 hover:border-pink-400'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-base">🌈</span>
+                        <span className="text-[11px] font-black uppercase tracking-tight">
+                          KINDERGARTEN (KG)
+                        </span>
+                      </div>
+                      <span
+                        className={`text-[9px] block mt-0.5 font-bold ${
+                          isKgClassLevel(regClass) ? 'text-white/95' : 'text-pink-800'
+                        }`}
+                      >
+                        Early Childhood: Nursery, LKG, UKG
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isKgClassLevel(regClass)) {
+                          setRegClass('Class 1');
+                        }
+                      }}
+                      className={`p-2.5 rounded-xl border-2 text-left transition-all cursor-pointer ${
+                        !isKgClassLevel(regClass)
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                          : 'bg-slate-50 text-slate-800 border-slate-200 hover:border-indigo-300'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-base">🎓</span>
+                        <span className="text-[11px] font-black uppercase tracking-tight">
+                          SCHOOL EDUCATION
+                        </span>
+                      </div>
+                      <span
+                        className={`text-[9px] block mt-0.5 font-bold ${
+                          !isKgClassLevel(regClass) ? 'text-indigo-100' : 'text-slate-500'
+                        }`}
+                      >
+                        Classes 1 to 10 ({getBoardShortLabel(regBoard)})
+                      </span>
+                    </button>
+                  </div>
                 </div>
+
+                {/* Unified Single-Class Dropdown with EARLY CHILDHOOD EDUCATION and SCHOOL EDUCATION groups */}
                 <div className="relative">
                   <GraduationCap className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <select
@@ -2463,58 +2568,129 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     onChange={(e) => setRegClass(e.target.value as ClassLevel)}
                     className="w-full pl-10 pr-3 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-600 focus:outline-none text-sm font-bold bg-white text-slate-900"
                   >
-                    {CLASS_LEVELS.map((c) => (
-                      <option key={c} value={c}>
-                        {getBoardShortLabel(regBoard)} • Standard {formatStandardOrdinal(c)} ({c})
-                      </option>
-                    ))}
+                    <optgroup label="EARLY CHILDHOOD EDUCATION — KINDERGARTEN (KG)">
+                      {KG_REGISTRATION_CLASSES.map((kgItem) => (
+                        <option key={kgItem.value} value={kgItem.value}>
+                          KINDERGARTEN (KG) • {kgItem.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="SCHOOL EDUCATION (Class 1 to Class 10)">
+                      {CLASS_LEVELS.map((c) => (
+                        <option key={c} value={c}>
+                          {getBoardShortLabel(regBoard)} • Standard {formatStandardOrdinal(c)} ({c})
+                        </option>
+                      ))}
+                    </optgroup>
                   </select>
                 </div>
 
-                {regRoleType === 'student' && (regClass === 'Class 4' || regClass === 'Class 7') && (
-                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-[11px] font-bold flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-amber-700 shrink-0" />
-                    <span>
-                      {regClass === 'Class 4'
-                        ? 'Class 4 includes access to the 4th Scholarship (MSCE PSE) section on your Student Dashboard!'
-                        : 'Class 7 includes access to the 7th Scholarship (MSCE UPS) section on your Student Dashboard!'}
+                {/* GROUP 1: EARLY CHILDHOOD EDUCATION — KINDERGARTEN (KG) */}
+                <div className="p-3 rounded-2xl bg-gradient-to-br from-pink-50/90 via-amber-50/70 to-sky-50/80 border-2 border-pink-200 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-pink-900 flex items-center gap-1">
+                      <span>🧸</span>
+                      <span>EARLY CHILDHOOD EDUCATION • KINDERGARTEN (KG)</span>
+                    </span>
+                    <span className="text-[9px] font-extrabold text-pink-800 bg-white/90 px-2 py-0.5 rounded-full border border-pink-200">
+                      Balbharati Preschool Approach
                     </span>
                   </div>
-                )}
-
-                <div className="grid grid-cols-5 gap-1.5">
-                  {CLASS_LEVELS.map((c) => {
-                    const isSelected = regClass === c;
-                    const compositeKey = buildBoardClassKey(regBoard, c);
-                    const isAlreadyActive = existingAccountMatch?.activeClassKeys.includes(compositeKey);
-                    return (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => setRegClass(c)}
-                        className={`py-2 px-1 rounded-xl border text-center transition-all cursor-pointer ${
-                          isSelected
-                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs font-black'
-                            : isAlreadyActive
-                            ? 'bg-emerald-50 text-emerald-800 border-emerald-300 font-bold hover:bg-emerald-100'
-                            : 'bg-slate-50 text-slate-700 border-slate-200 font-bold hover:border-indigo-300'
-                        }`}
-                      >
-                        <span className="text-[11px] block leading-tight">{c}</span>
-                        <span
-                          className={`text-[9px] block leading-tight mt-0.5 ${
+                  <div className="grid grid-cols-3 gap-2">
+                    {KG_REGISTRATION_CLASSES.map((kgItem) => {
+                      const isSelected = regClass === kgItem.value;
+                      return (
+                        <button
+                          key={kgItem.value}
+                          type="button"
+                          onClick={() => setRegClass(kgItem.value)}
+                          className={`p-2.5 rounded-xl border-2 text-center transition-all cursor-pointer ${
                             isSelected
-                              ? 'text-indigo-100'
-                              : isAlreadyActive
-                              ? 'text-emerald-700'
-                              : 'text-slate-400'
+                              ? 'bg-gradient-to-r from-pink-600 to-rose-500 text-white border-pink-600 shadow-sm scale-[1.02]'
+                              : 'bg-white text-slate-800 border-pink-200 hover:border-pink-400 hover:bg-pink-50/50'
                           }`}
                         >
-                          {isAlreadyActive ? 'Active ✓' : formatStandardOrdinal(c)}
-                        </span>
-                      </button>
-                    );
-                  })}
+                          <span className="text-lg block leading-none">{kgItem.icon}</span>
+                          <span className="text-[11px] font-black block leading-tight mt-1">
+                            {kgItem.label}
+                          </span>
+                          <span
+                            className={`text-[9px] font-bold block leading-tight mt-0.5 ${
+                              isSelected ? 'text-pink-100' : 'text-slate-500'
+                            }`}
+                          >
+                            {isSelected ? 'Selected ✓' : 'Single Class'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {isKgClassLevel(regClass) && (
+                    <div className="p-2 rounded-xl bg-white/90 border border-pink-300 text-pink-950 text-[11px] font-bold flex items-center gap-2">
+                      <ShieldCheck className="w-4 h-4 text-pink-600 shrink-0" />
+                      <span>
+                        Selected: <strong>{getKgClassDisplayLabel(regClass)}</strong>. Kindergarten students have dedicated access to their registered KG class only.
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* GROUP 2: SCHOOL EDUCATION (Class 1 to Class 10) */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-600">
+                      SCHOOL EDUCATION (Class 1 to Class 10)
+                    </span>
+                    <span className="text-[9px] font-bold text-slate-500">
+                      {getBoardShortLabel(regBoard)} Board
+                    </span>
+                  </div>
+
+                  {regRoleType === 'student' && (regClass === 'Class 4' || regClass === 'Class 7') && (
+                    <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-[11px] font-bold flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-amber-700 shrink-0" />
+                      <span>
+                        {regClass === 'Class 4'
+                          ? 'Class 4 includes access to the 4th Scholarship (MSCE PSE) section on your Student Dashboard!'
+                          : 'Class 7 includes access to the 7th Scholarship (MSCE UPS) section on your Student Dashboard!'}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {CLASS_LEVELS.map((c) => {
+                      const isSelected = regClass === c;
+                      const compositeKey = buildBoardClassKey(regBoard, c);
+                      const isAlreadyActive = existingAccountMatch?.activeClassKeys.includes(compositeKey);
+                      return (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setRegClass(c)}
+                          className={`py-2 px-1 rounded-xl border text-center transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs font-black'
+                              : isAlreadyActive
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-300 font-bold hover:bg-emerald-100'
+                              : 'bg-slate-50 text-slate-700 border-slate-200 font-bold hover:border-indigo-300'
+                          }`}
+                        >
+                          <span className="text-[11px] block leading-tight">{c}</span>
+                          <span
+                            className={`text-[9px] block leading-tight mt-0.5 ${
+                              isSelected
+                                ? 'text-indigo-100'
+                                : isAlreadyActive
+                                ? 'text-emerald-700'
+                                : 'text-slate-400'
+                            }`}
+                          >
+                            {isAlreadyActive ? 'Active ✓' : formatStandardOrdinal(c)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
               )}
@@ -2619,6 +2795,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   ? 'Complete College Portal Registration'
                   : regRoleType === 'institute_admin'
                   ? 'Complete Institute Portal Registration'
+                  : isKgClassLevel(regClass)
+                  ? `Complete Kindergarten Registration (${getKgClassDisplayLabel(regClass)})`
                   : `Complete Student Registration (${getBoardShortLabel(regBoard)} • Std ${formatStandardOrdinal(regClass)})`}
               </button>
 

@@ -245,6 +245,8 @@ export const FutureSkillsView: React.FC<FutureSkillsViewProps> = ({
           <img
             src={AI_ACADEMY_HERO_ARTWORK.src}
             alt={AI_ACADEMY_HERO_ARTWORK.alt}
+            loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setHeroImageFailed(true)}
             className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none select-none"

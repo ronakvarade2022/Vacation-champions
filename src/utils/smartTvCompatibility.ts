@@ -69,6 +69,35 @@ export function safeScrollToElementById(
   return true;
 }
 
+export function safeLocalStorageGet(key: string): string | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function safeLocalStorageSet(key: string, value: string): boolean {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return false;
+    window.localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function safeLocalStorageRemove(key: string): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage access restrictions on Smart TV / private WebViews
+  }
+}
+
 const FOCUSABLE_SELECTOR = [
   'button:not([disabled])',
   'a[href]',
@@ -290,15 +319,44 @@ export function installGlobalSmartTvCompatibility(): void {
     true
   );
 
-  // 3. Upgrade clickable cards initially and on DOM mutations
+  // 3. Upgrade clickable cards initially and on DOM mutations + auto-focus newly opened modals
   upgradeInteractiveCardsForTvRemote();
+  let lastAutoFocusedModal: HTMLElement | null = null;
+  const ensureModalInitialFocus = () => {
+    try {
+      const modals = Array.from(
+        document.querySelectorAll<HTMLElement>('[role="dialog"], [aria-modal="true"]')
+      ).filter(isElementVisibleAndFocusable);
+      if (modals.length === 0) {
+        lastAutoFocusedModal = null;
+        return;
+      }
+      const topModal = modals[modals.length - 1];
+      if (topModal === lastAutoFocusedModal) return;
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (activeEl && topModal.contains(activeEl)) {
+        lastAutoFocusedModal = topModal;
+        return;
+      }
+      const focusables = Array.from(
+        topModal.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+      ).filter(isElementVisibleAndFocusable);
+      if (focusables.length > 0) {
+        lastAutoFocusedModal = topModal;
+        focusables[0].focus({ preventScroll: true });
+      }
+    } catch {
+      // Ignore focus errors in sandboxed frames
+    }
+  };
   let upgradeTimer: ReturnType<typeof setTimeout> | null = null;
   if (typeof MutationObserver !== 'undefined') {
     const observer = new MutationObserver(() => {
       if (upgradeTimer) clearTimeout(upgradeTimer);
       upgradeTimer = setTimeout(() => {
         upgradeInteractiveCardsForTvRemote();
-      }, 250);
+        ensureModalInitialFocus();
+      }, 180);
     });
     if (document.body) {
       observer.observe(document.body, { childList: true, subtree: true });
@@ -400,6 +458,26 @@ export function installGlobalSmartTvCompatibility(): void {
           : 'right';
 
         const nextEl = findNextSpatialFocusable(activeEl, dir);
+        const vpHeight = window.innerHeight || 720;
+        const nextIsFarAway =
+          nextEl &&
+          (dir === 'down'
+            ? nextEl.getBoundingClientRect().top > vpHeight * 1.15
+            : dir === 'up'
+            ? nextEl.getBoundingClientRect().bottom < -vpHeight * 0.15
+            : false);
+
+        if ((dir === 'down' || dir === 'up') && (!nextEl || nextIsFarAway)) {
+          e.preventDefault();
+          const scrollStep = Math.round(vpHeight * 0.35) * (dir === 'down' ? 1 : -1);
+          try {
+            window.scrollBy({ top: scrollStep, behavior: 'smooth' });
+          } catch {
+            window.scrollBy(0, scrollStep);
+          }
+          return;
+        }
+
         if (nextEl) {
           e.preventDefault();
           nextEl.focus({ preventScroll: true });
@@ -575,22 +653,29 @@ export function useSmartTvNavigation({
       const key = e.key || '';
       const keyCode = e.keyCode || e.which || 0;
 
+      const activeEl = document.activeElement as HTMLElement | null;
+      const tagName = activeEl?.tagName?.toLowerCase() || '';
+      const isInputFocused =
+        tagName === 'input' ||
+        tagName === 'textarea' ||
+        tagName === 'select' ||
+        activeEl?.isContentEditable === true;
+
       const isTvBackKey =
         key === 'BrowserBack' ||
         key === 'GoBack' ||
         key === 'XF86Back' ||
         key === 'Back' ||
+        key === 'Return' || // Samsung Tizen TV Remote Back
         keyCode === 4 || // Android KeyEvent.KEYCODE_BACK
-        keyCode === 166;
+        keyCode === 166 ||
+        keyCode === 461 || // LG webOS TV Remote Back
+        keyCode === 10009 || // Samsung Tizen Return
+        (!isInputFocused && (key === 'Backspace' || keyCode === 8));
 
       const isEscapeKey = key === 'Escape' || key === 'Esc' || keyCode === 27;
 
       if (!isTvBackKey && !isEscapeKey) return;
-
-      const activeEl = document.activeElement as HTMLElement | null;
-      const tagName = activeEl?.tagName?.toLowerCase() || '';
-      const isInputFocused =
-        tagName === 'input' || tagName === 'textarea' || tagName === 'select';
 
       const {
         currentTab: activeTab,

@@ -6,9 +6,8 @@ import type { DemoWorksheetSpec } from '../classDemoWorksheetsData';
  * Strictly 2 unique, CISCE-aligned ICSE demo questions per class (Class 1 to Class 10).
  * Zero overlap with Maharashtra or CBSE demo questions.
  */
-export const ICSE_DEMO_QUESTIONS_BY_CLASS: Record<
-  ClassLevel,
-  readonly [ClassDemoQuestion, ClassDemoQuestion]
+export const ICSE_DEMO_QUESTIONS_BY_CLASS: Partial<
+  Record<ClassLevel, readonly [ClassDemoQuestion, ClassDemoQuestion]>
 > = {
   'Class 1': [
     {
@@ -301,9 +300,8 @@ export const ICSE_DEMO_QUESTIONS_BY_CLASS: Record<
  * Strictly 4 unique ICSE Demo Worksheets per class (Class 1 to Class 10 = 40 total worksheets).
  * Every question prompt is unique across all classes and boards.
  */
-export const ICSE_DEMO_WORKSHEETS_BANK: Record<
-  ClassLevel,
-  readonly [DemoWorksheetSpec, DemoWorksheetSpec, DemoWorksheetSpec, DemoWorksheetSpec]
+export const ICSE_DEMO_WORKSHEETS_BANK: Partial<
+  Record<ClassLevel, readonly [DemoWorksheetSpec, DemoWorksheetSpec, DemoWorksheetSpec, DemoWorksheetSpec]>
 > = {
   'Class 1': [
     {

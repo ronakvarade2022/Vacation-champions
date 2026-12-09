@@ -9,6 +9,7 @@ import type { InstructionMedium } from '../../types/lessonPlanner';
 import { getSubjectMeta } from '../classCurriculumConfig';
 import { isVerifiedSyllabusPipelineEnabled } from '../verifiedSyllabus/syllabusFeatureFlags';
 import { getRichChaptersForSubject } from '../worksheets/builders/chapterCatalog';
+import { getMaharashtraStd1ChapterTestQuestions } from '../notes/maharashtraStd1TextbookContent';
 
 function getClassNum(classLevel: ClassLevel): number {
   return parseInt(String(classLevel).replace('Class ', ''), 10) || 1;
@@ -765,7 +766,20 @@ export function getChapterPracticeTest(
   const idPrefix = `CHTEST-${board.toUpperCase()}-C${cNum}-${subjMeta.shortCode}-CH${chapterNumber}`;
 
   let questions: ChapterPracticeTestQuestion[];
-  if (
+  const mhStd1Questions =
+    board === 'Maharashtra' && cNum === 1
+      ? getMaharashtraStd1ChapterTestQuestions({
+          subject,
+          medium,
+          chapterNumber,
+          chapterTitle: resolvedTitle,
+          idPrefix,
+        })
+      : null;
+
+  if (mhStd1Questions && mhStd1Questions.length > 0) {
+    questions = mhStd1Questions;
+  } else if (
     subject === 'Mathematics' ||
     subject === 'Mathematics – Algebra' ||
     subject === 'Mathematics – Geometry'

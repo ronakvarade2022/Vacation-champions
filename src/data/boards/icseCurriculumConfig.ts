@@ -10,7 +10,7 @@ export interface IcseBoardClassStageInfo {
   chaptersBySubject: Partial<Record<SubjectName, string[]>>;
 }
 
-export const ICSE_CURRICULUM_BY_CLASS: Record<ClassLevel, IcseBoardClassStageInfo> = {
+export const ICSE_CURRICULUM_BY_CLASS: Partial<Record<ClassLevel, IcseBoardClassStageInfo>> = {
   'Class 1': {
     classLevel: 'Class 1',
     classNumber: 1,

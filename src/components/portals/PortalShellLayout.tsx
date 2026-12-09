@@ -501,7 +501,7 @@ export const PortalShellLayout: React.FC<PortalShellLayoutProps> = ({
 
         {/* Slide-Over Sidebar Drawer */}
         {mobileMenuOpen && (
-          <div className="fixed inset-0 z-50 flex">
+          <div className="fixed inset-0 z-50 flex" role="dialog" aria-modal="true" aria-label={`${activeTitle} navigation menu`}>
             <div
               className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
               onClick={() => setMobileMenuOpen(false)}

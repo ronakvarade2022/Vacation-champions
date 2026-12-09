@@ -28,6 +28,8 @@ export type AdminSubsectionId =
   | 'chapters-notes-solutions'
   | 'textbook-processing-center'
   | 'admin-content-preview'
+  | 'kg-dashboard-preview'
+  | 'kg-content-cms'
   // 3. Student Learning Content
   | 'study-library-cms'
   | 'papers-videos-inspector'
@@ -312,6 +314,24 @@ export const ADMIN_SUBSECTIONS: AdminSubsectionMeta[] = [
     description: 'Preview any Board, Class, Subject & Chapter in Student Portal or Teacher Portal view read-only.',
     iconName: 'Eye',
     usesBoardScope: true,
+    defaultStatus: 'GREEN',
+  },
+  {
+    id: 'kg-dashboard-preview',
+    categoryId: 'academic_management',
+    title: 'KG Dashboard Preview',
+    description: 'Preview Nursery, Junior KG (LKG) & Senior KG (UKG) student dashboards in read-only Admin Preview Mode.',
+    iconName: 'Sparkles',
+    usesBoardScope: false,
+    defaultStatus: 'GREEN',
+  },
+  {
+    id: 'kg-content-cms',
+    categoryId: 'academic_management',
+    title: 'KG Content & Picture Library CMS',
+    description: 'Manage Nursery, LKG & UKG Flashcards, Lessons, Central Picture Library, audio clips & publishing.',
+    iconName: 'Layers',
+    usesBoardScope: false,
     defaultStatus: 'GREEN',
   },
 

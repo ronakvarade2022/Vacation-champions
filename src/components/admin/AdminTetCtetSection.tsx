@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BarChart3,
@@ -34,8 +34,14 @@ import {
   getTetCtetAuditSummary,
   TET_CTET_AUDIT_BATCHES,
 } from '../../data/tetCtetAuditTracker';
-import { AdminQuestionErrorReportsSection } from './AdminQuestionErrorReportsSection';
 import { AdminTetCtetStudyNotesManager } from './AdminTetCtetStudyNotesManager';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
+
+const AdminQuestionErrorReportsSection = lazyWithRetry(() =>
+  import('./AdminQuestionErrorReportsSection').then((m) => ({
+    default: m.AdminQuestionErrorReportsSection,
+  }))
+);
 
 function formatHhMmSs(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
@@ -1171,7 +1177,17 @@ export const AdminTetCtetSection: React.FC = () => {
       {/* =====================================================================
           SUB-TAB 5: 🚩 QUESTION ERROR REPORTS
           ===================================================================== */}
-      {activeTab === 'error-reports' && <AdminQuestionErrorReportsSection />}
+      {activeTab === 'error-reports' && (
+        <Suspense
+          fallback={
+            <div className="p-8 rounded-3xl bg-white border border-slate-200 text-center text-sm font-bold text-slate-600">
+              Loading Question Error Reports...
+            </div>
+          }
+        >
+          <AdminQuestionErrorReportsSection />
+        </Suspense>
+      )}
 
       {/* =====================================================================
           SUB-TAB 6: 📚 TET & CTET TRILINGUAL STUDY NOTES MANAGER

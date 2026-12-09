@@ -263,6 +263,40 @@ function buildMediumVariantsForVerified(
       ? 'https://ebooks.ebalbharati.in/pdfs/103050004.pdf'
       : getBoardOfficialPortal(base.board);
 
+  // Special explicit medium split for Maharashtra Std 1 Mathematics:
+  // Official PDF 103050004.pdf is the English / Semi-English medium Mathematics textbook.
+  // Do NOT copy English-medium textbook chapters into Marathi or Hindi mediums.
+  if (entryKey === 'Maharashtra__Class 1__Mathematics') {
+    const variants: CentralMediumVariant[] = [];
+    for (const med of ['English', 'Semi-English'] as InstructionMedium[]) {
+      variants.push({
+        medium: med,
+        languageRole: 'Subject Textbook',
+        status: 'VERIFIED',
+        textbookTitle: base.textbookTitle,
+        publisher: base.publisher,
+        academicYearEdition: base.academicYearEdition,
+        officialSourceUrl: 'https://ebooks.ebalbharati.in/pdfs/103050004.pdf',
+        verificationNote: base.verificationNote,
+        chapters: mappedChapters,
+      });
+    }
+    for (const med of ['Marathi', 'Hindi'] as InstructionMedium[]) {
+      variants.push({
+        medium: med,
+        languageRole: 'Subject Textbook',
+        status: 'PENDING_VERIFICATION',
+        textbookTitle: `इयत्ता पहिली गणित (${med} Medium) – PENDING VERIFICATION`,
+        publisher: base.publisher,
+        academicYearEdition: base.academicYearEdition,
+        officialSourceUrl: getBoardOfficialPortal(base.board),
+        verificationNote: `PENDING: Direct textbook index verification required for Standard 1 Mathematics (${med} medium). English-medium chapters are not copied across mediums.`,
+        chapters: [],
+      });
+    }
+    return variants;
+  }
+
   // Special explicit medium split for Maharashtra Std 8 English (Balbharati verified for English medium; My English Book 8 pending for non-English mediums)
   if (entryKey === 'Maharashtra__Class 8__English') {
     const variants: CentralMediumVariant[] = [
@@ -675,10 +709,57 @@ function buildCentralSyllabusRecords(): Record<string, CentralSyllabusEntry> {
   return map;
 }
 
-export const CENTRAL_SYLLABUS_MAP: Readonly<Record<string, CentralSyllabusEntry>> = Object.freeze(
-  buildCentralSyllabusRecords()
+let _cachedCentralSyllabusMap: Readonly<Record<string, CentralSyllabusEntry>> | null = null;
+let _cachedCentralSyllabusEntries: readonly CentralSyllabusEntry[] | null = null;
+
+function ensureCentralSyllabusMap(): Readonly<Record<string, CentralSyllabusEntry>> {
+  if (!_cachedCentralSyllabusMap) {
+    _cachedCentralSyllabusMap = Object.freeze(buildCentralSyllabusRecords());
+  }
+  return _cachedCentralSyllabusMap;
+}
+
+function ensureCentralSyllabusEntries(): readonly CentralSyllabusEntry[] {
+  if (!_cachedCentralSyllabusEntries) {
+    _cachedCentralSyllabusEntries = Object.freeze(Object.values(ensureCentralSyllabusMap()));
+  }
+  return _cachedCentralSyllabusEntries;
+}
+
+export const CENTRAL_SYLLABUS_MAP: Readonly<Record<string, CentralSyllabusEntry>> = new Proxy(
+  {} as Record<string, CentralSyllabusEntry>,
+  {
+    get(_target, prop, receiver) {
+      return Reflect.get(ensureCentralSyllabusMap(), prop, receiver);
+    },
+    has(_target, prop) {
+      return prop in ensureCentralSyllabusMap();
+    },
+    ownKeys() {
+      return Reflect.ownKeys(ensureCentralSyllabusMap());
+    },
+    getOwnPropertyDescriptor(_target, prop) {
+      return Reflect.getOwnPropertyDescriptor(ensureCentralSyllabusMap(), prop);
+    },
+  }
 );
 
-export const CENTRAL_SYLLABUS_ENTRIES: readonly CentralSyllabusEntry[] = Object.freeze(
-  Object.values(CENTRAL_SYLLABUS_MAP)
+export const CENTRAL_SYLLABUS_ENTRIES: readonly CentralSyllabusEntry[] = new Proxy(
+  [] as unknown as CentralSyllabusEntry[],
+  {
+    get(_target, prop) {
+      const arr = ensureCentralSyllabusEntries();
+      const val = Reflect.get(arr, prop, arr);
+      return typeof val === 'function' ? val.bind(arr) : val;
+    },
+    has(_target, prop) {
+      return prop in ensureCentralSyllabusEntries();
+    },
+    ownKeys() {
+      return Reflect.ownKeys(ensureCentralSyllabusEntries());
+    },
+    getOwnPropertyDescriptor(_target, prop) {
+      return Reflect.getOwnPropertyDescriptor(ensureCentralSyllabusEntries(), prop);
+    },
+  }
 );

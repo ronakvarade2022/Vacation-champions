@@ -24,9 +24,8 @@ export interface DemoWorksheetSpec {
   }[];
 }
 
-export const CLASS_DEMO_WORKSHEETS_BANK: Record<
-  ClassLevel,
-  readonly [DemoWorksheetSpec, DemoWorksheetSpec, DemoWorksheetSpec, DemoWorksheetSpec]
+export const CLASS_DEMO_WORKSHEETS_BANK: Partial<
+  Record<ClassLevel, readonly [DemoWorksheetSpec, DemoWorksheetSpec, DemoWorksheetSpec, DemoWorksheetSpec]>
 > = {
   'Class 1': [
     {
@@ -2040,7 +2039,7 @@ export function getClassDemoWorksheets(
       : board === 'ICSE'
         ? ICSE_DEMO_WORKSHEETS_BANK
         : CLASS_DEMO_WORKSHEETS_BANK;
-  const specs = bank[classLevel] || bank['Class 1'];
+  const specs = bank[classLevel] || bank['Class 1']!;
   const boardCode = board === 'CBSE' ? 'CBSE-' : board === 'ICSE' ? 'ICSE-' : '';
   const titlePrefix = board === 'Maharashtra' ? '' : `${board} `;
 

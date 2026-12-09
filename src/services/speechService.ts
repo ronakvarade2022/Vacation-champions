@@ -593,9 +593,10 @@ export class SpeechNarrator {
     if (!trimmed) return [];
     if (trimmed.length <= maxLen) return [trimmed];
 
-    // Step 1: Split on natural clause boundaries (, ; : )
+    // Step 1: Split on natural clause boundaries (, ; : ) without ES2018 lookbehind for legacy Smart TV/Safari compatibility
     const clauseParts = trimmed
-      .split(/(?<=[,;:])\s+/)
+      .replace(/([,;:])\s+/g, '$1\u0000')
+      .split('\u0000')
       .map(s => s.trim())
       .filter(s => s.length > 0);
 

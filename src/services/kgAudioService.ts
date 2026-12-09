@@ -1,0 +1,716 @@
+// KG Child-Friendly Audio Pronunciation, Verified Marathi/Hindi/English Speech, Multi-Line Sequence & Feedback SFX Engine
+// Supports:
+// 1. Verified custom uploaded audio clips (HTMLAudioElement) with Play, Pause, Resume, Replay & natural completion tracking
+// 2. Native browser voice detection for Marathi (mr-IN), Hindi (hi-IN), and Indian English (en-IN)
+//    - Never blindly feeds Devanagari into an English voice when native mr-IN/hi-IN voice packs are unavailable
+// 3. Full beginning-to-end line/sentence sequence playback with active segment callbacks, Pause/Resume, and Replay
+
+import { speechService } from './speechService';
+
+export type KgAudioLang = 'en-IN' | 'mr-IN' | 'hi-IN';
+export type KgPlaybackStatus = 'idle' | 'playing' | 'paused' | 'stopped' | 'completed';
+
+export interface KgAudioPlaybackCallbacks {
+  onStart?: () => void;
+  onComplete?: () => void;
+  onError?: (reason: string) => void;
+}
+
+export interface KgAudioPlayOptions {
+  lang?: KgAudioLang;
+  customAudioUrl?: string;
+  rate?: number;
+  phoneticCue?: string;
+  callbacks?: KgAudioPlaybackCallbacks;
+}
+
+export interface KgAudioSequenceSegment {
+  text: string;
+  audioUrl?: string;
+  phoneticCue?: string;
+}
+
+export interface KgAudioSequenceOptions {
+  lang: KgAudioLang;
+  customFullAudioUrl?: string;
+  rate?: number;
+  onSegmentChange?: (index: number) => void;
+  onStateChange?: (state: KgPlaybackStatus) => void;
+  onComplete?: (completedNaturally: boolean) => void;
+  onError?: (reason: string) => void;
+}
+
+export interface KgVoiceInspectionResult {
+  lang: KgAudioLang;
+  hasNativeVoice: boolean;
+  hasDevanagariVoice: boolean;
+  canSpeakCleanly: boolean;
+  voiceName?: string;
+  notice?: string;
+}
+
+interface ActiveSequenceSession {
+  segments: KgAudioSequenceSegment[];
+  options: KgAudioSequenceOptions;
+  currentIndex: number;
+  rate: number;
+  status: KgPlaybackStatus;
+  mode: 'custom-full' | 'segments';
+}
+
+class KgAudioEngine {
+  private activeHtmlAudio: HTMLAudioElement | null = null;
+  private audioCtx: AudioContext | null = null;
+  private playbackSequenceId = 0;
+  private lastRequest: { text: string; options?: Omit<KgAudioPlayOptions, 'callbacks'> } | null = null;
+  private activeSequence: ActiveSequenceSession | null = null;
+
+  private getAudioContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return null;
+      if (!this.audioCtx) {
+        this.audioCtx = new AudioCtx();
+      }
+      if (this.audioCtx.state === 'suspended') {
+        void this.audioCtx.resume().catch(() => {});
+      }
+      return this.audioCtx;
+    } catch {
+      return null;
+    }
+  }
+
+  public inspectBrowserVoice(lang: KgAudioLang): KgVoiceInspectionResult {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      return {
+        lang,
+        hasNativeVoice: false,
+        hasDevanagariVoice: false,
+        canSpeakCleanly: false,
+        notice: 'Browser speech playback is unavailable here. Attach a verified audio clip or read the phonetic guide.',
+      };
+    }
+
+    const voices = speechService.loadVoices();
+    const isMobileOS =
+      typeof navigator !== 'undefined' && /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent || '');
+
+    if (lang === 'en-IN') {
+      const best = speechService.selectBestVoice('English');
+      return {
+        lang,
+        hasNativeVoice: Boolean(best),
+        hasDevanagariVoice: false,
+        canSpeakCleanly: Boolean(best) || voices.length === 0 || isMobileOS,
+        voiceName: best?.name,
+      };
+    }
+
+    const targetName = lang === 'mr-IN' ? 'Marathi' : 'Hindi';
+    const availability = speechService.getVoiceAvailabilityInfo(targetName);
+    const matched = availability.voice;
+    const norm = matched ? matched.lang.replace(/_/g, '-').toLowerCase() : '';
+
+    if (matched) {
+      const exactMatch =
+        lang === 'mr-IN'
+          ? norm.startsWith('mr') || matched.name.toLowerCase().includes('marathi')
+          : norm.startsWith('hi') || matched.name.toLowerCase().includes('hindi');
+      return {
+        lang,
+        hasNativeVoice: exactMatch,
+        hasDevanagariVoice: true,
+        canSpeakCleanly: true,
+        voiceName: matched.name,
+        notice: exactMatch
+          ? undefined
+          : `${targetName} native voice unavailable; using Devanagari voice (${matched.name}). For exact ${targetName} pronunciation, attach a verified audio clip in KG Admin CMS.`,
+      };
+    }
+
+    if (isMobileOS) {
+      return {
+        lang,
+        hasNativeVoice: true,
+        hasDevanagariVoice: true,
+        canSpeakCleanly: true,
+      };
+    }
+
+    return {
+      lang,
+      hasNativeVoice: false,
+      hasDevanagariVoice: false,
+      canSpeakCleanly: false,
+      notice: `Native ${targetName} (${lang}) voice is not installed in this browser. Read the phonetic guide shown or upload a verified ${targetName} audio clip in KG Admin CMS.`,
+    };
+  }
+
+  public getPlaybackStatus(): KgPlaybackStatus {
+    return this.activeSequence?.status || 'idle';
+  }
+
+  public stopAll(): void {
+    this.playbackSequenceId++;
+    if (this.activeSequence && this.activeSequence.status !== 'completed') {
+      this.activeSequence.status = 'stopped';
+      this.activeSequence.options.onStateChange?.('stopped');
+    }
+    this.activeSequence = null;
+
+    if (this.activeHtmlAudio) {
+      try {
+        this.activeHtmlAudio.onended = null;
+        this.activeHtmlAudio.onerror = null;
+        this.activeHtmlAudio.pause();
+        this.activeHtmlAudio.currentTime = 0;
+      } catch {
+        // Ignore cleanup errors
+      }
+      this.activeHtmlAudio = null;
+    }
+    try {
+      speechService.stop();
+    } catch {
+      // Ignore speech cleanup errors
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
+  public pauseSequence(): boolean {
+    if (!this.activeSequence || this.activeSequence.status !== 'playing') {
+      return false;
+    }
+    this.playbackSequenceId++;
+    this.activeSequence.status = 'paused';
+
+    if (this.activeSequence.mode === 'custom-full' && this.activeHtmlAudio) {
+      try {
+        this.activeHtmlAudio.pause();
+      } catch {
+        // Ignore pause errors
+      }
+    } else {
+      try {
+        if (this.activeHtmlAudio) {
+          this.activeHtmlAudio.pause();
+        }
+        speechService.stop();
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+    this.activeSequence.options.onStateChange?.('paused');
+    return true;
+  }
+
+  public async resumeSequence(): Promise<boolean> {
+    if (!this.activeSequence || this.activeSequence.status !== 'paused') {
+      return false;
+    }
+    const session = this.activeSequence;
+    const seq = ++this.playbackSequenceId;
+    session.status = 'playing';
+    session.options.onStateChange?.('playing');
+
+    if (session.mode === 'custom-full' && this.activeHtmlAudio) {
+      try {
+        await this.activeHtmlAudio.play();
+        return true;
+      } catch (err) {
+        if (seq === this.playbackSequenceId) {
+          session.status = 'stopped';
+          session.options.onStateChange?.('stopped');
+          session.options.onError?.(
+            err instanceof Error ? err.message : 'Unable to resume audio playback.'
+          );
+        }
+        return false;
+      }
+    }
+
+    await this.runSegmentsFromIndex(session, seq, session.currentIndex);
+    return true;
+  }
+
+  public getLastPlaybackSummary(): { text: string; lang: KgAudioLang } | null {
+    if (!this.lastRequest) return null;
+    return {
+      text: this.lastRequest.text,
+      lang: this.lastRequest.options?.lang || 'en-IN',
+    };
+  }
+
+  public async replayLast(callbacks?: KgAudioPlaybackCallbacks) {
+    if (!this.lastRequest) {
+      return { started: false as const, mode: 'unavailable' as const };
+    }
+    return this.playPronunciation(this.lastRequest.text, {
+      ...this.lastRequest.options,
+      callbacks,
+    });
+  }
+
+  /**
+   * Plays a full multi-line rhyme or multi-sentence story page from start to finish,
+   * highlighting active segments, supporting Play/Pause/Resume/Replay, and only reporting
+   * natural completion when playback reaches the actual end.
+   */
+  public async playSequence(
+    segments: KgAudioSequenceSegment[],
+    options: KgAudioSequenceOptions
+  ): Promise<{
+    started: boolean;
+    mode: 'custom-audio' | 'speech-synthesis' | 'needs-verified-audio' | 'unavailable';
+    notice?: string;
+  }> {
+    this.stopAll();
+    const seq = this.playbackSequenceId;
+    const cleanSegments = segments
+      .map((s) => ({
+        ...s,
+        text: (s.text || '').trim(),
+        audioUrl: s.audioUrl?.trim() || undefined,
+      }))
+      .filter((s) => s.text.length > 0 || Boolean(s.audioUrl));
+
+    const customFullUrl = (options.customFullAudioUrl || '').trim();
+    const rate = typeof options.rate === 'number' ? Math.max(0.6, Math.min(1.25, options.rate)) : 0.86;
+
+    if (!customFullUrl && cleanSegments.length === 0) {
+      options.onStateChange?.('stopped');
+      return { started: false, mode: 'unavailable' };
+    }
+
+    const session: ActiveSequenceSession = {
+      segments: cleanSegments,
+      options,
+      currentIndex: 0,
+      rate,
+      status: 'playing',
+      mode: customFullUrl ? 'custom-full' : 'segments',
+    };
+    this.activeSequence = session;
+
+    // 1. Prefer full admin-uploaded custom audio clip (guaranteed authentic voice)
+    if (customFullUrl && typeof Audio !== 'undefined') {
+      try {
+        const audio = new Audio(customFullUrl);
+        this.activeHtmlAudio = audio;
+        options.onSegmentChange?.(0);
+        options.onStateChange?.('playing');
+
+        audio.onended = () => {
+          if (this.activeSequence !== session) return;
+          this.activeHtmlAudio = null;
+          session.status = 'completed';
+          this.activeSequence = null;
+          options.onStateChange?.('completed');
+          options.onComplete?.(true);
+        };
+        audio.onerror = () => {
+          if (this.activeSequence !== session) return;
+          this.activeHtmlAudio = null;
+          session.status = 'stopped';
+          this.activeSequence = null;
+          options.onStateChange?.('stopped');
+          options.onError?.('Custom audio clip failed to play.');
+          options.onComplete?.(false);
+        };
+
+        await audio.play();
+        return { started: true, mode: 'custom-audio' };
+      } catch {
+        if (seq !== this.playbackSequenceId) {
+          return { started: false, mode: 'unavailable' };
+        }
+        // Cleanly fall through to segmented playback if custom audio element failed
+        session.mode = 'segments';
+      }
+    }
+
+    const anySegmentHasCustomAudio = cleanSegments.some((s) => Boolean(s.audioUrl));
+    if (!anySegmentHasCustomAudio) {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+        const msg = 'Speech playback requires browser speech or an uploaded Admin audio clip.';
+        session.status = 'stopped';
+        this.activeSequence = null;
+        options.onStateChange?.('stopped');
+        options.onError?.(msg);
+        return { started: false, mode: 'unavailable', notice: msg };
+      }
+      const mappedLang =
+        options.lang === 'mr-IN' ? 'Marathi' : options.lang === 'hi-IN' ? 'Hindi' : 'English';
+      await speechService.ensureVoicesLoaded(mappedLang);
+      if (seq !== this.playbackSequenceId || this.activeSequence !== session) {
+        return { started: false, mode: 'unavailable' };
+      }
+      const inspection = this.inspectBrowserVoice(options.lang);
+      if (!inspection.canSpeakCleanly) {
+        this.playCardFlipSound();
+        const notice =
+          inspection.notice || `Native ${mappedLang} voice is unavailable on this device.`;
+        session.status = 'stopped';
+        this.activeSequence = null;
+        options.onStateChange?.('stopped');
+        options.onError?.(notice);
+        return { started: false, mode: 'needs-verified-audio', notice };
+      }
+    }
+
+    options.onStateChange?.('playing');
+    void this.runSegmentsFromIndex(session, seq, 0);
+    return {
+      started: true,
+      mode: anySegmentHasCustomAudio ? 'custom-audio' : 'speech-synthesis',
+    };
+  }
+
+  private async runSegmentsFromIndex(
+    session: ActiveSequenceSession,
+    seq: number,
+    startIdx: number
+  ): Promise<void> {
+    const { segments, options, rate } = session;
+    for (let idx = startIdx; idx < segments.length; idx++) {
+      if (
+        seq !== this.playbackSequenceId ||
+        this.activeSequence !== session ||
+        session.status !== 'playing'
+      ) {
+        return;
+      }
+
+      session.currentIndex = idx;
+      options.onSegmentChange?.(idx);
+      const seg = segments[idx];
+
+      let segOk = false;
+      if (seg.audioUrl && typeof Audio !== 'undefined') {
+        segOk = await this.playSingleCustomClip(seg.audioUrl, seq);
+      } else if (seg.text) {
+        segOk = await this.speakSingleSegment(seg.text, options.lang, rate, seq);
+      } else {
+        segOk = true;
+      }
+
+      if (
+        seq !== this.playbackSequenceId ||
+        this.activeSequence !== session ||
+        session.status !== 'playing'
+      ) {
+        return;
+      }
+
+      if (!segOk) {
+        session.status = 'stopped';
+        this.activeSequence = null;
+        options.onStateChange?.('stopped');
+        options.onComplete?.(false);
+        return;
+      }
+    }
+
+    if (
+      seq === this.playbackSequenceId &&
+      this.activeSequence === session &&
+      session.status === 'playing'
+    ) {
+      session.status = 'completed';
+      this.activeSequence = null;
+      options.onStateChange?.('completed');
+      options.onComplete?.(true);
+    }
+  }
+
+  private playSingleCustomClip(url: string, seq: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      try {
+        const audio = new Audio(url);
+        this.activeHtmlAudio = audio;
+        let settled = false;
+        const done = (ok: boolean) => {
+          if (settled) return;
+          settled = true;
+          if (this.activeHtmlAudio === audio) {
+            this.activeHtmlAudio = null;
+          }
+          resolve(ok);
+        };
+        audio.onended = () => done(seq === this.playbackSequenceId);
+        audio.onerror = () => done(false);
+        audio.play().catch(() => done(false));
+      } catch {
+        resolve(false);
+      }
+    });
+  }
+
+  private speakSingleSegment(
+    text: string,
+    lang: KgAudioLang,
+    rate: number,
+    seq: number
+  ): Promise<boolean> {
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        resolve(ok);
+      };
+
+      void speechService
+        .speakSimpleText(text, lang, {
+          rate,
+          onState: (info) => {
+            if (seq !== this.playbackSequenceId) {
+              done(false);
+              return;
+            }
+            if (info.status === 'completed') {
+              done(true);
+            } else if (info.error) {
+              this.activeSequence?.options.onError?.(info.error);
+              done(false);
+            } else if (info.status === 'stopped') {
+              done(false);
+            }
+          },
+        })
+        .then((started) => {
+          if (!started) done(false);
+        })
+        .catch(() => done(false));
+    });
+  }
+
+  /**
+   * Plays verified custom uploaded audio URL first if provided;
+   * otherwise verifies native browser voice availability for Marathi (mr-IN), Hindi (hi-IN), or English (en-IN)
+   * before speaking cleanly without truncation.
+   */
+  public async playPronunciation(
+    text: string,
+    options?: KgAudioPlayOptions
+  ): Promise<{
+    started: boolean;
+    mode: 'custom-audio' | 'speech-synthesis' | 'needs-verified-audio' | 'unavailable';
+    notice?: string;
+  }> {
+    this.stopAll();
+    const seq = this.playbackSequenceId;
+    const customUrl = (options?.customAudioUrl || '').trim();
+    const cleanText = (text || '').trim();
+    const lang: KgAudioLang = options?.lang || 'en-IN';
+    const rate = typeof options?.rate === 'number' ? Math.max(0.6, Math.min(1.35, options.rate)) : 0.85;
+
+    this.lastRequest = {
+      text: cleanText,
+      options: {
+        lang,
+        customAudioUrl: customUrl || undefined,
+        rate,
+        phoneticCue: options?.phoneticCue,
+      },
+    };
+
+    if (customUrl && typeof Audio !== 'undefined') {
+      try {
+        const audio = new Audio(customUrl);
+        this.activeHtmlAudio = audio;
+        options?.callbacks?.onStart?.();
+
+        const played = await new Promise<boolean>((resolve) => {
+          let settled = false;
+          const finish = (ok: boolean, errMsg?: string) => {
+            if (settled) return;
+            settled = true;
+            if (seq === this.playbackSequenceId) {
+              this.activeHtmlAudio = null;
+              if (ok) {
+                options?.callbacks?.onComplete?.();
+              } else if (errMsg) {
+                options?.callbacks?.onError?.(errMsg);
+              }
+            }
+            resolve(ok);
+          };
+
+          audio.onended = () => finish(true);
+          audio.onerror = () => finish(false, 'Custom audio clip failed to play.');
+          audio.play().catch((err) => {
+            finish(false, err instanceof Error ? err.message : 'Unable to play custom audio.');
+          });
+        });
+
+        if (played) {
+          return { started: true, mode: 'custom-audio' };
+        }
+      } catch {
+        // Fall through cleanly to native voice check
+      }
+    }
+
+    if (!cleanText) {
+      options?.callbacks?.onComplete?.();
+      return { started: false, mode: 'unavailable' };
+    }
+
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      const msg = options?.phoneticCue
+        ? `Audio requires browser speech or a verified audio clip. Say: ${options.phoneticCue}`
+        : 'Speech playback is not supported in this environment.';
+      options?.callbacks?.onError?.(msg);
+      return { started: false, mode: 'unavailable', notice: msg };
+    }
+
+    const mappedLang = lang === 'mr-IN' ? 'Marathi' : lang === 'hi-IN' ? 'Hindi' : 'English';
+    await speechService.ensureVoicesLoaded(mappedLang);
+    if (seq !== this.playbackSequenceId) {
+      return { started: false, mode: 'unavailable' };
+    }
+
+    const inspection = this.inspectBrowserVoice(lang);
+    if (!inspection.canSpeakCleanly) {
+      this.playCardFlipSound();
+      const notice =
+        inspection.notice ||
+        `Native ${mappedLang} voice is unavailable on this device.`;
+      options?.callbacks?.onError?.(notice);
+      return {
+        started: false,
+        mode: 'needs-verified-audio',
+        notice,
+      };
+    }
+
+    try {
+      options?.callbacks?.onStart?.();
+      const started = await speechService.speakSimpleText(cleanText, lang, {
+        rate,
+        onState: (info) => {
+          if (seq !== this.playbackSequenceId) return;
+          if (info.status === 'completed') {
+            options?.callbacks?.onComplete?.();
+          } else if (info.error) {
+            options?.callbacks?.onError?.(info.error);
+          } else if (info.warning && lang !== 'en-IN') {
+            options?.callbacks?.onError?.(info.warning);
+          }
+        },
+      });
+      return {
+        started,
+        mode: started ? 'speech-synthesis' : 'unavailable',
+        notice: inspection.notice,
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Speech synthesis unavailable';
+      options?.callbacks?.onError?.(msg);
+      return { started: false, mode: 'unavailable', notice: msg };
+    }
+  }
+
+  public playCardFlipSound(): void {
+    const ctx = this.getAudioContext();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(420, now);
+      osc.frequency.exponentialRampToValueAtTime(680, now + 0.08);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.11);
+    } catch {
+      // Ignore audio errors
+    }
+  }
+
+  public playSuccessChime(): void {
+    const ctx = this.getAudioContext();
+    if (!ctx) return;
+    try {
+      const notes = [523.25, 659.25, 783.99];
+      const now = ctx.currentTime;
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        const start = now + idx * 0.08;
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.12, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.19);
+      });
+    } catch {
+      // Ignore audio errors
+    }
+  }
+
+  public playTryAgainTone(): void {
+    const ctx = this.getAudioContext();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(320, now);
+      osc.frequency.exponentialRampToValueAtTime(240, now + 0.18);
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.22);
+    } catch {
+      // Ignore audio errors
+    }
+  }
+
+  public playCelebrationFanfare(): void {
+    const ctx = this.getAudioContext();
+    if (!ctx) return;
+    try {
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      const now = ctx.currentTime;
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        const start = now + idx * 0.09;
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.14, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.3);
+      });
+    } catch {
+      // Ignore audio errors
+    }
+  }
+}
+
+export const kgAudioService = new KgAudioEngine();

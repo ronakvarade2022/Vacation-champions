@@ -240,13 +240,13 @@ export function getOfficialTextbookForSubject(
   const defaultTitle = getMaharashtraBookTitle(classNum, subject);
   
   let qrDecodedUrl = centralResolution?.officialSourceUrl;
-  if (board === 'Maharashtra' && classLevel === 'Class 1') {
+  if (board === 'Maharashtra' && classLevel === 'Class 1' && (!qrDecodedUrl || qrDecodedUrl === 'https://books.ebalbharati.in/')) {
     if (subject === 'English') {
-      qrDecodedUrl = 'https://ebooks.ebalbharati.in/pdfs/103050004.pdf';
-    } else if (subject === 'Mathematics') {
-      qrDecodedUrl = 'https://ebooks.ebalbharati.in/pdfs/103000866.pdf';
-    } else if (subject === 'Marathi') {
       qrDecodedUrl = 'https://ebooks.ebalbharati.in/pdfs/103050001.pdf';
+    } else if (subject === 'Mathematics') {
+      qrDecodedUrl = 'https://ebooks.ebalbharati.in/pdfs/103050004.pdf';
+    } else if (subject === 'Marathi') {
+      qrDecodedUrl = 'https://ebooks.ebalbharati.in/pdfs/103000866.pdf';
     }
   }
 

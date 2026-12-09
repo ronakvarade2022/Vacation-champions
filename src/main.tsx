@@ -56,3 +56,6 @@ if (typeof window !== 'undefined') {
 import App from './App.tsx';
 
 createRoot(document.getElementById('root')!).render(<App />);
+if (typeof window !== 'undefined' && typeof (window as any).__mszClearBootWatchdog === 'function') {
+  (window as any).__mszClearBootWatchdog();
+}

@@ -1,6 +1,7 @@
 import express, { type Request, type Response, type NextFunction } from 'express';
 import compression from 'compression';
 import http from 'http';
+import fs from 'fs';
 import { createServer as createViteServer } from 'vite';
 import path from 'path';
 import crypto from 'crypto';
@@ -2021,6 +2022,35 @@ function getServerBoardClassStatus(
     'Class 1';
   const isBaseFreePair =
     normalizedBoard === baseFreeBoard && normalizedTarget === baseFreeClass;
+
+  const isKgCls = (c?: string | null) => c === 'Nursery' || c === 'LKG' || c === 'UKG';
+  const studentIsKg =
+    sub.accountRole !== 'teacher' &&
+    (isKgCls(baseFreeClass) || isKgCls(sub.selectedClass));
+  if (studentIsKg && normalizedTarget !== baseFreeClass) {
+    return {
+      board: normalizedBoard,
+      classLevel: normalizedTarget,
+      boardClassKey,
+      status: 'LOCKED',
+      isPaidActive: false,
+      isFreeBase: false,
+      isExpired: false,
+      isAccessible: false
+    };
+  }
+  if (!studentIsKg && sub.accountRole !== 'teacher' && isKgCls(normalizedTarget) && normalizedTarget !== baseFreeClass) {
+    return {
+      board: normalizedBoard,
+      classLevel: normalizedTarget,
+      boardClassKey,
+      status: 'LOCKED',
+      isPaidActive: false,
+      isFreeBase: false,
+      isExpired: false,
+      isAccessible: false
+    };
+  }
 
   const allClassesEntry = extractServerCategorySubscriptionsMap(sub).all_classes;
   if (allClassesEntry && allClassesEntry.status === 'ACTIVE') {
@@ -4796,12 +4826,111 @@ app.post('/api/daily-activity/expand', async (req: Request, res: Response) => {
 });
 
 // Setup Vite or static serving
+function getLatestSourceMtimeMs(dirOrFilePath: string): number {
+  try {
+    const stat = fs.statSync(dirOrFilePath);
+    if (!stat.isDirectory()) {
+      return stat.mtimeMs;
+    }
+    let latest = stat.mtimeMs;
+    const entries = fs.readdirSync(dirOrFilePath, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.name.startsWith('.') || entry.name === 'node_modules' || entry.name === 'dist') {
+        continue;
+      }
+      const fullPath = path.join(dirOrFilePath, entry.name);
+      if (entry.isDirectory()) {
+        const subLatest = getLatestSourceMtimeMs(fullPath);
+        if (subLatest > latest) latest = subLatest;
+      } else {
+        const fileStat = fs.statSync(fullPath);
+        if (fileStat.mtimeMs > latest) latest = fileStat.mtimeMs;
+      }
+    }
+    return latest;
+  } catch {
+    return 0;
+  }
+}
+
 async function startServer() {
   const isProduction =
     process.env.NODE_ENV === 'production' || process.env.PORT === 'passenger';
   const httpServer = http.createServer(app);
+  const distPath = path.resolve(process.cwd(), 'dist');
+  const distIndexFile = path.join(distPath, 'index.html');
+
+  const distStaticMiddleware = express.static(distPath, {
+    maxAge: '1y',
+    immutable: true,
+    setHeaders: (res, filePath) => {
+      if (
+        filePath.endsWith('.html') ||
+        filePath.endsWith('manifest.json') ||
+        filePath.endsWith('manifest.webmanifest') ||
+        filePath.endsWith('sw.js') ||
+        filePath.endsWith('registerSW.js')
+      ) {
+        res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      }
+    },
+  });
 
   if (!isProduction) {
+    let lastFreshCheckAt = 0;
+    let cachedDistFresh = false;
+    const isDistBuildFresh = (): boolean => {
+      const now = Date.now();
+      if (now - lastFreshCheckAt < 2000) {
+        return cachedDistFresh;
+      }
+      lastFreshCheckAt = now;
+      try {
+        if (!fs.existsSync(distIndexFile)) {
+          cachedDistFresh = false;
+          return false;
+        }
+        const distMtime = fs.statSync(distIndexFile).mtimeMs;
+        const srcLatest = Math.max(
+          getLatestSourceMtimeMs(path.resolve(process.cwd(), 'src')),
+          getLatestSourceMtimeMs(path.resolve(process.cwd(), 'index.html')),
+          getLatestSourceMtimeMs(path.resolve(process.cwd(), 'vite.config.ts'))
+        );
+        cachedDistFresh = distMtime + 1000 >= srcLatest;
+        return cachedDistFresh;
+      } catch {
+        cachedDistFresh = false;
+        return false;
+      }
+    };
+
+    // When dist/ is freshly built and up-to-date with src/, serve minified pre-bundled dist/ assets directly for instant 0ms page loads
+    app.use((req, res, next) => {
+      if (
+        req.path.startsWith('/api/') ||
+        req.path.startsWith('/functions/') ||
+        req.path.startsWith('/.netlify/') ||
+        !isDistBuildFresh()
+      ) {
+        return next();
+      }
+      return distStaticMiddleware(req, res, () => {
+        if (
+          (req.method === 'GET' || req.method === 'HEAD') &&
+          !req.path.startsWith('/src/') &&
+          !req.path.startsWith('/@') &&
+          !req.path.startsWith('/node_modules/') &&
+          !path.extname(req.path)
+        ) {
+          res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+          return res.sendFile(distIndexFile);
+        }
+        return next();
+      });
+    });
+
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -4892,31 +5021,12 @@ export class ErrorOverlay extends HTMLElement {}
 `);
     });
     app.use(vite.middlewares);
-    console.log('[Dev Mode] Vite middlewares mounted to Express (HMR WebSocket disabled).');
+    console.log('[Dev Mode] Fast dist/ bundle accelerator + Vite middlewares mounted (HMR WebSocket disabled).');
   } else {
-    const distPath = path.resolve(process.cwd(), 'dist');
-    app.use(
-      express.static(distPath, {
-        maxAge: '1y',
-        immutable: true,
-        setHeaders: (res, filePath) => {
-          if (
-            filePath.endsWith('.html') ||
-            filePath.endsWith('manifest.json') ||
-            filePath.endsWith('manifest.webmanifest') ||
-            filePath.endsWith('sw.js') ||
-            filePath.endsWith('registerSW.js')
-          ) {
-            res.setHeader('Cache-Control', 'no-cache, must-revalidate');
-          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
-            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-          }
-        },
-      })
-    );
+    app.use(distStaticMiddleware);
     app.get('*', (_req, res) => {
       res.setHeader('Cache-Control', 'no-cache, must-revalidate');
-      res.sendFile(path.resolve(distPath, 'index.html'));
+      res.sendFile(distIndexFile);
     });
     console.log('[Production Mode] Compressed static dist served with immutable asset caching.');
   }

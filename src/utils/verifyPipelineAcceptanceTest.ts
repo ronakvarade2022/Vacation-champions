@@ -25,7 +25,7 @@ export async function runPipelineAcceptanceTestSuite(): Promise<AcceptanceTestRe
     await setDoc(docRef, {
       ...ch1,
       approvalStatus: 'approved',
-      textbookReference: 'Balbharati English Standard 1 (103050004.pdf)',
+      textbookReference: 'English Balbharati Standard 1 (103050001.pdf)',
       updatedAt: new Date().toISOString(),
     });
 

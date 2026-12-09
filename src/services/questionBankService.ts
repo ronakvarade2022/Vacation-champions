@@ -97,6 +97,9 @@ export function checkQuestionDuplicate(
 
 // Master Partitioned Store by Class
 const CLASS_PARTITIONS: Record<ClassLevel, QuizQuestion[]> = {
+  'Nursery': [],
+  'LKG': [],
+  'UKG': [],
   'Class 1': [],
   'Class 2': [...CLASS_2_QUESTIONS],
   'Class 3': [...CLASS_3_QUESTIONS],
@@ -529,6 +532,9 @@ export interface QuestionBankAnalytics {
 
 export function computeQuestionBankAnalytics(questions: QuizQuestion[]): QuestionBankAnalytics {
   const classCounts: Record<ClassLevel, number> = {
+    'Nursery': 0,
+    'LKG': 0,
+    'UKG': 0,
     'Class 1': 0,
     'Class 2': 0, 'Class 3': 0, 'Class 4': 0, 'Class 5': 0,
     'Class 6': 0, 'Class 7': 0, 'Class 8': 0,

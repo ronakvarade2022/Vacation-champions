@@ -62,6 +62,7 @@ import {
 } from '../utils/subscriptionDateUtils';
 import {
   buildBoardClassKey,
+  isKgClassLevel,
   normalizeBoardValue,
   normalizeClassLevelValue,
   parseBoardClassKey,
@@ -1087,7 +1088,7 @@ export async function saveStudentProfileToFirestore(student: StudentProfile & { 
     const resolvedWorkspaceBoard = normalizeBoardValue(
       student.activeWorkspaceBoard || student.board || 'Maharashtra'
     );
-    const resolvedWorkspaceClass =
+    const rawWorkspaceClass =
       normalizeClassLevelValue(student.activeWorkspaceClassLevel || student.classLevel) || 'Class 1';
     const resolvedPrimaryBoard =
       existingPrimaryBoard ||
@@ -1095,7 +1096,13 @@ export async function saveStudentProfileToFirestore(student: StudentProfile & { 
     const resolvedPrimaryClass =
       existingPrimaryClass ||
       normalizeClassLevelValue(student.primaryClassLevel) ||
-      resolvedWorkspaceClass;
+      rawWorkspaceClass;
+    const isTeacherAccount = student.accountRole === 'teacher';
+    const resolvedWorkspaceClass =
+      !isTeacherAccount && (isKgClassLevel(resolvedPrimaryClass) || isKgClassLevel(rawWorkspaceClass))
+        ? resolvedPrimaryClass
+        : rawWorkspaceClass;
+    const resolvedEducationCategory = isKgClassLevel(resolvedPrimaryClass) ? 'KG' : 'SCHOOL';
 
     // Ensure top-level board & classLevel satisfy firestore.rules allow create / allow update
     const workspaceCompositeKey = buildBoardClassKey(resolvedWorkspaceBoard, resolvedWorkspaceClass);
@@ -1141,6 +1148,7 @@ export async function saveStudentProfileToFirestore(student: StudentProfile & { 
         ...safeStudentFields,
         board: ruleSafeBoard,
         classLevel: ruleSafeClass,
+        educationCategory: resolvedEducationCategory,
         activeWorkspaceBoard: resolvedWorkspaceBoard,
         activeWorkspaceClassLevel: resolvedWorkspaceClass,
         accountRole: student.accountRole || 'student',
@@ -1829,27 +1837,36 @@ export async function switchStudentActiveClassInFirestore(
       normalizeClassLevelValue(existingData?.primaryClassLevel) ||
       normalizeClassLevelValue(existingData?.classLevel) ||
       targetClass;
+    const normalizedTargetClass = normalizeClassLevelValue(targetClass) || primaryClass;
+    const isTeacherAccount = existingData?.accountRole === 'teacher';
+    if (
+      !isTeacherAccount &&
+      (isKgClassLevel(primaryClass) || isKgClassLevel(normalizedTargetClass)) &&
+      normalizedTargetClass !== primaryClass
+    ) {
+      return { success: false };
+    }
     const paidKeys: string[] = Array.isArray(existingData?.activatedClassKeys)
       ? existingData.activatedClassKeys
       : [];
     const paidClasses: string[] = Array.isArray(existingData?.activatedClasses)
       ? existingData.activatedClasses
       : [];
-    const targetCompositeKey = buildBoardClassKey(resolvedBoard, targetClass);
+    const targetCompositeKey = buildBoardClassKey(resolvedBoard, normalizedTargetClass);
 
     const canUpdateTopLevelBoardClass =
-      (resolvedBoard === primaryBoard && targetClass === primaryClass) ||
+      (resolvedBoard === primaryBoard && normalizedTargetClass === primaryClass) ||
       paidKeys.includes(targetCompositeKey) ||
-      (resolvedBoard === 'Maharashtra' && paidClasses.includes(targetClass));
+      (resolvedBoard === 'Maharashtra' && paidClasses.includes(normalizedTargetClass));
 
     const updatePayload: Record<string, any> = {
       activeWorkspaceBoard: resolvedBoard,
-      activeWorkspaceClassLevel: targetClass,
+      activeWorkspaceClassLevel: normalizedTargetClass,
       lastActiveDate: new Date().toISOString(),
     };
     if (canUpdateTopLevelBoardClass) {
       updatePayload.board = resolvedBoard;
-      updatePayload.classLevel = targetClass;
+      updatePayload.classLevel = normalizedTargetClass;
     }
     if (Array.isArray(studentActivatedClassKeys) && studentActivatedClassKeys.length > 0) {
       updatePayload.studentActivatedClassKeys = studentActivatedClassKeys;
@@ -1889,19 +1906,26 @@ export async function fetchStudentProfileFromFirestore(
     const resolvedBoard = normalizeBoardValue(
       data.activeWorkspaceBoard || data.board || data.primaryBoard || 'Maharashtra'
     );
-    const resolvedClassLevel =
+    const resolvedPrimaryClass =
+      normalizeClassLevelValue(data.primaryClassLevel || data.classLevel) || 'Class 1';
+    const rawWorkspaceClass =
       normalizeClassLevelValue(
         data.activeWorkspaceClassLevel || data.classLevel || data.primaryClassLevel
-      ) || 'Class 1';
+      ) || resolvedPrimaryClass;
+    const isTeacherAccount = data.accountRole === 'teacher';
+    const resolvedClassLevel =
+      !isTeacherAccount && (isKgClassLevel(resolvedPrimaryClass) || isKgClassLevel(rawWorkspaceClass))
+        ? resolvedPrimaryClass
+        : rawWorkspaceClass;
     return {
       ...safeProfile,
       board: resolvedBoard,
       classLevel: resolvedClassLevel,
+      educationCategory: isKgClassLevel(resolvedPrimaryClass) ? 'KG' : 'SCHOOL',
       activeWorkspaceBoard: resolvedBoard,
       activeWorkspaceClassLevel: resolvedClassLevel,
       primaryBoard: normalizeBoardValue(data.primaryBoard || data.board || 'Maharashtra'),
-      primaryClassLevel:
-        normalizeClassLevelValue(data.primaryClassLevel || data.classLevel) || resolvedClassLevel,
+      primaryClassLevel: resolvedPrimaryClass,
       studentActivatedClassKeys: Array.isArray(data.studentActivatedClassKeys)
         ? (data.studentActivatedClassKeys
             .map((k: string) => {

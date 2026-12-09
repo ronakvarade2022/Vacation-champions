@@ -24,6 +24,21 @@ export type SubscriptionPlanId = 'free' | 'basic' | 'premium';
 
 export const ALL_BOARDS: EducationBoard[] = ['Maharashtra', 'CBSE', 'ICSE'];
 
+export const KG_CLASS_LEVELS: ClassLevel[] = ['Nursery', 'LKG', 'UKG'];
+
+export const SCHOOL_CLASS_LEVELS: ClassLevel[] = [
+  'Class 1',
+  'Class 2',
+  'Class 3',
+  'Class 4',
+  'Class 5',
+  'Class 6',
+  'Class 7',
+  'Class 8',
+  'Class 9',
+  'Class 10',
+];
+
 export const ALL_CLASS_LEVELS: ClassLevel[] = [
   'Class 1',
   'Class 2',
@@ -35,6 +50,11 @@ export const ALL_CLASS_LEVELS: ClassLevel[] = [
   'Class 8',
   'Class 9',
   'Class 10',
+];
+
+export const ALL_KG_AND_SCHOOL_CLASS_LEVELS: ClassLevel[] = [
+  ...KG_CLASS_LEVELS,
+  ...SCHOOL_CLASS_LEVELS,
 ];
 
 export const FREE_ALLOWED_SUBJECTS: SubjectName[] = [
@@ -92,7 +112,32 @@ export function getBoardShortLabel(board?: EducationBoard | string | null): stri
   return 'Maharashtra';
 }
 
+export function isKgClassLevel(classLevel?: ClassLevel | string | null): boolean {
+  const norm = normalizeClassLevelValue(classLevel);
+  return norm === 'Nursery' || norm === 'LKG' || norm === 'UKG';
+}
+
+export function getKgClassDisplayLabel(classLevel?: ClassLevel | string | null): string {
+  const norm = normalizeClassLevelValue(classLevel);
+  if (norm === 'Nursery') return 'Nursery';
+  if (norm === 'LKG') return 'Junior KG (LKG)';
+  if (norm === 'UKG') return 'Senior KG (UKG)';
+  return String(norm || classLevel || 'Class 1');
+}
+
+export function getKgDashboardWelcomeTitle(classLevel?: ClassLevel | string | null): string {
+  const norm = normalizeClassLevelValue(classLevel);
+  if (norm === 'Nursery') return 'Welcome to Nursery';
+  if (norm === 'LKG') return 'Welcome to Junior KG';
+  if (norm === 'UKG') return 'Welcome to Senior KG';
+  return `Welcome to ${norm || 'MyStudyZone'}`;
+}
+
 export function formatStandardOrdinal(classLevel?: ClassLevel | string | null): string {
+  const norm = normalizeClassLevelValue(classLevel);
+  if (norm === 'Nursery') return 'Nursery';
+  if (norm === 'LKG') return 'Junior KG (LKG)';
+  if (norm === 'UKG') return 'Senior KG (UKG)';
   const num = parseInt(String(classLevel || 'Class 1').replace('Class ', ''), 10) || 1;
   if (num === 1) return '1st';
   if (num === 2) return '2nd';
@@ -102,6 +147,31 @@ export function formatStandardOrdinal(classLevel?: ClassLevel | string | null): 
 
 export function normalizeClassLevelValue(raw?: string | null): ClassLevel | null {
   const str = String(raw || '').trim();
+  if (!str) return null;
+  const upper = str.toUpperCase();
+  if (upper === 'NURSERY' || upper === 'KG-NURSERY' || upper === 'PRE-KG' || upper === 'PLAYGROUP / NURSERY') {
+    return 'Nursery';
+  }
+  if (
+    upper === 'LKG' ||
+    upper === 'JUNIOR KG' ||
+    upper === 'JUNIOR KG (LKG)' ||
+    upper === 'JR KG' ||
+    upper === 'JR. KG' ||
+    upper === 'LOWER KG'
+  ) {
+    return 'LKG';
+  }
+  if (
+    upper === 'UKG' ||
+    upper === 'SENIOR KG' ||
+    upper === 'SENIOR KG (UKG)' ||
+    upper === 'SR KG' ||
+    upper === 'SR. KG' ||
+    upper === 'UPPER KG'
+  ) {
+    return 'UKG';
+  }
   const match = /^(?:Class\s*)?(\d{1,2})(?:st|nd|rd|th)?$/i.exec(str);
   if (!match) return null;
   const num = parseInt(match[1], 10);
@@ -667,6 +737,49 @@ export function getBoardClassSubscriptionInfo(
   const baseFreeClass = getPrimaryBaseClass(student);
   const isBasePair = b === baseFreeBoard && normalizedTarget === baseFreeClass;
 
+  // Strict Kindergarten (KG) Class-Wise Isolation:
+  // A KG student (Nursery, LKG, UKG) has access ONLY to their single registered KG class.
+  // Nursery students cannot access LKG/UKG; LKG students cannot access Nursery/UKG; UKG students cannot access Nursery/LKG.
+  const studentIsKg =
+    student.accountRole !== 'teacher' &&
+    (isKgClassLevel(baseFreeClass) || isKgClassLevel(student.classLevel));
+  if (studentIsKg && normalizedTarget !== baseFreeClass) {
+    return {
+      board: b,
+      boardClassKey,
+      classLevel: normalizedTarget,
+      status: 'LOCKED',
+      isPaidActive: false,
+      isFreeBase: false,
+      isExpired: false,
+      isLocked: true,
+      isAccessible: false,
+      isExpiringToday: false,
+      purchasedDisplay: 'Restricted (KG Class Isolation)',
+      expiryDisplay: `Restricted to ${getKgClassDisplayLabel(baseFreeClass)}`,
+      daysRemaining: null,
+      daysRemainingDisplay: `Only ${getKgClassDisplayLabel(baseFreeClass)} Accessible`,
+    };
+  }
+  if (!studentIsKg && student.accountRole !== 'teacher' && isKgClassLevel(normalizedTarget) && normalizedTarget !== baseFreeClass) {
+    return {
+      board: b,
+      boardClassKey,
+      classLevel: normalizedTarget,
+      status: 'LOCKED',
+      isPaidActive: false,
+      isFreeBase: false,
+      isExpired: false,
+      isLocked: true,
+      isAccessible: false,
+      isExpiringToday: false,
+      purchasedDisplay: 'Restricted (KG Section)',
+      expiryDisplay: 'Separate KG Registration Required',
+      daysRemaining: null,
+      daysRemainingDisplay: 'Locked (KG Class Isolation)',
+    };
+  }
+
   if (record && (record.plan === 'premium' || record.plan === 'basic')) {
     const validity = evaluateSubscriptionValidity(
       record.plan,
@@ -851,7 +964,7 @@ export function normalizeClassSubscriptions(
     ? normalizeBoardValue(targetBoard)
     : normalizeBoardValue(student?.board || 'Maharashtra');
   const result = {} as Record<ClassLevel, ClassSubscriptionInfo>;
-  for (const cls of ALL_CLASS_LEVELS) {
+  for (const cls of ALL_KG_AND_SCHOOL_CLASS_LEVELS) {
     result[cls] = getBoardClassSubscriptionInfo(student, b, cls, referenceNow);
   }
   return result;
@@ -991,6 +1104,29 @@ export function canSwitchBoardAndClass(
       needsPurchase: true,
       needsRenewal: false,
       reason: 'Please sign in or register first to access boards and classes.',
+    };
+  }
+
+  const baseFreeClass = getPrimaryBaseClass(student);
+  const studentIsKg =
+    student.accountRole !== 'teacher' &&
+    (isKgClassLevel(baseFreeClass) || isKgClassLevel(student.classLevel));
+  if (studentIsKg && normalizedTarget !== baseFreeClass) {
+    return {
+      allowed: false,
+      status: 'LOCKED',
+      needsPurchase: false,
+      needsRenewal: false,
+      reason: `Kindergarten class isolation active: Your account is registered for ${getKgClassDisplayLabel(baseFreeClass)} only and cannot access ${getKgClassDisplayLabel(normalizedTarget)}.`,
+    };
+  }
+  if (studentIsKg && normalizedTarget === baseFreeClass) {
+    return {
+      allowed: true,
+      status: 'ACTIVE_FREE',
+      needsPurchase: false,
+      needsRenewal: false,
+      reason: '',
     };
   }
 

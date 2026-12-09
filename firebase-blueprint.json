@@ -901,6 +901,44 @@
         "updatedAt": { "type": "string" }
       },
       "required": ["id", "teacherId", "title", "board", "classLevel", "medium", "activityIds", "mode", "createdAt", "updatedAt"]
+    },
+    "KgPictureLibraryItem": {
+      "title": "KgPictureLibraryItem",
+      "description": "Admin-managed Kindergarten Central Educational Picture Library item (Zero-PII).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "word": { "type": "string" },
+        "ageTags": { "type": "array", "items": { "type": "string" } },
+        "approved": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "deleted": { "type": "boolean" },
+        "payload": { "type": "object" },
+        "updatedAt": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "title", "category", "word", "ageTags", "approved", "published", "payload", "updatedAt"]
+    },
+    "KgLearningContentItem": {
+      "title": "KgLearningContentItem",
+      "description": "Admin-managed Kindergarten Flashcard or Visual Lesson override/record (Zero-PII).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "itemType": { "type": "string", "enum": ["flashcard", "lesson", "rhyme", "story", "drawing_template", "puzzle_activity", "practice_question", "assessment_question", "revision_activity", "final_assessment_item", "manifest"] },
+        "kgClass": { "type": "string", "enum": ["Nursery", "LKG", "UKG"] },
+        "subject": { "type": "string", "enum": ["english", "english-phonics", "mathematics", "marathi", "hindi", "environmental-studies", "general-knowledge", "rhymes", "stories", "drawing-colouring", "puzzles-games", "computer-basics", "good-habits", "revision-hub", "final-assessment"] },
+        "title": { "type": "string" },
+        "published": { "type": "boolean" },
+        "deleted": { "type": "boolean" },
+        "payload": { "type": "object" },
+        "hiddenDefaultIds": { "type": "array", "items": { "type": "string" } },
+        "updatedAt": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "itemType", "kgClass", "subject", "title", "published", "updatedAt"]
     }
   },
   "firestore": {
@@ -1079,6 +1117,14 @@
     "/students/{studentId}/teacher_daily_activities/{sessionId}": {
       "schema": { "$ref": "#/entities/TeacherDailyActivitySession" },
       "description": "Isolated Teacher classroom demonstration and group challenge playlists."
+    },
+    "/kg_picture_library/{pictureId}": {
+      "schema": { "$ref": "#/entities/KgPictureLibraryItem" },
+      "description": "Central Kindergarten educational picture library managed by Admin and served when published."
+    },
+    "/kg_learning_content/{itemId}": {
+      "schema": { "$ref": "#/entities/KgLearningContentItem" },
+      "description": "Kindergarten class-specific flashcards and visual lessons managed by Admin."
     }
   }
 }
