@@ -396,11 +396,28 @@ export const KgSubjectLearningWorkspace: React.FC<KgSubjectLearningWorkspaceProp
   }, [kgClass, activeSubject, cmsRevision]);
 
   // TAB 1: LEARN STATE
+  const [selectedTerm, setSelectedTerm] = useState<'All' | 'Term 1' | 'Term 2' | 'Term 3'>('All');
   const [selectedLessonIndex, setSelectedLessonIndex] = useState(0);
+  const [showTeachingGuide, setShowTeachingGuide] = useState(true);
+  const [revealedQaMap, setRevealedQaMap] = useState<Record<string, boolean>>({});
+
+  const filteredLessons = useMemo(() => {
+    if (selectedTerm === 'All') return lessons;
+    return lessons.filter((les) => (les.term || 'Term 1') === selectedTerm);
+  }, [lessons, selectedTerm]);
+
+  useEffect(() => {
+    setSelectedTerm('All');
+    setSelectedLessonIndex(0);
+    setRevealedQaMap({});
+  }, [kgClass, activeSubject]);
+
   useEffect(() => {
     setSelectedLessonIndex(0);
-  }, [kgClass, activeSubject]);
-  const activeLesson = lessons[selectedLessonIndex] || lessons[0] || null;
+    setRevealedQaMap({});
+  }, [selectedTerm]);
+
+  const activeLesson = filteredLessons[selectedLessonIndex] || filteredLessons[0] || null;
 
   // TAB 2: FLASHCARDS STATE
   const [selectedFlashcardCategory, setSelectedFlashcardCategory] = useState<'all' | KgFlashcardCategory>('all');
@@ -722,16 +739,45 @@ export const KgSubjectLearningWorkspace: React.FC<KgSubjectLearningWorkspaceProp
             </div>
           ) : (
             <>
+              {/* Academic Year Term Filter */}
+              <div className="flex flex-wrap items-center gap-2">
+                {(['All', 'Term 1', 'Term 2', 'Term 3'] as const).map((termOption) => {
+                  const termCount =
+                    termOption === 'All'
+                      ? lessons.length
+                      : lessons.filter((l) => (l.term || 'Term 1') === termOption).length;
+                  const isTermActive = selectedTerm === termOption;
+                  return (
+                    <button
+                      key={termOption}
+                      type="button"
+                      onClick={() => setSelectedTerm(termOption)}
+                      className={`min-h-[40px] px-3.5 py-1.5 rounded-2xl text-xs font-black border-2 transition-all cursor-pointer ${
+                        isTermActive
+                          ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-amber-50'
+                      }`}
+                    >
+                      {termOption === 'All' ? 'All Terms' : termOption} ({termCount})
+                    </button>
+                  );
+                })}
+              </div>
+
               {/* Lesson Selector Pills */}
               <div className="flex flex-wrap items-center gap-2.5">
-                {lessons.map((les, idx) => {
+                {filteredLessons.map((les, idx) => {
                   const isCurrent = idx === selectedLessonIndex;
                   const isDone = subjectCompletedLessons.includes(les.id);
+                  const termTag = les.term || 'Term 1';
                   return (
                     <button
                       key={les.id}
                       type="button"
-                      onClick={() => setSelectedLessonIndex(idx)}
+                      onClick={() => {
+                        setSelectedLessonIndex(idx);
+                        setRevealedQaMap({});
+                      }}
                       className={`min-h-[48px] px-4 py-2 rounded-2xl text-xs sm:text-sm font-black border-2 flex items-center gap-2 transition-all cursor-pointer ${
                         isCurrent
                           ? 'bg-indigo-600 text-white border-indigo-700 shadow-md'
@@ -740,7 +786,14 @@ export const KgSubjectLearningWorkspace: React.FC<KgSubjectLearningWorkspaceProp
                     >
                       <span className="text-lg">{les.heroEmoji}</span>
                       <span>
-                        Lesson {idx + 1}: {les.title}
+                        Ch {idx + 1}: {les.title}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                          isCurrent ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-900'
+                        }`}
+                      >
+                        {termTag}
                       </span>
                       {isDone && (
                         <CheckCircle2
@@ -762,9 +815,15 @@ export const KgSubjectLearningWorkspace: React.FC<KgSubjectLearningWorkspaceProp
                         size="sm"
                       />
                       <div>
-                        <span className="px-2.5 py-0.5 rounded-full bg-white/20 text-white text-[11px] font-black uppercase">
-                          {classDisplay} • {currentSubjectMeta.title}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="px-2.5 py-0.5 rounded-full bg-white/20 text-white text-[11px] font-black uppercase">
+                            {classDisplay} • {currentSubjectMeta.title}
+                          </span>
+                          <span className="px-2.5 py-0.5 rounded-full bg-yellow-300/95 text-slate-950 text-[11px] font-black">
+                            {activeLesson.term || 'Term 1'}
+                            {activeLesson.monthUnit ? ` • ${activeLesson.monthUnit}` : ''}
+                          </span>
+                        </div>
                         <h3 className="text-xl sm:text-3xl font-display font-black mt-1">
                           {activeLesson.title}
                         </h3>
@@ -850,6 +909,197 @@ export const KgSubjectLearningWorkspace: React.FC<KgSubjectLearningWorkspaceProp
                         );
                       })}
                     </div>
+
+                    {/* Complete 12-Part Chapter Teaching Guide, Worksheet & Quick Q&A */}
+                    {activeLesson.teachingGuide && (
+                      <div className="rounded-3xl border-2 border-indigo-200 bg-indigo-50/40 overflow-hidden">
+                        <div className="px-4 sm:px-5 py-3.5 bg-indigo-100/70 border-b border-indigo-200 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <BookOpen className="w-5 h-5 text-indigo-700" />
+                            <h4 className="text-sm sm:text-base font-display font-black text-indigo-950">
+                              Teacher &amp; Parent Chapter Teaching Guide + Worksheet
+                            </h4>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void kgAudioService.playPronunciation(
+                                  `${activeLesson.teachingGuide?.introduction || ''} ${activeLesson.teachingGuide?.teachingExplanation || ''}`,
+                                  {
+                                    lang: activeLesson.audioLang || activeAudioLang,
+                                    callbacks: { onError: (reason) => setAudioNotice(reason) },
+                                  }
+                                )
+                              }
+                              className="px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-600 hover:text-white text-indigo-900 border border-indigo-300 text-xs font-black inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                            >
+                              <Volume2 className="w-3.5 h-3.5" />
+                              <span>Listen Guide</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setShowTeachingGuide((prev) => !prev)}
+                              className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-black cursor-pointer"
+                            >
+                              {showTeachingGuide ? 'Hide Guide' : 'Show Guide'}
+                            </button>
+                          </div>
+                        </div>
+
+                        {showTeachingGuide && (
+                          <div className="p-4 sm:p-5 space-y-4 text-xs sm:text-sm text-slate-800">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                              <div className="p-4 rounded-2xl bg-white border border-indigo-100 space-y-2">
+                                <h5 className="font-black text-indigo-950">
+                                  1. Chapter Introduction &amp; Learning Objectives
+                                </h5>
+                                <p className="font-semibold text-slate-700 leading-relaxed">
+                                  {activeLesson.teachingGuide.introduction}
+                                </p>
+                                <ul className="list-disc pl-5 space-y-1 text-slate-700 font-semibold">
+                                  {activeLesson.teachingGuide.learningObjectives.map((obj, idx) => (
+                                    <li key={idx}>{obj}</li>
+                                  ))}
+                                </ul>
+                              </div>
+
+                              <div className="p-4 rounded-2xl bg-white border border-sky-100 space-y-2">
+                                <h5 className="font-black text-sky-950">
+                                  2. Step-by-Step Teaching Explanation
+                                </h5>
+                                <p className="font-semibold text-slate-700 leading-relaxed">
+                                  {activeLesson.teachingGuide.teachingExplanation}
+                                </p>
+                                <div className="pt-1">
+                                  <span className="font-black text-sky-900">Key Concepts:</span>
+                                  <div className="flex flex-wrap gap-1.5 mt-1.5">
+                                    {activeLesson.teachingGuide.keyConcepts.map((kc, idx) => (
+                                      <span
+                                        key={idx}
+                                        className="px-2.5 py-1 rounded-xl bg-sky-50 border border-sky-200 text-sky-950 text-xs font-bold"
+                                      >
+                                        {kc}
+                                      </span>
+                                    ))}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                              <div className="p-3.5 rounded-2xl bg-white border border-emerald-100 space-y-1.5">
+                                <h5 className="font-black text-emerald-900">
+                                  3. Everyday Life Examples
+                                </h5>
+                                <ul className="list-disc pl-4 space-y-1 text-slate-700 font-semibold text-xs">
+                                  {activeLesson.teachingGuide.everydayExamples.map((ex, idx) => (
+                                    <li key={idx}>{ex}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                              <div className="p-3.5 rounded-2xl bg-white border border-amber-100 space-y-1.5">
+                                <h5 className="font-black text-amber-950">
+                                  4. Guided Parent / Teacher Activities
+                                </h5>
+                                <ul className="list-disc pl-4 space-y-1 text-slate-700 font-semibold text-xs">
+                                  {activeLesson.teachingGuide.teacherGuidedActivities.map((act, idx) => (
+                                    <li key={idx}>{act}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                              <div className="p-3.5 rounded-2xl bg-white border border-purple-100 space-y-1.5">
+                                <h5 className="font-black text-purple-950">
+                                  5. Independent Practice &amp; Revision
+                                </h5>
+                                <ul className="list-disc pl-4 space-y-1 text-slate-700 font-semibold text-xs">
+                                  {activeLesson.teachingGuide.independentExercises.map((ex, idx) => (
+                                    <li key={idx}>{ex}</li>
+                                  ))}
+                                  {activeLesson.teachingGuide.revisionPoints.map((rp, idx) => (
+                                    <li key={`rp-${idx}`} className="text-purple-900">
+                                      ★ {rp}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            </div>
+
+                            {/* Structured Practice Worksheet */}
+                            <div className="p-4 rounded-2xl bg-amber-50/90 border border-amber-200 space-y-2">
+                              <h5 className="font-black text-amber-950">
+                                📝 {activeLesson.teachingGuide.worksheet.title}
+                              </h5>
+                              <p className="text-xs font-semibold text-amber-900">
+                                {activeLesson.teachingGuide.worksheet.instructions}
+                              </p>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                {activeLesson.teachingGuide.worksheet.items.map((itemText, idx) => (
+                                  <div
+                                    key={idx}
+                                    className="p-3 rounded-xl bg-white border border-amber-200/80"
+                                  >
+                                    <div className="font-black text-slate-900 text-xs">
+                                      Task {idx + 1}
+                                    </div>
+                                    <div className="text-xs font-semibold text-slate-700 mt-0.5">
+                                      {itemText}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+
+                            {/* Interactive Oral / Quick Q&A Check */}
+                            <div className="p-4 rounded-2xl bg-white border border-indigo-200 space-y-2.5">
+                              <h5 className="font-black text-indigo-950">
+                                💬 Quick Check Questions &amp; Answers
+                              </h5>
+                              <div className="space-y-2">
+                                {activeLesson.teachingGuide.assessmentChecks.map((qa, idx) => {
+                                  const qaKey = `${activeLesson.id}-qa-${idx}`;
+                                  const isRevealed = Boolean(revealedQaMap[qaKey]);
+                                  return (
+                                    <div
+                                      key={qaKey}
+                                      className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                                    >
+                                      <div className="space-y-1">
+                                        <div className="font-black text-slate-900 text-xs sm:text-sm">
+                                          Q{idx + 1}: {qa.question}
+                                        </div>
+                                        {qa.oralPrompt && (
+                                          <div className="text-[11px] font-bold text-indigo-700">
+                                            🗣️ Tip: {qa.oralPrompt}
+                                          </div>
+                                        )}
+                                        {isRevealed && (
+                                          <div className="text-xs font-bold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 inline-block">
+                                            Answer: {qa.answer}
+                                          </div>
+                                        )}
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setRevealedQaMap((prev) => ({
+                                            ...prev,
+                                            [qaKey]: !prev[qaKey],
+                                          }))
+                                        }
+                                        className="shrink-0 px-3 py-1.5 rounded-xl bg-indigo-100 hover:bg-indigo-200 text-indigo-950 text-xs font-black cursor-pointer"
+                                      >
+                                        {isRevealed ? 'Hide Answer' : 'Show Answer'}
+                                      </button>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {/* Explicit Manual Lesson Completion Control (Never falsely auto-marked) */}
                     <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100">

@@ -31,10 +31,39 @@ export interface KgVisualLessonCard {
   phoneticHint?: string;
 }
 
+export interface KgWorksheetTask {
+  title: string;
+  instructions: string;
+  items: string[];
+}
+
+export interface KgChapterQaCheck {
+  question: string;
+  answer: string;
+  oralPrompt?: string;
+}
+
+export interface KgChapterTeachingGuide {
+  term: 'Term 1' | 'Term 2' | 'Term 3';
+  monthUnit: string;
+  introduction: string;
+  learningObjectives: string[];
+  teachingExplanation: string;
+  keyConcepts: string[];
+  everydayExamples: string[];
+  teacherGuidedActivities: string[];
+  independentExercises: string[];
+  worksheet: KgWorksheetTask;
+  revisionPoints: string[];
+  assessmentChecks: KgChapterQaCheck[];
+}
+
 export interface KgLessonItem {
   id: string;
   kgClass: KgClassLevel;
   subject: KgSubjectId;
+  term?: 'Term 1' | 'Term 2' | 'Term 3';
+  monthUnit?: string;
   title: string;
   subtitle: string;
   objective: string;
@@ -44,6 +73,7 @@ export interface KgLessonItem {
   audioLang?: 'en-IN' | 'mr-IN' | 'hi-IN';
   customAudioUrl?: string;
   cards: KgVisualLessonCard[];
+  teachingGuide?: KgChapterTeachingGuide;
   published: boolean;
   orderIndex: number;
 }

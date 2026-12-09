@@ -73,6 +73,34 @@ import {
   KG_EXPANSION_LESSONS,
   getExpansionQuestions,
 } from '../data/kg/kgFullYearExpansionData';
+import {
+  KG_NURSERY_FULL_YEAR_FLASHCARDS,
+  KG_NURSERY_FULL_YEAR_LESSONS,
+  KG_NURSERY_FULL_YEAR_QUESTIONS,
+} from '../data/kg/kgNurseryFullYearData';
+import {
+  KG_LKG_FULL_YEAR_FLASHCARDS,
+  KG_LKG_FULL_YEAR_LESSONS,
+  KG_LKG_FULL_YEAR_QUESTIONS,
+} from '../data/kg/kgLkgFullYearPart2Data';
+import {
+  KG_UKG_FULL_YEAR_FLASHCARDS,
+  KG_UKG_FULL_YEAR_LESSONS,
+  KG_UKG_FULL_YEAR_QUESTIONS,
+} from '../data/kg/kgUkgFullYearPart2Data';
+import { ensureLessonHasTeachingGuide } from '../data/kg/kgChapterTeachingGuides';
+import {
+  KG_EXPANSION_RHYMES_V2,
+  KG_EXPANSION_STORIES_V2,
+} from '../data/kg/kgPhase5MediaRhymesStoriesData';
+import {
+  KG_EXPANSION_DRAWING_TEMPLATES_V2,
+  KG_EXPANSION_PUZZLES_V2,
+} from '../data/kg/kgPhase5MediaDrawingPuzzlesData';
+import {
+  KG_EXPANSION_FINAL_ASSESSMENTS_V2,
+  KG_EXPANSION_REVISION_ACTIVITIES_V2,
+} from '../data/kg/kgPhase6RevisionAssessmentExpansionData';
 import type { KgClassLevel } from '../types';
 
 export const KG_CMS_PICTURES_STORAGE_KEY = 'msz_kg_cms_pictures_v1';
@@ -288,6 +316,9 @@ export function getAllMergedKgFlashcards(includeUnpublished = false): KgFlashcar
     ...KG_PHASE4_COMPUTER_FLASHCARDS,
     ...KG_PHASE5_GOOD_HABITS_FLASHCARDS,
     ...KG_EXPANSION_FLASHCARDS,
+    ...KG_NURSERY_FULL_YEAR_FLASHCARDS,
+    ...KG_LKG_FULL_YEAR_FLASHCARDS,
+    ...KG_UKG_FULL_YEAR_FLASHCARDS,
   ]) {
     mergedMap.set(baseCard.id, {
       ...baseCard,
@@ -336,10 +367,14 @@ export function getAllMergedKgLessons(includeUnpublished = false): KgLessonItem[
     ...KG_PHASE4_COMPUTER_LESSONS,
     ...KG_PHASE5_GOOD_HABITS_LESSONS,
     ...KG_EXPANSION_LESSONS,
+    ...KG_NURSERY_FULL_YEAR_LESSONS,
+    ...KG_LKG_FULL_YEAR_LESSONS,
+    ...KG_UKG_FULL_YEAR_LESSONS,
   ]) {
-    mergedMap.set(baseLesson.id, {
-      ...baseLesson,
-      published: unpublishedSet.has(baseLesson.id) ? false : baseLesson.published,
+    const enriched = ensureLessonHasTeachingGuide(baseLesson);
+    mergedMap.set(enriched.id, {
+      ...enriched,
+      published: unpublishedSet.has(enriched.id) ? false : enriched.published,
     });
   }
 
@@ -349,7 +384,7 @@ export function getAllMergedKgLessons(includeUnpublished = false): KgLessonItem[
       mergedMap.delete(rec.id);
       continue;
     }
-    const lessonPayload = rec.payload as KgLessonItem;
+    const lessonPayload = ensureLessonHasTeachingGuide(rec.payload as KgLessonItem);
     mergedMap.set(rec.id, {
       ...lessonPayload,
       id: rec.id,
@@ -377,7 +412,7 @@ export function getAllMergedKgRhymes(includeUnpublished = false): KgRhymeItem[] 
   const unpublishedSet = new Set(readUnpublishedDefaultIds());
   const mergedMap = new Map<string, KgRhymeItem>();
 
-  for (const baseRhyme of KG_PHASE3_RHYMES) {
+  for (const baseRhyme of [...KG_PHASE3_RHYMES, ...KG_EXPANSION_RHYMES_V2]) {
     mergedMap.set(baseRhyme.id, {
       ...baseRhyme,
       published: unpublishedSet.has(baseRhyme.id) ? false : baseRhyme.published,
@@ -418,7 +453,7 @@ export function getAllMergedKgStories(includeUnpublished = false): KgPictureStor
   const unpublishedSet = new Set(readUnpublishedDefaultIds());
   const mergedMap = new Map<string, KgPictureStoryItem>();
 
-  for (const baseStory of KG_PHASE3_STORIES) {
+  for (const baseStory of [...KG_PHASE3_STORIES, ...KG_EXPANSION_STORIES_V2]) {
     mergedMap.set(baseStory.id, {
       ...baseStory,
       published: unpublishedSet.has(baseStory.id) ? false : baseStory.published,
@@ -461,7 +496,10 @@ export function getAllMergedKgDrawingTemplates(
   const unpublishedSet = new Set(readUnpublishedDefaultIds());
   const mergedMap = new Map<string, KgDrawingTemplateItem>();
 
-  for (const baseTemplate of KG_PHASE4_DRAWING_TEMPLATES) {
+  for (const baseTemplate of [
+    ...KG_PHASE4_DRAWING_TEMPLATES,
+    ...KG_EXPANSION_DRAWING_TEMPLATES_V2,
+  ]) {
     mergedMap.set(baseTemplate.id, {
       ...baseTemplate,
       published: unpublishedSet.has(baseTemplate.id) ? false : baseTemplate.published,
@@ -503,7 +541,7 @@ export function getAllMergedKgPuzzleActivities(
   const unpublishedSet = new Set(readUnpublishedDefaultIds());
   const mergedMap = new Map<string, KgPuzzleActivityItem>();
 
-  for (const basePuzzle of KG_PHASE4_PUZZLE_ACTIVITIES) {
+  for (const basePuzzle of [...KG_PHASE4_PUZZLE_ACTIVITIES, ...KG_EXPANSION_PUZZLES_V2]) {
     mergedMap.set(basePuzzle.id, {
       ...basePuzzle,
       published: unpublishedSet.has(basePuzzle.id) ? false : basePuzzle.published,
@@ -570,6 +608,11 @@ function collectBuiltInQuestions(): KgManagedQuestionItem[] {
       );
     }
   }
+  all.push(
+    ...KG_NURSERY_FULL_YEAR_QUESTIONS,
+    ...KG_LKG_FULL_YEAR_QUESTIONS,
+    ...KG_UKG_FULL_YEAR_QUESTIONS
+  );
   return all.map((q) => ({ ...q, published: true }));
 }
 
@@ -631,7 +674,10 @@ export function getAllMergedKgRevisionActivities(
   const unpublishedSet = new Set(readUnpublishedDefaultIds());
   const mergedMap = new Map<string, KgRevisionActivityItem>();
 
-  for (const baseItem of KG_PHASE5_REVISION_ACTIVITIES) {
+  for (const baseItem of [
+    ...KG_PHASE5_REVISION_ACTIVITIES,
+    ...KG_EXPANSION_REVISION_ACTIVITIES_V2,
+  ]) {
     mergedMap.set(baseItem.id, {
       ...baseItem,
       published: unpublishedSet.has(baseItem.id) ? false : baseItem.published,
@@ -674,7 +720,10 @@ export function getAllMergedKgFinalAssessmentItems(
   const unpublishedSet = new Set(readUnpublishedDefaultIds());
   const mergedMap = new Map<string, KgFinalAssessmentItem>();
 
-  for (const baseItem of KG_PHASE5_FINAL_ASSESSMENT_ITEMS) {
+  for (const baseItem of [
+    ...KG_PHASE5_FINAL_ASSESSMENT_ITEMS,
+    ...KG_EXPANSION_FINAL_ASSESSMENTS_V2,
+  ]) {
     mergedMap.set(baseItem.id, {
       ...baseItem,
       published: unpublishedSet.has(baseItem.id) ? false : baseItem.published,
