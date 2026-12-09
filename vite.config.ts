@@ -631,7 +631,9 @@ export default defineConfig(() => {
           ],
           runtimeCaching: [
             {
-              urlPattern: /^\/api\/.*/i,
+              // Never intercept /api/audio/* inside Service Worker — Safari, iPadOS & Smart TV
+              // <audio> HTTP Range (206) streaming breaks when piped through SW fetch() handlers!
+              urlPattern: /^\/api\/(?!audio\/).*/i,
               handler: 'NetworkOnly',
             },
             {

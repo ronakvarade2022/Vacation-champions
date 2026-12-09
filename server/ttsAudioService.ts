@@ -135,14 +135,36 @@ function isLikelyValidMp3Buffer(buf: Buffer): boolean {
   return hasId3 || hasFrameSync;
 }
 
-async function fetchUpstreamMp3Once(text: string, tl: string): Promise<Buffer> {
+const UPSTREAM_TTS_ENDPOINTS: ReadonlyArray<{
+  baseUrl: string;
+  client: string;
+  referer: string;
+}> = [
+  {
+    baseUrl: 'https://translate.google.com/translate_tts',
+    client: 'tw-ob',
+    referer: 'https://translate.google.com/',
+  },
+  {
+    baseUrl: 'https://translate.googleapis.com/translate_tts',
+    client: 'gtx',
+    referer: 'https://translate.google.com/',
+  },
+];
+
+async function fetchUpstreamMp3Once(
+  text: string,
+  tl: string,
+  endpointIndex: number = 0
+): Promise<Buffer> {
+  const endpoint = UPSTREAM_TTS_ENDPOINTS[endpointIndex % UPSTREAM_TTS_ENDPOINTS.length];
   const params = new URLSearchParams({
     ie: 'UTF-8',
-    client: 'tw-ob',
+    client: endpoint.client,
     tl,
     q: text,
   });
-  const url = `https://translate.google.com/translate_tts?${params.toString()}`;
+  const url = `${endpoint.baseUrl}?${params.toString()}`;
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
@@ -155,18 +177,18 @@ async function fetchUpstreamMp3Once(text: string, tl: string): Promise<Buffer> {
         'User-Agent':
           'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
         Accept: 'audio/mpeg, audio/*;q=0.9, */*;q=0.5',
-        Referer: 'https://translate.google.com/',
+        Referer: endpoint.referer,
       },
     });
 
     if (!response.ok) {
-      throw new Error(`Upstream TTS returned HTTP ${response.status}`);
+      throw new Error(`Upstream TTS (${endpoint.client}) returned HTTP ${response.status}`);
     }
 
     const arrayBuf = await response.arrayBuffer();
     const buf = Buffer.from(arrayBuf);
     if (!isLikelyValidMp3Buffer(buf)) {
-      throw new Error(`Upstream TTS returned invalid audio payload (${buf.length} bytes)`);
+      throw new Error(`Upstream TTS (${endpoint.client}) returned invalid audio payload (${buf.length} bytes)`);
     }
     return buf;
   } finally {
@@ -185,15 +207,15 @@ export async function generateMp3Buffer(text: string, tl: string): Promise<{
   }
 
   let lastError: unknown = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < UPSTREAM_TTS_ENDPOINTS.length; attempt++) {
     try {
-      const buf = await fetchUpstreamMp3Once(text, tl);
+      const buf = await fetchUpstreamMp3Once(text, tl, attempt);
       putInCache(cacheKey, buf);
       return { buffer: buf, cacheHit: false };
     } catch (err) {
       lastError = err;
-      if (attempt === 0) {
-        await new Promise((r) => setTimeout(r, 150));
+      if (attempt < UPSTREAM_TTS_ENDPOINTS.length - 1) {
+        await new Promise((r) => setTimeout(r, 120));
       }
     }
   }
@@ -227,6 +249,7 @@ function sendMp3WithRangeSupport(
   res.setHeader('Accept-Ranges', 'bytes');
   res.setHeader('Cache-Control', 'public, max-age=86400');
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   res.setHeader('X-Audio-Cache', cacheHit ? 'HIT' : 'MISS');
 
   const rangeHeader = typeof req.headers.range === 'string' ? req.headers.range.trim() : '';

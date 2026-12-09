@@ -19,6 +19,7 @@ export type { KgRhymePlayMode };
 
 export interface KgAudioPlaybackCallbacks {
   onStart?: () => void;
+  onPlaying?: () => void;
   onComplete?: () => void;
   onError?: (reason: string) => void;
 }
@@ -462,7 +463,9 @@ class KgAudioEngine {
       .filter((s) => s.text.length > 0 || Boolean(s.audioUrl));
 
     const customFullUrl = (options.customFullAudioUrl || '').trim();
-    const rate = typeof options.rate === 'number' ? Math.max(0.6, Math.min(1.5, options.rate)) : 0.86;
+    const defaultSeqRate = universalAudioService.isServerTtsAvailableNow() ? 1.0 : 0.86;
+    const rate =
+      typeof options.rate === 'number' ? Math.max(0.6, Math.min(1.5, options.rate)) : defaultSeqRate;
 
     if (!customFullUrl && cleanSegments.length === 0) {
       options.onStateChange?.('stopped');
@@ -709,9 +712,21 @@ class KgAudioEngine {
     this.stopAll();
     const seq = this.playbackSequenceId;
     const customUrl = (options?.customAudioUrl || '').trim();
-    const cleanText = (text || '').trim();
+    // Strip phonetic IPA slash wrappers (e.g. /æ/) if present so TTS pronounces natural words cleanly
+    const cleanText = (text || '')
+      .replace(/\/[^/\s]{1,8}\//g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
     const lang: KgAudioLang = options?.lang || 'en-IN';
-    const rate = typeof options?.rate === 'number' ? Math.max(0.6, Math.min(1.5, options.rate)) : 0.85;
+    const defaultPronRate = universalAudioService.isServerTtsAvailableNow() ? 1.0 : 0.85;
+    const rate =
+      typeof options?.rate === 'number' ? Math.max(0.6, Math.min(1.5, options.rate)) : defaultPronRate;
+
+    // If app master volume was accidentally muted in a prior session and user explicitly taps Hear/Listen,
+    // restore audible volume automatically so Smart TV / desktop playback is never silently muted.
+    if (globalAudioCoordinator.isMuted()) {
+      globalAudioCoordinator.setMuted(false);
+    }
 
     this.lastRequest = {
       text: cleanText,
@@ -742,6 +757,7 @@ class KgAudioEngine {
       });
       if (loaded.started && loaded.audio && seq === this.playbackSequenceId) {
         this.activeHtmlAudio = loaded.audio;
+        options?.callbacks?.onPlaying?.();
         return { started: true, mode: 'custom-audio' };
       }
       if (seq !== this.playbackSequenceId) {
@@ -766,6 +782,8 @@ class KgAudioEngine {
 
     try {
       options?.callbacks?.onStart?.();
+      let notifiedPlaying = false;
+      let notifiedWarning = false;
       const started = await speechService.speakSimpleText(cleanText, lang, {
         rate,
         // allowConcurrentMusic: false lets KG alphabet/phonics/Maths/English/Hindi/Marathi use Priority 1B Universal MP3!
@@ -773,6 +791,14 @@ class KgAudioEngine {
         skipGlobalClaim: true,
         onState: (info) => {
           if (seq !== this.playbackSequenceId) return;
+          if (info.status === 'playing' && !info.loading && !notifiedPlaying) {
+            notifiedPlaying = true;
+            options?.callbacks?.onPlaying?.();
+          }
+          if (info.playbackSource === 'guided-reader' && info.warning && !notifiedWarning) {
+            notifiedWarning = true;
+            options?.callbacks?.onError?.(info.warning);
+          }
           if (info.status === 'completed') {
             options?.callbacks?.onComplete?.();
           } else if (info.error) {

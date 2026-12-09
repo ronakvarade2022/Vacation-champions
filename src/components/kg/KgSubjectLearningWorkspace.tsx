@@ -454,6 +454,8 @@ export const KgSubjectLearningWorkspace: React.FC<KgSubjectLearningWorkspaceProp
 
   // TAB 3: LISTEN AUDIO STATUS STATE
   const [activeListenId, setActiveListenId] = useState<string | null>(null);
+  const [activeCardAudioKey, setActiveCardAudioKey] = useState<string | null>(null);
+  const [activeCardAudioStatus, setActiveCardAudioStatus] = useState<'idle' | 'loading' | 'playing'>('idle');
   const [audioNotice, setAudioNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -836,17 +838,41 @@ export const KgSubjectLearningWorkspace: React.FC<KgSubjectLearningWorkspaceProp
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          const lessonKey = `lesson-banner-${activeLesson.id}`;
+                          setAudioNotice(null);
+                          setActiveCardAudioKey(lessonKey);
+                          setActiveCardAudioStatus('loading');
                           void kgAudioService.playPronunciation(activeLesson.audioNarration, {
                             lang: activeLesson.audioLang || activeAudioLang,
                             customAudioUrl: activeLesson.customAudioUrl,
-                            callbacks: { onError: (reason) => setAudioNotice(reason) },
-                          })
-                        }
+                            callbacks: {
+                              onPlaying: () => {
+                                setActiveCardAudioKey(lessonKey);
+                                setActiveCardAudioStatus('playing');
+                              },
+                              onComplete: () => {
+                                setActiveCardAudioKey((prev) => (prev === lessonKey ? null : prev));
+                                setActiveCardAudioStatus('idle');
+                              },
+                              onError: (reason) => {
+                                setActiveCardAudioKey((prev) => (prev === lessonKey ? null : prev));
+                                setActiveCardAudioStatus('idle');
+                                setAudioNotice(reason);
+                              },
+                            },
+                          });
+                        }}
                         className="min-h-[48px] px-4 py-2 rounded-2xl bg-yellow-300 hover:bg-yellow-200 text-slate-950 font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-[0_3px_0_#ca8a04] cursor-pointer"
                       >
                         <Volume2 className="w-5 h-5" />
-                        <span>Listen to Lesson</span>
+                        <span>
+                          {activeCardAudioKey === `lesson-banner-${activeLesson.id}` && activeCardAudioStatus === 'loading'
+                            ? 'Loading Audio...'
+                            : activeCardAudioKey === `lesson-banner-${activeLesson.id}` && activeCardAudioStatus === 'playing'
+                            ? 'Playing Lesson...'
+                            : 'Listen to Lesson'}
+                        </span>
                       </button>
                     </div>
                   </div>
@@ -865,21 +891,44 @@ export const KgSubjectLearningWorkspace: React.FC<KgSubjectLearningWorkspaceProp
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                       {activeLesson.cards.map((card, cIdx) => {
+                        const cardKey = `${activeLesson.id}-card-${cIdx}`;
                         const cardPic = getPictureAssetById(card.pictureId, pictureLibrary);
                         const cardLang = card.audioLang || activeLesson.audioLang || activeAudioLang;
+                        const isCardActive = activeCardAudioKey === cardKey && activeCardAudioStatus !== 'idle';
                         return (
                           <button
-                            key={`${activeLesson.id}-card-${cIdx}`}
+                            key={cardKey}
                             type="button"
-                            onClick={() =>
+                            onClick={() => {
+                              setAudioNotice(null);
+                              setActiveCardAudioKey(cardKey);
+                              setActiveCardAudioStatus('loading');
                               void kgAudioService.playPronunciation(card.audioText, {
                                 lang: cardLang,
                                 customAudioUrl: resolvePictureAudioForLang(cardPic, cardLang),
                                 phoneticCue: card.phoneticHint,
-                                callbacks: { onError: (reason) => setAudioNotice(reason) },
-                              })
-                            }
-                            className="group p-4 rounded-3xl bg-gradient-to-b from-white to-sky-50/70 border-2 border-sky-200 hover:border-indigo-400 shadow-xs hover:shadow-md flex flex-col items-center text-center gap-3 transition-all cursor-pointer"
+                                callbacks: {
+                                  onPlaying: () => {
+                                    setActiveCardAudioKey(cardKey);
+                                    setActiveCardAudioStatus('playing');
+                                  },
+                                  onComplete: () => {
+                                    setActiveCardAudioKey((prev) => (prev === cardKey ? null : prev));
+                                    setActiveCardAudioStatus('idle');
+                                  },
+                                  onError: (reason) => {
+                                    setActiveCardAudioKey((prev) => (prev === cardKey ? null : prev));
+                                    setActiveCardAudioStatus('idle');
+                                    setAudioNotice(reason);
+                                  },
+                                },
+                              });
+                            }}
+                            className={`group p-4 rounded-3xl bg-gradient-to-b from-white to-sky-50/70 border-2 shadow-xs hover:shadow-md flex flex-col items-center text-center gap-3 transition-all cursor-pointer ${
+                              isCardActive
+                                ? 'border-indigo-500 ring-2 ring-indigo-300 shadow-md'
+                                : 'border-sky-200 hover:border-indigo-400'
+                            }`}
                           >
                             <KgPictureAssetView
                               asset={cardPic}
@@ -901,9 +950,21 @@ export const KgSubjectLearningWorkspace: React.FC<KgSubjectLearningWorkspaceProp
                                 </div>
                               )}
                             </div>
-                            <span className="px-3 py-1 rounded-full bg-indigo-100 group-hover:bg-indigo-600 group-hover:text-white text-indigo-950 text-[11px] font-black inline-flex items-center gap-1 transition-colors">
+                            <span
+                              className={`px-3 py-1 rounded-full text-[11px] font-black inline-flex items-center gap-1 transition-colors ${
+                                isCardActive
+                                  ? 'bg-indigo-600 text-white'
+                                  : 'bg-indigo-100 group-hover:bg-indigo-600 group-hover:text-white text-indigo-950'
+                              }`}
+                            >
                               <Volume2 className="w-3.5 h-3.5" />
-                              <span>Tap to Hear</span>
+                              <span>
+                                {activeCardAudioKey === cardKey && activeCardAudioStatus === 'loading'
+                                  ? 'Loading...'
+                                  : activeCardAudioKey === cardKey && activeCardAudioStatus === 'playing'
+                                  ? 'Playing...'
+                                  : 'Tap to Hear'}
+                              </span>
                             </span>
                           </button>
                         );

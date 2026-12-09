@@ -623,7 +623,6 @@ class GlobalAudioCoordinator {
 
       try {
         audio.src = cleanUrl;
-        audio.load();
         const playPromise = audio.play();
         if (playPromise && typeof playPromise.then === 'function') {
           playPromise
