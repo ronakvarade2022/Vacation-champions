@@ -250,7 +250,7 @@ export const UniversalExamShell: React.FC<UniversalExamShellProps> = ({
       if (e.key === 'Escape') setShowScreenMenu(false);
     };
     document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('touchstart', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown, { passive: true });
     document.addEventListener('keydown', handleKey);
     return () => {
       document.removeEventListener('mousedown', handlePointerDown);

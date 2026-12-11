@@ -833,7 +833,7 @@ export const ShivajiStoriesView: React.FC<ShivajiStoriesViewProps> = ({
             </div>
 
             {/* Scrollable List of Stories */}
-            <div className="max-h-[560px] overflow-y-auto space-y-2 pr-1 custom-scrollbar">
+            <div className="lg:max-h-[560px] lg:overflow-y-auto space-y-2 lg:pr-1 custom-scrollbar">
               {filteredStories.map(story => {
                 const idx = liveStories.findIndex(s => s.id === story.id);
                 const isSelected = currentStory?.id === story.id;

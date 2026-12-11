@@ -4,6 +4,8 @@ import type { PremiumExtraCourseId } from '../utils/subscriptionAccess';
 
 export const UPLOADED_PREMIUM_COURSES_IMAGE =
   '/assets/aistudio/file_000000009cb4820ba2c534054055aaa8_14792050.png';
+const UPLOADED_PREMIUM_COURSES_IMAGE_WEBP =
+  '/assets/aistudio/file_000000009cb4820ba2c534054055aaa8_14792050.webp';
 
 export type CardArtworkSize = 'xs' | 'sm' | 'md' | 'lg';
 
@@ -104,15 +106,18 @@ export const UploadedExtraCourseIcon: React.FC<UploadedExtraCourseIconProps> = (
         className={`relative w-full aspect-[750/418] rounded-2xl overflow-hidden border-2 ${meta.border} shadow-md bg-gradient-to-br ${meta.bg} select-none ${className}`}
       >
         {!imgFailed ? (
-          <img
-            src={UPLOADED_PREMIUM_COURSES_IMAGE}
-            alt={meta.title}
-            loading="lazy"
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onError={() => setImgFailed(true)}
-            className={`absolute pointer-events-none select-none ${CARD_CROP_CLASSES[courseId]}`}
-          />
+          <picture>
+            <source srcSet={UPLOADED_PREMIUM_COURSES_IMAGE_WEBP} type="image/webp" />
+            <img
+              src={UPLOADED_PREMIUM_COURSES_IMAGE}
+              alt={meta.title}
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              onError={() => setImgFailed(true)}
+              className={`absolute pointer-events-none select-none ${CARD_CROP_CLASSES[courseId]}`}
+            />
+          </picture>
         ) : (
           <div className="w-full h-full flex items-center justify-center text-white font-black text-sm px-3 text-center">
             {meta.title}
@@ -148,15 +153,18 @@ export const UploadedExtraCourseIcon: React.FC<UploadedExtraCourseIconProps> = (
         className={`${SIZE_CLASSES[size]} relative overflow-hidden border-2 border-amber-300 shadow-md bg-gradient-to-br ${meta.bg} group-hover:scale-105 transition-transform`}
       >
         {!imgFailed ? (
-          <img
-            src={UPLOADED_PREMIUM_COURSES_IMAGE}
-            alt={meta.title}
-            loading="lazy"
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onError={() => setImgFailed(true)}
-            className={`absolute pointer-events-none select-none ${ICON_CROP_CLASSES[courseId]}`}
-          />
+          <picture>
+            <source srcSet={UPLOADED_PREMIUM_COURSES_IMAGE_WEBP} type="image/webp" />
+            <img
+              src={UPLOADED_PREMIUM_COURSES_IMAGE}
+              alt={meta.title}
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              onError={() => setImgFailed(true)}
+              className={`absolute pointer-events-none select-none ${ICON_CROP_CLASSES[courseId]}`}
+            />
+          </picture>
         ) : (
           <div className="w-full h-full flex items-center justify-center text-white font-black text-xs">
             {meta.title.slice(0, 3)}

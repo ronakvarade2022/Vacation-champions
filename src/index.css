@@ -5,18 +5,36 @@
     box-sizing: border-box;
   }
 
-  html, body {
-    touch-action: manipulation;
+  html {
     -webkit-text-size-adjust: 100%;
     width: 100%;
-    max-width: 100%;
-    overflow-x: hidden;
+    overflow-x: clip;
+    overflow-y: auto;
+  }
+
+  body {
+    width: 100%;
+    min-height: 100%;
+    overflow-x: clip;
+    overflow-y: visible;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   }
 
   #root {
     width: 100%;
-    max-width: 100%;
-    overflow-x: hidden;
+    min-height: 100%;
+    overflow-x: clip;
+  }
+
+  /* Safe single-root fallback for older Smart TVs / Safari < 16 that lack overflow-x: clip */
+  @supports not (overflow-x: clip) {
+    html {
+      overflow-x: hidden;
+    }
+    body,
+    #root {
+      overflow-x: visible;
+    }
   }
 
   /* Responsive Desktop, Smart TV & Mobile Preview Safe Layout */
@@ -28,11 +46,7 @@
   html.tv-browser-detected #root {
     width: 100%;
     max-width: 100%;
-    overflow-x: hidden;
-  }
-
-  body {
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    overflow-x: clip;
   }
   
   h1, h2, h3, h4, .font-display {
@@ -133,8 +147,30 @@ textarea:focus-visible,
   box-shadow: 0 0 0 5px rgba(15, 41, 82, 0.35) !important;
 }
 
-body, .overflow-y-auto, .overflow-x-auto {
+/* Native touch momentum ONLY on explicit scrollable sub-containers (never on body, which traps iOS/Android scroll) */
+.overflow-y-auto, .overflow-x-auto {
   -webkit-overflow-scrolling: touch;
+}
+
+/* Allow vertical page swipes to pass cleanly through horizontal tab/pill strips without stalling */
+.overflow-x-auto {
+  touch-action: pan-x pan-y;
+  overscroll-behavior-x: contain;
+}
+
+/* Prevent scroll bleed from open modals/drawers into background page */
+[role="dialog"] .overflow-y-auto,
+aside.overflow-y-auto {
+  overscroll-behavior-y: contain;
+}
+
+/* Mobile GPU scroll smoothness: avoid expensive per-frame backdrop-filter readback on sticky/fixed chrome */
+@media (max-width: 768px) {
+  header.sticky,
+  nav.fixed {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
 }
 
 /* Prevent sticky header from eating vertical viewport on landscape Smart TV browsers */

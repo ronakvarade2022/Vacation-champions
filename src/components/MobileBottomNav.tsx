@@ -21,7 +21,7 @@ interface MobileBottomNavProps {
   onOpenAuth: () => void;
 }
 
-export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
+export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(({
   currentTab,
   activeRole,
   isTeacherPortal,
@@ -121,7 +121,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   return (
     <nav
       aria-label="Mobile Quick Navigation"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0b1930]/95 backdrop-blur-md border-t border-slate-700/90 text-white shadow-2xl pb-safe-bottom no-print"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0b1930]/98 border-t border-slate-700/90 text-white shadow-2xl pb-safe-bottom no-print"
     >
       <div className="grid grid-cols-5 items-center max-w-lg mx-auto px-1.5 pt-1 pb-0.5">
         {navItems.map((item) => {
@@ -154,4 +154,4 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       </div>
     </nav>
   );
-};
+});

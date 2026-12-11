@@ -980,7 +980,7 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
                     />
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+                <div className="flex flex-wrap gap-1.5 md:max-h-28 md:overflow-y-auto">
                   {filteredTopics.length === 0 ? (
                     <span className="text-xs text-slate-500">
                       No chapter topic matches &ldquo;{quizTopicSearch}&rdquo; in {selectedSubject}.
@@ -1342,7 +1342,7 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
               <h3 className="font-bold text-base text-slate-800">
                 Detailed Review ({answersLog.length} Questions)
               </h3>
-              <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
+              <div className="space-y-3 md:max-h-96 md:overflow-y-auto md:pr-1">
                 {answersLog.map((item, idx) => {
                   const qFormatItem = item.questionType ? QUESTION_FORMAT_LABELS[item.questionType] : null;
 

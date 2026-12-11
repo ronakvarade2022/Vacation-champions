@@ -136,6 +136,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             alt=""
             width={22}
             height={22}
+            decoding="async"
             className="w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-white p-0.5 shrink-0 object-contain border border-amber-200"
           />
           <Download className="w-3.5 h-3.5 text-amber-300 shrink-0" />

@@ -1834,6 +1834,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     let cancelled = false;
     let heartbeatInFlight = false;
 
+    const updateActiveDeviceSessionIfChanged = (next: DeviceSessionRecord) => {
+      setActiveDeviceSession((prev) => {
+        if (
+          prev &&
+          prev.activeSessionId === next.activeSessionId &&
+          prev.status === next.status &&
+          prev.deviceId === next.deviceId &&
+          prev.sessionVersion === next.sessionVersion &&
+          prev.hardwareSignature === next.hardwareSignature &&
+          prev.terminatedBy === next.terminatedBy &&
+          prev.expiresAtMs === next.expiresAtMs
+        ) {
+          return prev;
+        }
+        return next;
+      });
+    };
+
     const verifyCurrentDeviceLive = async () => {
       if (cancelled || heartbeatInFlight) return;
       const copyCheck = verifyLocalSessionNotCopied(activeId);
@@ -1851,7 +1869,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           return;
         }
         if (hb.session) {
-          setActiveDeviceSession(hb.session);
+          updateActiveDeviceSessionIfChanged(hb.session);
         }
       } finally {
         heartbeatInFlight = false;
@@ -1890,7 +1908,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               : SESSION_LOGGED_IN_ELSEWHERE_MESSAGE;
           forceInvalidateSessionState(msg);
         } else {
-          setActiveDeviceSession(remote);
+          updateActiveDeviceSessionIfChanged(remote);
         }
       },
       currentStudent?.firebaseUid

@@ -329,7 +329,7 @@ export const EssayWritingCentreView: React.FC<EssayWritingCentreViewProps> = ({
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Topics List */}
-          <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-4 space-y-2 max-h-[720px] overflow-y-auto">
+          <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-4 space-y-2 lg:max-h-[720px] lg:overflow-y-auto">
             <div className="text-sm font-bold text-slate-900 px-1 pb-2 border-b border-slate-100">
               Model Writing Bank ({filteredEntries.length})
             </div>

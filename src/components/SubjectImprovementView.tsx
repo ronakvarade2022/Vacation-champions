@@ -438,7 +438,7 @@ export const SubjectImprovementView: React.FC<SubjectImprovementViewProps> = ({
               </p>
             </div>
 
-            <div className="space-y-1.5 max-h-[540px] overflow-y-auto pr-1">
+            <div className="space-y-1.5 lg:max-h-[540px] lg:overflow-y-auto lg:pr-1">
               {context.syllabus.structuredChapters.map((ch) => {
                 const isSelected = ch.chapterNumber === selectedChapterNumber;
                 const chKey = buildProgressKey(board, classLevel, subject, ch.chapterNumber);

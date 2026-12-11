@@ -274,7 +274,7 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs w-full">
+    <header className="sticky top-0 z-40 bg-white/98 md:bg-white/95 md:backdrop-blur-md border-b border-slate-200 shadow-xs w-full">
       {/* Isolated Active Portal Identity Top Bar (No Cross-Portal Links Displayed in Student/Active Portal Header) */}
       <div className="bg-slate-900 text-white border-b border-slate-800">
         <div className={`${containerWidthClass} px-2.5 sm:px-6 lg:px-8 py-1.5 flex items-center justify-between gap-2`}>

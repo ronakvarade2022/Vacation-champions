@@ -122,16 +122,19 @@ export const ClickableAppInvitationCard: React.FC<ClickableAppInvitationCardProp
               alt="MyStudyZone – Classes 1 to 10 Learning App Invitation Card"
               width={1200}
               height={630}
-              loading="eager"
+              loading="lazy"
+              decoding="async"
               className="w-full h-full object-cover group-hover:scale-[1.015] transition-transform duration-300"
             />
             {/* Top-left Official Logo & Brand Badge overlay */}
-            <div className="absolute top-2.5 left-2.5 inline-flex items-center gap-2 px-2.5 py-1 rounded-xl bg-slate-950/80 backdrop-blur-xs border border-amber-300/60 text-white shadow-md">
+            <div className="absolute top-2.5 left-2.5 inline-flex items-center gap-2 px-2.5 py-1 rounded-xl bg-slate-950/85 md:backdrop-blur-xs border border-amber-300/60 text-white shadow-md">
               <img
                 src={MYSTUDYZONE_LOGO_ICON}
                 alt="MyStudyZone Logo"
                 width={24}
                 height={24}
+                loading="lazy"
+                decoding="async"
                 className="w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-white p-0.5 object-contain shrink-0"
               />
               <span className="font-display font-black text-[11px] sm:text-xs tracking-wide text-amber-300">

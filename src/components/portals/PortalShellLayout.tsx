@@ -84,6 +84,16 @@ export const PortalShellLayout: React.FC<PortalShellLayoutProps> = ({
     return () => document.removeEventListener('mousedown', handleDocClick);
   }, []);
 
+  // Safely lock background page scroll only while the mobile slide-over sidebar drawer is open
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileMenuOpen]);
+
   const handleSidebarClick = (menuId: string) => {
     setMobileMenuOpen(false);
     if (menuId === 'help-support') {
@@ -501,12 +511,12 @@ export const PortalShellLayout: React.FC<PortalShellLayoutProps> = ({
 
         {/* Slide-Over Sidebar Drawer */}
         {mobileMenuOpen && (
-          <div className="fixed inset-0 z-50 flex" role="dialog" aria-modal="true" aria-label={`${activeTitle} navigation menu`}>
+          <div className="fixed inset-0 z-50 flex overscroll-contain" role="dialog" aria-modal="true" aria-label={`${activeTitle} navigation menu`}>
             <div
-              className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
+              className="fixed inset-0 bg-slate-950/60 md:backdrop-blur-xs"
               onClick={() => setMobileMenuOpen(false)}
             />
-            <aside className="relative z-10 w-72 max-w-[85vw] bg-gradient-to-b from-[#0b2358] via-[#0d2c6d] to-[#081a42] text-white h-full overflow-y-auto shadow-2xl">
+            <aside className="relative z-10 w-72 max-w-[85vw] bg-gradient-to-b from-[#0b2358] via-[#0d2c6d] to-[#081a42] text-white h-full overflow-y-auto overscroll-contain shadow-2xl">
               {renderSidebarNav(true)}
             </aside>
           </div>

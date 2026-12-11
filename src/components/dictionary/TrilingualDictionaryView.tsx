@@ -973,7 +973,7 @@ export const TrilingualDictionaryView: React.FC<TrilingualDictionaryViewProps> =
                 Select One Word Starting With “{activeLetterChip}” ({wordsForActiveLetter.length}{' '}
                 words):
               </div>
-              <div className="flex flex-wrap items-center gap-1.5 max-h-28 overflow-y-auto">
+              <div className="flex flex-wrap items-center gap-1.5 md:max-h-32 md:overflow-y-auto">
                 {wordsForActiveLetter.map((w) => (
                   <button
                     key={`letter-chip-${w.id}`}

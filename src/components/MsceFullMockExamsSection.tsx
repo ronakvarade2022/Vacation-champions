@@ -1482,7 +1482,7 @@ export const MsceFullMockExamsSection: React.FC<MsceFullMockExamsSectionProps> =
               </div>
             </div>
 
-            <div className="space-y-3 max-h-[650px] overflow-y-auto pr-1">
+            <div className="space-y-3 lg:max-h-[650px] lg:overflow-y-auto lg:pr-1">
               {paperQuestions
                 .filter((q) => {
                   if (answerKeySectionFilter === 'SEC1') return q.questionNumber <= 25;
@@ -2085,7 +2085,7 @@ export const MsceFullMockExamsSection: React.FC<MsceFullMockExamsSectionProps> =
                     No full mock papers attempted yet for {selectedStd}. Click &ldquo;All 25 Mock Tests&rdquo; above to begin Mock Test 01!
                   </p>
                 ) : (
-                  <div className="space-y-2 max-h-80 overflow-y-auto">
+                  <div className="space-y-2 md:max-h-80 md:overflow-y-auto">
                     {stdAttempts.map((att) => (
                       <div
                         key={att.id}

@@ -1607,7 +1607,7 @@ export const WorksheetsView: React.FC<WorksheetsViewProps> = ({
                   </button>
                 )}
               </div>
-              <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto pr-1">
+              <div className="flex flex-wrap gap-1.5 md:max-h-36 md:overflow-y-auto md:pr-1">
                 <button
                   type="button"
                   onClick={() => setSelectedChapter('ALL')}

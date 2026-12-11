@@ -292,14 +292,25 @@ export const HelpSupportAssistant: React.FC<HelpSupportAssistantProps> = ({
     });
   }, [effectiveWelcomeContext]);
 
-  // Fetch honest server AI connection status on mount and whenever drawer opens
+  // Fetch honest server AI connection status when drawer opens (avoid blocking initial mobile load while closed)
   useEffect(() => {
+    if (!isOpen) return;
     let cancelled = false;
     fetchHelpAiStatus().then((status) => {
       if (!cancelled) setAiStatus(status);
     });
     return () => {
       cancelled = true;
+    };
+  }, [isOpen]);
+
+  // Safely prevent background page scroll bleed while slide-over Help drawer is open
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
     };
   }, [isOpen]);
 
@@ -523,13 +534,17 @@ export const HelpSupportAssistant: React.FC<HelpSupportAssistantProps> = ({
 
   return (
     <>
-      {/* Floating Help & Support Launcher Pill (Visible on Homepage & All 5 Portals) */}
-      <div className="fixed bottom-4 right-4 z-40 flex items-center gap-2">
+      {/* Floating Help & Support Launcher Pill (Positioned clear of MobileBottomNav on mobile viewports) */}
+      <div
+        className={`fixed right-3 sm:right-4 z-40 flex items-center gap-2 ${
+          activeTab === 'public-home' ? 'bottom-4' : 'bottom-[4.75rem] md:bottom-4'
+        }`}
+      >
         {!isOpen && (
           <button
             type="button"
             onClick={() => onOpenChange(true)}
-            className="group flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-gradient-to-r from-indigo-900 via-blue-800 to-indigo-900 hover:from-indigo-800 hover:to-blue-700 text-white shadow-xl border-2 border-amber-400/90 transition-all cursor-pointer hover:scale-[1.02]"
+            className="group flex items-center gap-2.5 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full bg-gradient-to-r from-indigo-900 via-blue-800 to-indigo-900 hover:from-indigo-800 hover:to-blue-700 text-white shadow-xl border-2 border-amber-400/90 transition-all cursor-pointer hover:scale-[1.02]"
             aria-label="Open MyStudyZone AI Help & Support Assistant"
           >
             <span className="w-7 h-7 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center shadow-xs">
@@ -542,7 +557,7 @@ export const HelpSupportAssistant: React.FC<HelpSupportAssistantProps> = ({
                   title={aiStatus.message}
                   className={`inline-block w-2 h-2 rounded-full ${
                     aiStatus.aiConnected
-                      ? 'bg-emerald-400 animate-pulse'
+                      ? 'bg-emerald-400'
                       : 'bg-amber-400'
                   }`}
                 />
@@ -557,7 +572,7 @@ export const HelpSupportAssistant: React.FC<HelpSupportAssistantProps> = ({
 
       {/* Slide-Over Help & Support Assistant Drawer */}
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/60 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/60 md:backdrop-blur-xs overscroll-contain">
           <div
             className="w-full max-w-lg bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col overflow-hidden animate-in slide-in-from-right duration-200"
             role="dialog"

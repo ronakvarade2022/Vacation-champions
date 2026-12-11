@@ -922,7 +922,7 @@ export const FutureSkillsView: React.FC<FutureSkillsViewProps> = ({
 
               {/* Right Column: 8 Modules & 24 Lessons Index (4 cols) */}
               <div className="lg:col-span-4 space-y-4">
-                <div className="bg-white rounded-3xl p-5 border border-purple-200 shadow-md space-y-3 lg:sticky lg:top-24 lg:max-h-[680px] overflow-y-auto custom-scrollbar">
+                <div className="bg-white rounded-3xl p-5 border border-purple-200 shadow-md space-y-3 lg:sticky lg:top-24 lg:max-h-[680px] lg:overflow-y-auto custom-scrollbar">
                   <div className="flex items-center justify-between border-b border-purple-100 pb-2">
                     <span className="text-xs font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
                       <BookOpen className="w-4 h-4 text-purple-600" />

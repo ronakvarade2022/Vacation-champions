@@ -305,7 +305,7 @@ export const GrammarCentreView: React.FC<GrammarCentreViewProps> = ({
             </span>
           </div>
 
-          <div className="space-y-1.5 max-h-[680px] overflow-y-auto pr-1">
+          <div className="space-y-1.5 lg:max-h-[680px] lg:overflow-y-auto lg:pr-1">
             {visibleTopics.map((topic, idx) => {
               const isSelected = topic.id === activeTopic.id;
               const topicMeta = GRAMMAR_TOPIC_CLASS_METADATA[topic.id];

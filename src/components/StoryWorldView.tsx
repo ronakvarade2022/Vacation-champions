@@ -48,6 +48,7 @@ export const StoryWorldView: React.FC<StoryWorldViewProps> = ({
 
   const [selectedLanguage, setSelectedLanguage] = useState<'English' | 'Hindi' | 'Marathi'>('English');
   const [selectedStory, setSelectedStory] = useState<StoryItem | null>(null);
+  const [visibleStoriesCount, setVisibleStoriesCount] = useState<number>(18);
 
   // Persistent reading speed across paragraphs, chunks, and stories (defaults to 1.0x – Normal)
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(() => speechService.getRate() || 1.0);
@@ -108,11 +109,45 @@ export const StoryWorldView: React.FC<StoryWorldViewProps> = ({
     }
   }, [speechState.currentParagraphIndex, speechState.isPlaying]);
 
-  const publishedStories = allStories.filter(s => s.published !== false);
-  const filteredStories = publishedStories.filter(s => s.language === selectedLanguage);
-  const engCount = publishedStories.filter(s => s.language === 'English').length;
-  const hinCount = publishedStories.filter(s => s.language === 'Hindi').length;
-  const marCount = publishedStories.filter(s => s.language === 'Marathi').length;
+  // Reset visible batch size when switching story language
+  useEffect(() => {
+    setVisibleStoriesCount(18);
+  }, [selectedLanguage]);
+
+  // Safely lock background page scroll while Story Reader Modal is open
+  useEffect(() => {
+    if (!selectedStory) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [selectedStory]);
+
+  const publishedStories = React.useMemo(
+    () => allStories.filter(s => s.published !== false),
+    [allStories]
+  );
+  const filteredStories = React.useMemo(
+    () => publishedStories.filter(s => s.language === selectedLanguage),
+    [publishedStories, selectedLanguage]
+  );
+  const visibleStories = React.useMemo(
+    () => filteredStories.slice(0, visibleStoriesCount),
+    [filteredStories, visibleStoriesCount]
+  );
+  const engCount = React.useMemo(
+    () => publishedStories.filter(s => s.language === 'English').length,
+    [publishedStories]
+  );
+  const hinCount = React.useMemo(
+    () => publishedStories.filter(s => s.language === 'Hindi').length,
+    [publishedStories]
+  );
+  const marCount = React.useMemo(
+    () => publishedStories.filter(s => s.language === 'Marathi').length,
+    [publishedStories]
+  );
 
   // Assemble full narrative paragraphs from first word to final word: [Title, ...content, Moral]
   const getStoryParagraphs = (story: StoryItem): string[] => {
@@ -344,9 +379,9 @@ export const StoryWorldView: React.FC<StoryWorldViewProps> = ({
         </div>
       )}
 
-      {/* Story Cards Grid */}
+      {/* Story Cards Grid (Batched rendering for smooth mobile scrolling) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-        {filteredStories.map((story, idx) => {
+        {visibleStories.map((story, idx) => {
           const isCompleted = currentStudent?.completedStoryIds.includes(story.id);
           const isLocked = !hasFullAccess && idx >= 3;
 
@@ -414,9 +449,29 @@ export const StoryWorldView: React.FC<StoryWorldViewProps> = ({
         })}
       </div>
 
+      {/* Load More Stories Pagination Control */}
+      {filteredStories.length > visibleStoriesCount && (
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => setVisibleStoriesCount((prev) => prev + 18)}
+            className="px-6 py-2.5 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-xs sm:text-sm shadow-md transition-colors cursor-pointer"
+          >
+            Load More Stories (Showing {visibleStories.length} of {filteredStories.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setVisibleStoriesCount(filteredStories.length)}
+            className="px-4 py-2.5 rounded-2xl bg-white hover:bg-amber-50 text-amber-900 border border-amber-300 font-bold text-xs cursor-pointer"
+          >
+            Show All ({filteredStories.length})
+          </button>
+        </div>
+      )}
+
       {/* COMPLETE STORY READER & AUDIO NARRATION MODAL */}
       {selectedStory && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/60 md:backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain">
           <div className="bg-white w-full max-w-3xl rounded-3xl shadow-2xl border border-amber-300 max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95">
             {/* Modal Header */}
             <div

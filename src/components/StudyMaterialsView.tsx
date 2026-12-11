@@ -2253,7 +2253,7 @@ export const StudyMaterialsView: React.FC<StudyMaterialsViewProps> = ({
                           </span>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-96 overflow-y-auto pr-1">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 md:max-h-96 md:overflow-y-auto md:pr-1">
                           {chapters.map((ch, idx) => {
                             const isActiveCh = idx === selectedChapterIdx;
                             return (

@@ -156,7 +156,7 @@ export const InteractiveWallpaperHero: React.FC<InteractiveWallpaperHeroProps> =
   return (
     <section
       aria-label="MyStudyZone Interactive Homepage Banner"
-      className="relative w-full bg-[#041028] text-white flex flex-col items-center justify-center overflow-x-hidden select-none"
+      className="relative w-full bg-[#041028] text-white flex flex-col items-center justify-center overflow-x-clip select-none"
       style={{
         paddingTop: 'env(safe-area-inset-top, 0px)',
       }}
@@ -179,11 +179,21 @@ export const InteractiveWallpaperHero: React.FC<InteractiveWallpaperHeroProps> =
         className="relative w-full max-w-[1920px] mx-auto overflow-hidden shadow-2xl"
       >
         <div className="relative w-full aspect-[16/9]">
-          <img
-            src="/assets/aistudio/file_0000000069408208925cb4996617fdc1_eb497db6.png"
-            alt="MyStudyZone — Your Complete Learning & Productivity Platform"
-            className="w-full h-full object-contain block select-none pointer-events-none"
-          />
+          <picture className="w-full h-full block">
+            <source
+              srcSet="/assets/aistudio/file_0000000069408208925cb4996617fdc1_eb497db6.webp"
+              type="image/webp"
+            />
+            <img
+              src="/assets/aistudio/file_0000000069408208925cb4996617fdc1_eb497db6.png"
+              alt="MyStudyZone — Your Complete Learning & Productivity Platform"
+              width={1672}
+              height={941}
+              fetchPriority="high"
+              decoding="async"
+              className="w-full h-full object-contain block select-none pointer-events-none"
+            />
+          </picture>
 
           {/* 1. Smart Learning for a Brighter Future Yellow Pill Hotspot */}
           <button

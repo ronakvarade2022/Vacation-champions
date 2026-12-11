@@ -404,11 +404,11 @@ export function PublicLandingHomepage({
   };
 
   return (
-    <div className="min-h-screen w-full bg-gradient-to-b from-[#bae6fd] via-[#eff6ff] to-[#d9f99d] text-slate-900 font-sans overflow-x-hidden select-none flex flex-col justify-between">
+    <div className="min-h-screen w-full bg-gradient-to-b from-[#bae6fd] via-[#eff6ff] to-[#d9f99d] text-slate-900 font-sans overflow-x-clip select-none flex flex-col justify-between">
       {/* MAIN CONTAINER */}
       <div className="w-full max-w-[1680px] mx-auto px-3 sm:px-6 lg:px-8 pt-2.5 sm:pt-3.5 pb-3 flex-1 flex flex-col justify-between gap-3 sm:gap-4 lg:gap-5">
         {/* 1. HEADER NAVIGATION */}
-        <header className="w-full bg-white/95 backdrop-blur-md rounded-2xl border-2 border-sky-200/90 shadow-[0_8px_28px_rgba(2,132,199,0.14)] px-3 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2.5">
+        <header className="w-full bg-white/98 md:bg-white/95 md:backdrop-blur-md rounded-2xl border-2 border-sky-200/90 shadow-[0_8px_28px_rgba(2,132,199,0.14)] px-3 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2.5">
           {/* Official Brand Logo + Tagline */}
           <button
             type="button"
@@ -563,7 +563,7 @@ export function PublicLandingHomepage({
         {/* 2. HERO BANNER */}
         <section className="relative w-full rounded-3xl bg-gradient-to-r from-[#bae6fd] via-[#f0f9ff] to-[#e0f2fe] border-2 border-white/90 shadow-[0_12px_36px_rgba(2,132,199,0.16)] overflow-hidden px-4 sm:px-8 lg:px-12 py-5 sm:py-7 lg:py-8">
           {/* Decorative Sunburst & Clouds */}
-          <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[560px] h-[560px] rounded-full bg-gradient-to-b from-amber-200/45 via-white/50 to-transparent blur-2xl pointer-events-none" />
+          <div className="hidden sm:block absolute -top-24 left-1/2 -translate-x-1/2 w-[560px] h-[560px] rounded-full bg-gradient-to-b from-amber-200/45 via-white/50 to-transparent md:blur-2xl pointer-events-none" />
 
           {/* Right School Building & Greenery Silhouette */}
           <div className="hidden lg:block absolute right-0 bottom-0 w-72 h-52 pointer-events-none opacity-95">
@@ -794,7 +794,7 @@ export function PublicLandingHomepage({
         {/* 4. SIX UNIQUE FEATURE ICONS STRIP (ONE ICON PER FEATURE) */}
         <section
           aria-label="Quick Educational Features"
-          className="w-full bg-white/95 backdrop-blur-md rounded-2xl border-2 border-sky-200/90 shadow-[0_8px_24px_rgba(2,132,199,0.12)] p-2.5 sm:p-3.5"
+          className="w-full bg-white/98 md:bg-white/95 md:backdrop-blur-md rounded-2xl border-2 border-sky-200/90 shadow-[0_8px_24px_rgba(2,132,199,0.12)] p-2.5 sm:p-3.5"
         >
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
             {/* 1. Dictionary */}
