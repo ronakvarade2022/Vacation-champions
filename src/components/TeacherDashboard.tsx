@@ -250,9 +250,21 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
   // Filter students for this teacher's selected board, class and division
   const filteredStudents = useMemo(() => {
+    const teacherIdentifiers = new Set(
+      [currentStudent?.id, currentStudent?.firebaseUid, auth.currentUser?.uid]
+        .filter((v): v is string => Boolean(v && v.trim()))
+    );
     return studentsList.filter((s) => {
       // Must be a student account
       if (s.accountRole === 'teacher') return false;
+      // Strict teacher isolation when student carries explicit teacher assignments
+      const assignedList = (s as unknown as { assignedTeacherUids?: string[]; ownerTeacherUid?: string }).assignedTeacherUids;
+      const ownerTeacherUid = (s as unknown as { ownerTeacherUid?: string }).ownerTeacherUid;
+      if (Array.isArray(assignedList) && assignedList.length > 0) {
+        if (!assignedList.some((tid) => teacherIdentifiers.has(tid))) return false;
+      } else if (ownerTeacherUid && !teacherIdentifiers.has(ownerTeacherUid)) {
+        return false;
+      }
       // Filter by board
       if (s.board && s.board !== selectedBoard) return false;
       // Filter by class
@@ -272,7 +284,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       }
       return true;
     });
-  }, [studentsList, selectedBoard, selectedClass, selectedDivision, searchQuery]);
+  }, [studentsList, selectedBoard, selectedClass, selectedDivision, searchQuery, currentStudent?.id, currentStudent?.firebaseUid]);
 
   // Aggregate assignments from Firestore cross-account records + local roster students
   const classAssignmentsList = useMemo(() => {

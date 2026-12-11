@@ -939,6 +939,205 @@
         "createdAt": { "type": "string" }
       },
       "required": ["id", "itemType", "kgClass", "subject", "title", "published", "updatedAt"]
+    },
+    "BulkBatch": {
+      "title": "BulkBatch",
+      "description": "Tenant-isolated bulk student registration batch staged for Administrator approval (never contains passwords).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantType": { "type": "string", "enum": ["teacher", "school_admin", "institute_admin"] },
+        "tenantId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantDisplayName": { "type": "string", "maxLength": 200 },
+        "uploadedByName": { "type": "string", "maxLength": 120 },
+        "uploadedByEmail": { "type": "string", "maxLength": 150 },
+        "fileName": { "type": "string", "maxLength": 150 },
+        "approvalStatus": { "type": "string", "enum": ["PENDING_APPROVAL", "APPROVED", "REJECTED"] },
+        "totalSheetRows": { "type": "number" },
+        "validSubmittedCount": { "type": "number" },
+        "failedValidationCount": { "type": "number" },
+        "newCreatedCount": { "type": "number" },
+        "existingLinkedCount": { "type": "number" },
+        "approvalFailureCount": { "type": "number" },
+        "hasPasswordColumnIgnored": { "type": "boolean" },
+        "duplicateSummary": { "type": "object" },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedByEmail": { "type": "string", "maxLength": 150 },
+        "reviewedAt": { "type": "string", "maxLength": 50 },
+        "rejectionReason": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "ownerUid", "tenantType", "tenantId", "tenantDisplayName", "uploadedByName", "uploadedByEmail", "fileName", "approvalStatus", "totalSheetRows", "validSubmittedCount", "failedValidationCount", "newCreatedCount", "existingLinkedCount", "approvalFailureCount", "hasPasswordColumnIgnored", "duplicateSummary", "createdAt", "updatedAt"]
+    },
+    "BulkBatchItem": {
+      "title": "BulkBatchItem",
+      "description": "Staged or processed student row inside /bulk_batches/{batchId}/items (never contains plain-text passwords).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "batchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantType": { "type": "string", "enum": ["teacher", "school_admin", "institute_admin"] },
+        "tenantId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "excelRowNumber": { "type": "number" },
+        "serialNumber": { "type": "string", "maxLength": 40 },
+        "studentFullName": { "type": "string", "maxLength": 120 },
+        "parentName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 150 },
+        "mobile": { "type": "string", "maxLength": 20 },
+        "board": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "classLevel": { "type": "string", "maxLength": 20 },
+        "medium": { "type": "string", "enum": ["English", "Marathi", "Hindi", "Semi-English"] },
+        "stagedAction": { "type": "string", "enum": ["NEW_ACCOUNT", "LINK_EXISTING"] },
+        "itemStatus": { "type": "string", "enum": ["PENDING_APPROVAL", "NEW_CREATED", "EXISTING_LINKED", "FAILED_AT_APPROVAL", "REJECTED"] },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "existingStudentId": { "type": "string", "maxLength": 128 },
+        "passwordSetupMode": { "type": "string", "enum": ["PENDING_ADMIN_APPROVAL", "FIRST_LOGIN_SETUP_LINK_READY", "EXISTING_USER_PASSWORD_PRESERVED"] },
+        "errorReason": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "batchId", "ownerUid", "tenantType", "tenantId", "excelRowNumber", "serialNumber", "studentFullName", "parentName", "email", "mobile", "board", "classLevel", "medium", "stagedAction", "itemStatus", "createdAt", "updatedAt"]
+    },
+    "BulkBatchFailedRow": {
+      "title": "BulkBatchFailedRow",
+      "description": "Failed validation or conflict row under /bulk_batches/{batchId}/failed_rows for failure-recovery Excel export.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "batchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "excelRowNumber": { "type": "number" },
+        "serialNumber": { "type": "string", "maxLength": 40 },
+        "rawStudentFullName": { "type": "string", "maxLength": 200 },
+        "rawParentName": { "type": "string", "maxLength": 200 },
+        "rawEmail": { "type": "string", "maxLength": 200 },
+        "rawMobile": { "type": "string", "maxLength": 50 },
+        "rawBoard": { "type": "string", "maxLength": 50 },
+        "rawClassLevel": { "type": "string", "maxLength": 50 },
+        "rawMedium": { "type": "string", "maxLength": 50 },
+        "errorType": { "type": "string", "enum": ["FIELD_VALIDATION", "DUPLICATE_IN_FILE", "EXISTING_CONFLICT", "PORTAL_ROLE_CONFLICT"] },
+        "errors": { "type": "array", "items": { "type": "string" } },
+        "errorSummary": { "type": "string", "maxLength": 1000 },
+        "fixHint": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "batchId", "ownerUid", "excelRowNumber", "serialNumber", "rawStudentFullName", "rawParentName", "rawEmail", "rawMobile", "rawBoard", "rawClassLevel", "rawMedium", "errorType", "errors", "errorSummary", "fixHint", "createdAt"]
+    },
+    "BulkStudentLink": {
+      "title": "BulkStudentLink",
+      "description": "Multi-tenant link associating a student account with an approved Teacher, Verified School, or Verified Institute without overwriting existing student accounts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "studentEmail": { "type": "string", "maxLength": 150 },
+        "studentMobile": { "type": "string", "maxLength": 20 },
+        "board": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "classLevel": { "type": "string", "maxLength": 20 },
+        "medium": { "type": "string", "enum": ["English", "Marathi", "Hindi", "Semi-English"] },
+        "tenantType": { "type": "string", "enum": ["teacher", "school_admin", "institute_admin"] },
+        "tenantId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantDisplayName": { "type": "string", "maxLength": 200 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "batchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["ACTIVE", "REVOKED"] },
+        "linkedAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "studentId", "studentName", "studentEmail", "studentMobile", "board", "classLevel", "medium", "tenantType", "tenantId", "tenantDisplayName", "ownerUid", "batchId", "status", "linkedAt", "updatedAt"]
+    },
+    "BulkSubscriptionOrder": {
+      "title": "BulkSubscriptionOrder",
+      "description": "Server-calculated combined Razorpay bulk subscription order scoped strictly by ownerUid (never contains passwords or secrets).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantType": { "type": "string", "enum": ["teacher", "school_admin", "institute_admin"] },
+        "tenantId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantDisplayName": { "type": "string", "maxLength": 200 },
+        "buyerName": { "type": "string", "maxLength": 120 },
+        "buyerEmail": { "type": "string", "maxLength": 150 },
+        "razorpayOrderId": { "type": "string", "maxLength": 128 },
+        "receiptNumber": { "type": "string", "maxLength": 80 },
+        "idempotencyKey": { "type": "string", "maxLength": 128 },
+        "supersededByOrderId": { "type": "string", "maxLength": 128 },
+        "retryFromBulkOrderId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["CREATED", "ACTIVATED", "FAILED", "CANCELLED", "SUPERSEDED"] },
+        "lineItemCount": { "type": "number" },
+        "uniqueStudentCount": { "type": "number" },
+        "totalAmountInr": { "type": "number" },
+        "totalAmountPaise": { "type": "number" },
+        "currency": { "type": "string", "enum": ["INR"] },
+        "mode": { "type": "string", "enum": ["LIVE", "TEST"] },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "paymentMethod": { "type": "string", "maxLength": 40 },
+        "failureReason": { "type": "string", "maxLength": 500 },
+        "activatedCount": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 },
+        "verifiedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "ownerUid", "tenantType", "tenantId", "tenantDisplayName", "buyerName", "buyerEmail", "razorpayOrderId", "receiptNumber", "status", "lineItemCount", "uniqueStudentCount", "totalAmountInr", "totalAmountPaise", "currency", "mode", "activatedCount", "createdAt", "updatedAt"]
+    },
+    "BulkSubscriptionOrderItem": {
+      "title": "BulkSubscriptionOrderItem",
+      "description": "Server-priced line item under /bulk_subscription_orders/{bulkOrderId}/items representing one student subscription purchase.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bulkOrderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "studentEmail": { "type": "string", "maxLength": 150 },
+        "studentMobile": { "type": "string", "maxLength": 20 },
+        "planSku": { "type": "string", "enum": ["BOARD_CLASS", "SCHOLARSHIP_COMBO", "TET_6M", "CTET_6M", "TET_1Y", "CTET_1Y", "TET_CTET_COMBO_6M", "TET_CTET_COMBO_1Y"] },
+        "planTitle": { "type": "string", "maxLength": 160 },
+        "requiresBoardClass": { "type": "boolean" },
+        "selectedBoard": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "selectedClass": { "type": "string", "maxLength": 20 },
+        "boardClassKey": { "type": "string", "maxLength": 80 },
+        "unlockedCategories": { "type": "array", "items": { "type": "string" } },
+        "validityDays": { "type": "number" },
+        "validityLabel": { "type": "string", "maxLength": 80 },
+        "amountInr": { "type": "number" },
+        "amountPaise": { "type": "number" },
+        "activationMode": { "type": "string", "enum": ["NEW_ACTIVATION", "EXTEND_EXISTING"] },
+        "existingExpiresAt": { "type": "string", "maxLength": 50 },
+        "projectedStartDate": { "type": "string", "maxLength": 50 },
+        "projectedExpiryDate": { "type": "string", "maxLength": 50 },
+        "status": { "type": "string", "enum": ["PENDING", "ACTIVATED", "FAILED", "CANCELLED"] },
+        "activatedStartDate": { "type": "string", "maxLength": 50 },
+        "activatedExpiryDate": { "type": "string", "maxLength": 50 },
+        "transactionId": { "type": "string", "maxLength": 128 },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "bulkOrderId", "ownerUid", "tenantId", "studentId", "studentName", "studentEmail", "studentMobile", "planSku", "planTitle", "requiresBoardClass", "selectedBoard", "selectedClass", "boardClassKey", "unlockedCategories", "validityDays", "validityLabel", "amountInr", "amountPaise", "activationMode", "status", "createdAt", "updatedAt"]
+    },
+    "BulkPaymentLock": {
+      "title": "BulkPaymentLock",
+      "description": "Server-only payment idempotency lock preventing duplicate Razorpay payment replay across bulk orders.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "bulkOrderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "razorpayOrderId": { "type": "string", "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "amountPaise": { "type": "number" },
+        "status": { "type": "string", "enum": ["PROCESSING", "ACTIVATED"] },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "paymentId", "bulkOrderId", "razorpayOrderId", "ownerUid", "amountPaise", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -1125,6 +1324,34 @@
     "/kg_learning_content/{itemId}": {
       "schema": { "$ref": "#/entities/KgLearningContentItem" },
       "description": "Kindergarten class-specific flashcards and visual lessons managed by Admin."
+    },
+    "/bulk_batches/{batchId}": {
+      "schema": { "$ref": "#/entities/BulkBatch" },
+      "description": "Tenant-isolated bulk student registration batches staged for Admin approval."
+    },
+    "/bulk_batches/{batchId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/BulkBatchItem" },
+      "description": "Staged and approved student items inside a bulk registration batch."
+    },
+    "/bulk_batches/{batchId}/failed_rows/{failedId}": {
+      "schema": { "$ref": "#/entities/BulkBatchFailedRow" },
+      "description": "Failed rows flagged during bulk upload or approval for downloadable recovery."
+    },
+    "/bulk_student_links/{linkId}": {
+      "schema": { "$ref": "#/entities/BulkStudentLink" },
+      "description": "Multi-teacher and organization tenant links connecting students to approved Teachers, Schools, and Institutes."
+    },
+    "/bulk_subscription_orders/{bulkOrderId}": {
+      "schema": { "$ref": "#/entities/BulkSubscriptionOrder" },
+      "description": "Server-calculated combined bulk subscription orders partitioned strictly by ownerUid."
+    },
+    "/bulk_subscription_orders/{bulkOrderId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/BulkSubscriptionOrderItem" },
+      "description": "Line items under a combined bulk subscription order for individual students and plans."
+    },
+    "/bulk_payment_locks/{paymentId}": {
+      "schema": { "$ref": "#/entities/BulkPaymentLock" },
+      "description": "Server-only Razorpay payment replay prevention lock for bulk checkout."
     }
   }
 }

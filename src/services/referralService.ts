@@ -81,7 +81,7 @@ export type AmbassadorTier = 'None' | 'Bronze' | 'Silver' | 'Gold' | 'Diamond';
 
 export interface ReferralAccountRecord extends ReferralAccount {
   userName: string;
-  userRole: 'student' | 'parent' | 'teacher';
+  userRole: 'student' | 'parent' | 'teacher' | 'school' | 'school_admin' | 'institute_admin';
   className: string;
   city: string;
   referralLink?: string;

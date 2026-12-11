@@ -1,0 +1,1357 @@
+{
+  "entities": {
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "Authenticated student or teacher profile with enrolled class (Class 1 to Class 10), learning points, streak, and subscription validity.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "firebaseUid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "parentName": { "type": "string", "maxLength": 100 },
+        "parentEmail": { "type": "string", "maxLength": 150 },
+        "mobile": { "type": "string", "maxLength": 20 },
+        "email": { "type": "string", "maxLength": 150 },
+        "board": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "classLevel": { "type": "string", "maxLength": 20 },
+        "primaryBoard": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "primaryClassLevel": { "type": "string", "maxLength": 20 },
+        "activatedBoard": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "activatedClassLevel": { "type": "string", "maxLength": 20 },
+        "activatedClasses": { "type": "array", "items": { "type": "string", "maxLength": 20 } },
+        "activatedClassKeys": { "type": "array", "items": { "type": "string", "maxLength": 40 } },
+        "classSubscriptions": { "type": "object" },
+        "activatedCategoryKeys": { "type": "array", "items": { "type": "string", "maxLength": 40 } },
+        "categorySubscriptions": { "type": "object" },
+        "selectedTeacherCategories": { "type": "array", "items": { "type": "string", "maxLength": 40 } },
+        "accountRole": { "type": "string", "enum": ["student", "teacher"] },
+        "schoolName": { "type": "string", "maxLength": 150 },
+        "parentConsent": { "type": "boolean" },
+        "points": { "type": "number" },
+        "coins": { "type": "number" },
+        "level": { "type": "number" },
+        "streakDays": { "type": "number" },
+        "lastActiveDate": { "type": "string", "maxLength": 50 },
+        "plan": { "type": "string", "enum": ["free", "basic", "premium"] },
+        "planPurchasedAt": { "type": "string", "maxLength": 50 },
+        "planExpiresAt": { "type": "string", "maxLength": 50 },
+        "lastPaymentId": { "type": "string", "maxLength": 100 },
+        "lastOrderId": { "type": "string", "maxLength": 100 },
+        "registeredAt": { "type": "string", "maxLength": 50 },
+        "avatar": { "type": "string", "maxLength": 20 },
+        "referralCode": { "type": "string", "maxLength": 32 },
+        "referralLink": { "type": "string", "maxLength": 200 },
+        "linkedParentId": { "type": "string", "maxLength": 128 },
+        "attendanceRate": { "type": "number" },
+        "feeStatus": { "type": "string", "enum": ["PAID", "PARTIAL", "DUE"] },
+        "medium": { "type": "string", "enum": ["English", "Marathi", "Hindi", "Semi-English"] },
+        "qualification": { "type": "string", "maxLength": 100 },
+        "teachingSubjects": { "type": "array", "items": { "type": "string", "maxLength": 60 } },
+        "classesTaught": { "type": "array", "items": { "type": "string", "maxLength": 20 } },
+        "city": { "type": "string", "maxLength": 80 },
+        "parentLinkCode": { "type": "string", "maxLength": 32 }
+      },
+      "required": ["id", "name", "email", "classLevel"]
+    },
+    "ParentProfile": {
+      "title": "ParentProfile",
+      "description": "Verified parent / guardian profile linked to authorized children only.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "firebaseUid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 150 },
+        "mobile": { "type": "string", "maxLength": 20 },
+        "relationship": { "type": "string", "enum": ["Mother", "Father", "Guardian"] },
+        "city": { "type": "string", "maxLength": 80 },
+        "linkedStudentIds": { "type": "array", "items": { "type": "string", "maxLength": 128 } },
+        "isVerified": { "type": "boolean" },
+        "registeredAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "name", "email"]
+    },
+    "QuizAttempt": {
+      "title": "QuizAttempt",
+      "description": "Recorded quiz or scholarship exam attempt result.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 100 },
+        "board": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "classLevel": { "type": "string", "maxLength": 20 },
+        "subject": { "type": "string", "maxLength": 100 },
+        "totalQuestions": { "type": "number" },
+        "correctCount": { "type": "number" },
+        "scorePercent": { "type": "number" },
+        "timeTakenSeconds": { "type": "number" },
+        "pointsEarned": { "type": "number" },
+        "completedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "studentId", "subject", "correctCount", "totalQuestions"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Daily student attendance and active learning session record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 50 },
+        "status": { "type": "string", "enum": ["PRESENT", "ABSENT", "HOLIDAY"] },
+        "minutesLogged": { "type": "number" }
+      },
+      "required": ["id", "studentId", "date", "status"]
+    },
+    "AssignmentItem": {
+      "title": "AssignmentItem",
+      "description": "Subject homework assignment with submission tracking and marks.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 150 },
+        "subject": { "type": "string", "maxLength": 100 },
+        "dueDate": { "type": "string", "maxLength": 50 },
+        "status": { "type": "string", "enum": ["PENDING", "SUBMITTED", "EVALUATED"] },
+        "maxScore": { "type": "number" },
+        "obtainedScore": { "type": "number" },
+        "teacherRemarks": { "type": "string", "maxLength": 255 }
+      },
+      "required": ["id", "studentId", "title", "subject", "status"]
+    },
+    "FeeRecord": {
+      "title": "FeeRecord",
+      "description": "Tuition or membership fee invoice and receipt details.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "receiptNumber": { "type": "string", "maxLength": 50 },
+        "feeType": { "type": "string", "maxLength": 100 },
+        "totalAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "dueAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["PAID", "PARTIAL", "DUE"] },
+        "dueDate": { "type": "string", "maxLength": 50 },
+        "paidAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "studentId", "receiptNumber", "totalAmount", "status"]
+    },
+    "PaymentTransaction": {
+      "title": "PaymentTransaction",
+      "description": "Verified Razorpay payment receipt record (₹99 / 365 days).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "receiptNumber": { "type": "string", "maxLength": 50 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 100 },
+        "parentEmail": { "type": "string", "maxLength": 150 },
+        "selectedBoard": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "selectedClass": { "type": "string", "maxLength": 20 },
+        "classLevel": { "type": "string", "maxLength": 20 },
+        "planId": { "type": "string", "enum": ["basic", "premium"] },
+        "planSku": { "type": "string", "maxLength": 40 },
+        "activatedCategories": { "type": "array", "items": { "type": "string", "maxLength": 40 } },
+        "amount": { "type": "number" },
+        "paymentId": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["SUCCESS", "FAILED", "PENDING", "REFUNDED"] },
+        "createdAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "receiptNumber", "studentId", "amount", "status"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "School and MyStudyZone announcements broadcast by admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 150 },
+        "content": { "type": "string", "maxLength": 500 },
+        "targetAudience": { "type": "string", "enum": ["ALL", "STUDENTS", "PARENTS"] },
+        "publishedAt": { "type": "string", "maxLength": 50 },
+        "author": { "type": "string", "maxLength": 100 }
+      },
+      "required": ["id", "title", "content", "publishedAt"]
+    },
+    "ReferralAccount": {
+      "title": "ReferralAccount",
+      "description": "Student or teacher referral wallet and unique code record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 100 },
+        "referralCode": { "type": "string", "maxLength": 32 },
+        "referralLink": { "type": "string", "maxLength": 200 },
+        "availableWalletBalance": { "type": "number" },
+        "totalEarnings": { "type": "number" }
+      },
+      "required": ["userId", "referralCode"]
+    },
+    "ReferralTransaction": {
+      "title": "ReferralTransaction",
+      "description": "Credited or pending referral reward transaction.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "referrerId": { "type": "string", "maxLength": 128 },
+        "buyerStudentId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["PENDING", "CREDITED", "REVERSED"] }
+      },
+      "required": ["id", "referrerId", "buyerStudentId", "status"]
+    },
+    "PayoutRequest": {
+      "title": "PayoutRequest",
+      "description": "Ambassador wallet withdrawal request.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["REQUESTED", "PENDING", "PROCESSED", "COMPLETED", "FAILED", "REJECTED"] }
+      },
+      "required": ["id", "userId", "amount"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Student support inquiry or technical ticket.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ticketNumber": { "type": "string", "maxLength": 50 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "subject": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "studentId", "subject", "description"]
+    },
+    "Grievance": {
+      "title": "Grievance",
+      "description": "Formal student or parent grievance record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "grievanceNumber": { "type": "string", "maxLength": 50 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "subject": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "studentId", "subject", "description"]
+    },
+    "QuestionReport": {
+      "title": "QuestionReport",
+      "description": "Student-submitted quiz question accuracy report.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "questionId": { "type": "string", "maxLength": 128 },
+        "issueType": { "type": "string", "maxLength": 100 }
+      },
+      "required": ["id", "studentId", "questionId"]
+    },
+    "DeviceSession": {
+      "title": "DeviceSession",
+      "description": "Single-device active login session record bound to one authorized browser/device per user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "firebaseUid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 150 },
+        "studentName": { "type": "string", "maxLength": 100 },
+        "accountRole": { "type": "string", "enum": ["student", "teacher"] },
+        "activeSessionId": { "type": "string", "maxLength": 128 },
+        "sessionVersion": { "type": "number", "minimum": 1 },
+        "deviceId": { "type": "string", "maxLength": 128 },
+        "hardwareSignature": { "type": "string", "maxLength": 128 },
+        "deviceSignature": { "type": "string", "maxLength": 128 },
+        "deviceName": { "type": "string", "maxLength": 120 },
+        "deviceType": { "type": "string", "enum": ["Mobile", "Tablet", "Laptop", "Desktop"] },
+        "browser": { "type": "string", "maxLength": 60 },
+        "os": { "type": "string", "maxLength": 60 },
+        "userAgentSummary": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["ACTIVE", "TERMINATED", "EXPIRED"] },
+        "loginAt": { "type": "string", "maxLength": 50 },
+        "lastActivityAt": { "type": "string", "maxLength": 50 },
+        "expiresAt": { "type": "string", "maxLength": 50 },
+        "expiresAtMs": { "type": "number" },
+        "terminatedBy": { "type": "string", "maxLength": 40 },
+        "terminatedAt": { "type": "string", "maxLength": 50 },
+        "terminationReason": { "type": "string", "maxLength": 200 }
+      },
+      "required": ["userId", "activeSessionId", "deviceId", "deviceSignature", "status", "loginAt", "expiresAtMs"]
+    },
+    "PlatformConfig": {
+      "title": "PlatformConfig",
+      "description": "Zero-PII global platform configuration storing quiz timers, visitor/student visibility toggles, and Study Material Library version counter.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "timers": { "type": "object" },
+        "sectionVisibility": { "type": "object" },
+        "studyLibraryVersion": { "type": "number", "description": "Monotonic version counter for dynamic Study Material Library cache invalidation." },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id"]
+    },
+    "SpecialContentItem": {
+      "title": "SpecialContentItem",
+      "description": "Zero-PII admin-published Special Learning enrichment content and dynamic Study Material Library items.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "contentType": { "type": "string", "enum": ["story", "shivaji_story", "scholarship_question", "drawing_template", "gk_question", "learning_program", "study_material_item"] },
+        "title": { "type": "string", "maxLength": 200 },
+        "published": { "type": "boolean" },
+        "board": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "classLevel": { "type": "string", "maxLength": 20 },
+        "subject": { "type": "string", "maxLength": 100 },
+        "materialCategory": { "type": "string", "maxLength": 60 },
+        "payload": { "type": "object" },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "contentType", "title", "published", "payload"]
+    },
+    "AcademicCalendarConfig": {
+      "title": "AcademicCalendarConfig",
+      "description": "Zero-PII global active board academic calendar (mh_active, cbse_active, icse_active) or global lesson planner settings (global_settings).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isPublicCalendar": { "type": "boolean" },
+        "board": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "academicYear": { "type": "string", "maxLength": 20 },
+        "startDate": { "type": "string", "maxLength": 10 },
+        "reopeningDate": { "type": "string", "maxLength": 10 },
+        "endDate": { "type": "string", "maxLength": 10 },
+        "syllabusCompletionDeadline": { "type": "string", "maxLength": 10 },
+        "workingDaysOfWeek": { "type": "array", "description": "Max 6 weekday numbers (1..6)." },
+        "saturdayRule": { "type": "string", "enum": ["off", "half_day", "full_day", "second_fourth_off"] },
+        "holidays": { "type": "array", "description": "Max 80 holiday items." },
+        "vacations": { "type": "array", "description": "Max 15 vacation ranges." },
+        "examWindows": { "type": "array", "description": "Max 15 exam windows." },
+        "revisionWindows": { "type": "array", "description": "Max 15 revision windows." },
+        "textbookEdition": { "type": "string", "maxLength": 160 },
+        "defaultPeriodMinutes": { "type": "number" },
+        "syllabusRevisionTag": { "type": "string", "maxLength": 60 },
+        "allowTeacherWeightCustomization": { "type": "boolean" },
+        "allowTeacherCalendarCustomization": { "type": "boolean" },
+        "showCurriculumReviewNoticeToTeachers": { "type": "boolean" },
+        "defaultMediumByBoard": { "type": "object" },
+        "version": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 50 },
+        "updatedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "isPublicCalendar", "updatedAt"]
+    },
+    "AcademicYearArchive": {
+      "title": "AcademicYearArchive",
+      "description": "Zero-PII immutable academic-year rollover archive snapshot created atomically by Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isArchivedSnapshot": { "type": "boolean" },
+        "board": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "academicYear": { "type": "string", "maxLength": 20 },
+        "calendarSnapshot": { "type": "object" },
+        "summaryStats": { "type": "object" },
+        "archivedAt": { "type": "string", "maxLength": 50 },
+        "archivedByUid": { "type": "string", "maxLength": 128 },
+        "archiveNote": { "type": "string", "maxLength": 300 }
+      },
+      "required": ["id", "isArchivedSnapshot", "board", "academicYear", "calendarSnapshot", "summaryStats", "archivedAt", "archivedByUid"]
+    },
+    "TeacherSchoolCalendar": {
+      "title": "TeacherSchoolCalendar",
+      "description": "Private per-teacher school academic calendar override isolated under /students/{uid}/school_calendars.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherUid": { "type": "string", "maxLength": 128 },
+        "board": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "academicYear": { "type": "string", "maxLength": 20 },
+        "schoolName": { "type": "string", "maxLength": 150 },
+        "medium": { "type": "string", "enum": ["English", "Marathi", "Semi-English", "Hindi"] },
+        "startDate": { "type": "string", "maxLength": 10 },
+        "reopeningDate": { "type": "string", "maxLength": 10 },
+        "endDate": { "type": "string", "maxLength": 10 },
+        "syllabusCompletionDeadline": { "type": "string", "maxLength": 10 },
+        "workingDaysOfWeek": { "type": "array", "description": "Max 6 weekday numbers (1..6)." },
+        "saturdayRule": { "type": "string", "enum": ["off", "half_day", "full_day", "second_fourth_off"] },
+        "holidays": { "type": "array", "description": "Max 80 holiday items." },
+        "vacations": { "type": "array", "description": "Max 15 vacation ranges." },
+        "examWindows": { "type": "array", "description": "Max 15 exam windows." },
+        "revisionWindows": { "type": "array", "description": "Max 15 revision windows." },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "teacherUid", "board", "academicYear", "reopeningDate", "endDate", "syllabusCompletionDeadline", "saturdayRule", "updatedAt"]
+    },
+    "TeacherLessonPlanState": {
+      "title": "TeacherLessonPlanState",
+      "description": "Private per-teacher lesson completion progress, timetable load, outcome attainment, permitted edits, and private remarks.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherUid": { "type": "string", "maxLength": 128 },
+        "board": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "classLevel": { "type": "string", "maxLength": 20 },
+        "subject": { "type": "string", "maxLength": 100 },
+        "academicYear": { "type": "string", "maxLength": 20 },
+        "division": { "type": "string", "maxLength": 30 },
+        "medium": { "type": "string", "enum": ["English", "Marathi", "Semi-English", "Hindi"] },
+        "periodsPerWeek": { "type": "number" },
+        "teachingDays": { "type": "array", "description": "Max 6 weekday numbers." },
+        "completedLessonDates": { "type": "array", "description": "Max 300 ISO dates." },
+        "completedDateLocks": { "type": "object" },
+        "completedChapterIds": { "type": "array", "description": "Max 60 unit IDs." },
+        "chapterWeightOverrides": { "type": "object" },
+        "outcomeStatuses": { "type": "object" },
+        "outcomeNotes": { "type": "object" },
+        "permittedEdits": { "type": "object" },
+        "privateRemarks": { "type": "object" },
+        "shiftAnchorDate": { "type": "string", "maxLength": 10 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "teacherUid", "board", "classLevel", "subject", "academicYear", "division", "medium", "periodsPerWeek", "updatedAt"]
+    },
+    "AdditionalCurriculumSubject": {
+      "title": "AdditionalCurriculumSubject",
+      "description": "Zero-PII supplementary subject catalog definition or Admin CMS override under MY STUDYZONE ADDITIONAL CURRICULUM.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 16 },
+        "name": { "type": "string", "maxLength": 120 },
+        "localizedNames": { "type": "object" },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 600 },
+        "applicableBoards": { "type": "array", "description": "Max 3 boards (Maharashtra, CBSE, ICSE)." },
+        "applicableMediums": { "type": "array", "description": "Max 4 mediums (English, Marathi, Hindi, Semi-English)." },
+        "classesCovered": { "type": "array", "description": "Max 10 class levels (Class 1 to Class 10)." },
+        "accentColor": { "type": "string", "maxLength": 30 },
+        "isPublished": { "type": "boolean" },
+        "isCustom": { "type": "boolean" },
+        "mapsFromNonStandaloneSubject": { "type": "string", "maxLength": 120 },
+        "updatedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "code", "name", "localizedNames", "tagline", "description", "applicableBoards", "applicableMediums", "classesCovered", "accentColor", "isPublished", "updatedByUid", "updatedAt"]
+    },
+    "AdditionalCurriculumChapter": {
+      "title": "AdditionalCurriculumChapter",
+      "description": "Zero-PII supplementary chapter notes, worksheet, MCQ quiz, and workflow state managed by Admin CMS.",
+      "type": "object",
+      "properties": {
+        "chapterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classLevel": { "type": "string", "maxLength": 20 },
+        "classNumber": { "type": "number" },
+        "chapterNumber": { "type": "number" },
+        "title": { "type": "string", "maxLength": 200 },
+        "localizedTitles": { "type": "object" },
+        "applicableBoards": { "type": "array", "description": "Max 3 boards." },
+        "applicableMediums": { "type": "array", "description": "Max 4 mediums." },
+        "curriculumLabel": { "type": "string", "enum": ["MY STUDYZONE ADDITIONAL CURRICULUM"] },
+        "workflowStatus": { "type": "string", "enum": ["DRAFT", "UNDER_REVIEW", "APPROVED", "PUBLISHED", "UNPUBLISHED"] },
+        "reviewedBy": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "maxLength": 50 },
+        "learningObjectives": { "type": "array", "description": "Max 20 learning objectives." },
+        "materials": { "type": "object" },
+        "isCustom": { "type": "boolean" },
+        "updatedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["chapterId", "subjectId", "classLevel", "classNumber", "chapterNumber", "title", "localizedTitles", "applicableBoards", "applicableMediums", "curriculumLabel", "workflowStatus", "updatedAt", "learningObjectives", "materials", "updatedByUid"]
+    },
+    "AdditionalCurriculumAssignment": {
+      "title": "AdditionalCurriculumAssignment",
+      "description": "Zero-PII supplementary chapter assignment issued by a verified teacher or admin for a specific board, class, medium, and division.",
+      "type": "object",
+      "properties": {
+        "assignmentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherName": { "type": "string", "maxLength": 100 },
+        "board": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "classLevel": { "type": "string", "maxLength": 20 },
+        "medium": { "type": "string", "enum": ["English", "Marathi", "Hindi", "Semi-English"] },
+        "division": { "type": "string", "maxLength": 30 },
+        "subjectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "chapterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "chapterTitle": { "type": "string", "maxLength": 200 },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "teacherNote": { "type": "string", "maxLength": 500 },
+        "assignedAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 },
+        "status": { "type": "string", "enum": ["ACTIVE", "COMPLETED"] }
+      },
+      "required": ["assignmentId", "teacherId", "teacherUid", "teacherName", "board", "classLevel", "medium", "division", "subjectId", "chapterId", "chapterTitle", "dueDate", "teacherNote", "assignedAt", "status"]
+    },
+    "AdditionalCurriculumProgress": {
+      "title": "AdditionalCurriculumProgress",
+      "description": "Isolated per-student supplementary chapter completion progress (notes, worksheet, best MCQ quiz score) under /students/{studentId}/additional_progress.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "chapterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classLevel": { "type": "string", "maxLength": 20 },
+        "board": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "medium": { "type": "string", "enum": ["English", "Marathi", "Hindi", "Semi-English"] },
+        "notesCompleted": { "type": "boolean" },
+        "worksheetCompleted": { "type": "boolean" },
+        "quizCompleted": { "type": "boolean" },
+        "bestQuizScore": { "type": "number" },
+        "quizTotal": { "type": "number" },
+        "lastUpdatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["studentId", "chapterId", "subjectId", "classLevel", "board", "medium", "notesCompleted", "worksheetCompleted", "quizCompleted", "bestQuizScore", "quizTotal", "lastUpdatedAt"]
+    },
+    "SkillEnrollment": {
+      "title": "SkillEnrollment",
+      "description": "Independent student enrolment record for any of the 18 Skill Development programs (decoupled from coaching institutes).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "maxLength": 100 },
+        "programId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "programTitle": { "type": "string", "maxLength": 120 },
+        "enrolledAt": { "type": "string", "maxLength": 50 },
+        "completedModuleIds": { "type": "array", "description": "Completed level module IDs (max 20)." },
+        "quizBestScore": { "type": "number" },
+        "quizTotal": { "type": "number" },
+        "projectSubmittedNote": { "type": "string", "maxLength": 1000 },
+        "certificateIssuedAt": { "type": "string", "maxLength": 50 },
+        "certificateCode": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "userId", "studentName", "programId", "programTitle", "enrolledAt", "completedModuleIds", "updatedAt"]
+    },
+    "CoachingInstitute": {
+      "title": "CoachingInstitute",
+      "description": "Multi-tenant registered coaching institute or skill development centre partitioned by ownerUserId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUserId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "instituteName": { "type": "string", "maxLength": 150 },
+        "instituteType": { "type": "string", "enum": ["Abacus & Vedic Maths Centre", "Coaching Class", "Skill Academy", "Multi-Program Institute"] },
+        "city": { "type": "string", "maxLength": 80 },
+        "contactPhone": { "type": "string", "maxLength": 20 },
+        "directorName": { "type": "string", "maxLength": 100 },
+        "programIdsOffered": { "type": "array", "description": "Up to 18 offered skill program IDs." },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "ownerUserId", "instituteName", "instituteType", "city", "contactPhone", "directorName", "programIdsOffered", "published", "createdAt", "updatedAt"]
+    },
+    "CoachingBatch": {
+      "title": "CoachingBatch",
+      "description": "Tenant-isolated training batch under /coaching_institutes/{instituteId}/batches.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "instituteId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "batchName": { "type": "string", "maxLength": 120 },
+        "programId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trainerName": { "type": "string", "maxLength": 100 },
+        "schedule": { "type": "string", "maxLength": 120 },
+        "studentIds": { "type": "array", "description": "Up to 200 assigned batch student IDs." },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "instituteId", "batchName", "programId", "trainerName", "schedule", "studentIds", "updatedAt"]
+    },
+    "CoachingStudentRoster": {
+      "title": "CoachingStudentRoster",
+      "description": "Tenant-isolated coaching student roster record under /coaching_institutes/{instituteId}/roster.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "instituteId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 100 },
+        "mobile": { "type": "string", "maxLength": 20 },
+        "grade": { "type": "string", "maxLength": 30 },
+        "programId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "batchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "feeTotalInr": { "type": "number" },
+        "feePaidInr": { "type": "number" },
+        "attendancePresent": { "type": "number" },
+        "attendanceTotal": { "type": "number" },
+        "latestAssessmentScore": { "type": "string", "maxLength": 40 },
+        "parentNote": { "type": "string", "maxLength": 500 },
+        "certificateCode": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "instituteId", "name", "mobile", "grade", "programId", "batchId", "feeTotalInr", "feePaidInr", "attendancePresent", "attendanceTotal", "updatedAt"]
+    },
+    "SchoolInstitution": {
+      "title": "SchoolInstitution",
+      "description": "Multi-tenant registered school, higher secondary, or degree college partitioned by ownerUserId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUserId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionName": { "type": "string", "maxLength": 160 },
+        "institutionType": { "type": "string", "enum": ["School (Std 1–10)", "Higher Secondary / Jr College (Std 11–12)", "Degree College / UG"] },
+        "affiliationOrUniversity": { "type": "string", "maxLength": 150 },
+        "city": { "type": "string", "maxLength": 80 },
+        "principalName": { "type": "string", "maxLength": 100 },
+        "contactEmailOrPhone": { "type": "string", "maxLength": 150 },
+        "departmentsOrClasses": { "type": "array", "description": "Up to 40 class/department labels." },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "ownerUserId", "institutionName", "institutionType", "affiliationOrUniversity", "city", "principalName", "contactEmailOrPhone", "departmentsOrClasses", "createdAt", "updatedAt"]
+    },
+    "InstitutionMember": {
+      "title": "InstitutionMember",
+      "description": "Tenant-isolated student or faculty member record under /institutions/{institutionId}/members.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["student", "faculty"] },
+        "fullName": { "type": "string", "maxLength": 100 },
+        "rollOrCode": { "type": "string", "maxLength": 40 },
+        "classOrDepartment": { "type": "string", "maxLength": 80 },
+        "attendancePresent": { "type": "number" },
+        "attendanceTotal": { "type": "number" },
+        "latestExamName": { "type": "string", "maxLength": 100 },
+        "latestMarksPct": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "institutionId", "role", "fullName", "rollOrCode", "classOrDepartment", "attendancePresent", "attendanceTotal", "updatedAt"]
+    },
+    "InstitutionNotice": {
+      "title": "InstitutionNotice",
+      "description": "Tenant-isolated campus notice under /institutions/{institutionId}/notices.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "audience": { "type": "string", "enum": ["All Campus", "Students Only", "Faculty & Staff"] },
+        "body": { "type": "string", "maxLength": 1500 },
+        "publishedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "institutionId", "title", "audience", "body", "publishedAt"]
+    },
+    "TeacherToolArtifact": {
+      "title": "TeacherToolArtifact",
+      "description": "Saved classroom worksheet, rubric, paper, or checklist generated from Teacher Tools TT-001..TT-130 under /students/{studentId}/teacher_tools_saved.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toolId": { "type": "string", "maxLength": 20 },
+        "toolTitle": { "type": "string", "maxLength": 120 },
+        "board": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "classLevel": { "type": "string", "maxLength": 20 },
+        "subject": { "type": "string", "maxLength": 100 },
+        "topic": { "type": "string", "maxLength": 160 },
+        "contentBody": { "type": "string", "maxLength": 8000 },
+        "createdAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "teacherUid", "toolId", "toolTitle", "board", "classLevel", "subject", "topic", "contentBody", "createdAt"]
+    },
+    "FiveZonesCmsConfig": {
+      "title": "FiveZonesCmsConfig",
+      "description": "Zero-PII central governance configuration for the 5 portals and 18 skill programs managed by Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "zonesEnabled": { "type": "object" },
+        "pricingTierLabels": { "type": "object" },
+        "programPublishedMap": { "type": "object" },
+        "updatedAt": { "type": "string", "maxLength": 50 },
+        "updatedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["id", "zonesEnabled", "pricingTierLabels", "programPublishedMap", "updatedAt", "updatedByUid"]
+    },
+    "PortalRoleRecord": {
+      "title": "PortalRoleRecord",
+      "description": "Role-based account registry mapping Firebase UIDs to one of the 5 education portals.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["student", "teacher", "parent", "school_admin", "institute_admin"] },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 150 },
+        "mobile": { "type": "string", "maxLength": 20 },
+        "city": { "type": "string", "maxLength": 80 },
+        "verificationStatus": { "type": "string", "enum": ["PENDING_VERIFICATION", "VERIFIED", "REJECTED"] },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "instituteId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "role", "displayName", "email", "mobile", "createdAt", "updatedAt"]
+    },
+    "SnapSolveDocument": {
+      "title": "SnapSolveDocument",
+      "description": "User-saved SnapSolve AI extracted questions and generated answers partitioned strictly by ownerUid and portalRole (Student or Teacher).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "portalRole": { "type": "string", "enum": ["student", "teacher"] },
+        "title": { "type": "string", "maxLength": 140 },
+        "subject": { "type": "string", "maxLength": 80 },
+        "answerLanguage": { "type": "string", "maxLength": 80 },
+        "answerStyle": { "type": "string", "maxLength": 40 },
+        "pageCount": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "questions": { "type": "array", "maxItems": 60 },
+        "solutions": { "type": "array", "maxItems": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "portalRole",
+        "title",
+        "subject",
+        "answerLanguage",
+        "answerStyle",
+        "pageCount",
+        "questions",
+        "solutions",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DictionaryCatalogDoc": {
+      "title": "DictionaryCatalogDoc",
+      "description": "Zero-PII Firestore-persisted Trilingual Dictionary custom entries, moderation flags, deleted word keys, and custom categories managed by Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "entries": { "type": "array", "items": { "type": "object" } },
+        "moderationMap": { "type": "object" },
+        "deletedWordKeys": { "type": "array", "items": { "type": "string" } },
+        "customCategories": { "type": "array", "items": { "type": "string" } },
+        "updatedByUid": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "updatedAt"]
+    },
+    "DailyThoughtsCatalogDoc": {
+      "title": "DailyThoughtsCatalogDoc",
+      "description": "Zero-PII Firestore-persisted Admin custom Thought of the Day entries, date pins, and hidden thought IDs.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "thoughts": { "type": "array", "items": { "type": "object" } },
+        "deletedThoughtIds": { "type": "array", "items": { "type": "string" } },
+        "updatedByUid": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "updatedAt"]
+    },
+    "HomeworkAssignment": {
+      "title": "HomeworkAssignment",
+      "description": "Classroom homework assignment created by a verified Teacher for a specific Board, Class, Division, and Subject.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "teacherUid": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "board": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "classLevel": { "type": "string" },
+        "division": { "type": "string" },
+        "subject": { "type": "string" },
+        "chapterTitle": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "attachmentName": { "type": "string" },
+        "attachmentUrl": { "type": "string" },
+        "dueDate": { "type": "string" },
+        "maxScore": { "type": "number" },
+        "status": { "type": "string", "enum": ["ACTIVE", "CLOSED"] },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "teacherId", "teacherUid", "teacherName", "board", "classLevel", "subject", "title", "dueDate", "maxScore", "status", "createdAt", "updatedAt"]
+    },
+    "HomeworkSubmission": {
+      "title": "HomeworkSubmission",
+      "description": "Student homework submission and teacher grading/feedback record linked to a HomeworkAssignment.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "assignmentId": { "type": "string" },
+        "teacherUid": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentUid": { "type": "string" },
+        "studentName": { "type": "string" },
+        "board": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "classLevel": { "type": "string" },
+        "subject": { "type": "string" },
+        "status": { "type": "string", "enum": ["submitted", "graded"] },
+        "studentSubmissionNote": { "type": "string" },
+        "studentSubmissionFileName": { "type": "string" },
+        "submittedAt": { "type": "string" },
+        "score": { "type": "number" },
+        "maxScore": { "type": "number" },
+        "teacherFeedback": { "type": "string" },
+        "gradedAt": { "type": "string" },
+        "gradedByUid": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "assignmentId", "teacherUid", "studentId", "studentUid", "studentName", "board", "classLevel", "subject", "status", "studentSubmissionNote", "submittedAt", "maxScore", "updatedAt"]
+    },
+    "DailyActivityBankItem": {
+      "title": "DailyActivityBankItem",
+      "description": "Central verified interactive Master Activity Bank record shared across Student, Teacher, and Admin portals.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "signatureHash": { "type": "string" },
+        "board": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "applicableBoards": { "type": "array", "items": { "type": "string" } },
+        "classLevel": { "type": "string" },
+        "medium": { "type": "string", "enum": ["English", "Marathi", "Hindi", "Semi-English"] },
+        "applicableMediums": { "type": "array", "items": { "type": "string" } },
+        "subject": { "type": "string" },
+        "domainGroup": { "type": "string" },
+        "chapterOrTopic": { "type": "string" },
+        "difficulty": { "type": "string", "enum": ["Easy", "Medium", "Challenging"] },
+        "activityType": { "type": "string" },
+        "title": { "type": "string" },
+        "prompt": { "type": "string" },
+        "interactivePayload": { "type": "object" },
+        "correctAnswer": { "description": "Number, string, array, or map stored natively." },
+        "explanation": { "type": "string" },
+        "starsReward": { "type": "number" },
+        "verificationStatus": { "type": "string", "enum": ["VERIFIED", "PENDING", "REJECTED"] },
+        "source": { "type": "string", "enum": ["CURATED", "ADMIN", "AI_GENERATED"] },
+        "usageCount": { "type": "number" },
+        "completionStats": { "type": "object" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "signatureHash", "board", "classLevel", "medium", "subject", "difficulty", "activityType", "title", "prompt", "interactivePayload", "explanation", "verificationStatus", "source", "createdAt", "updatedAt"]
+    },
+    "StudentDailyActivitySet": {
+      "title": "StudentDailyActivitySet",
+      "description": "Per-student daily 20-item mixed interactive activity set keyed by YYYY-MM-DD.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "studentId": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "board": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "classLevel": { "type": "string" },
+        "medium": { "type": "string" },
+        "activityIds": { "type": "array", "items": { "type": "string" } },
+        "completedIds": { "type": "array", "items": { "type": "string" } },
+        "resultsMap": { "type": "object" },
+        "totalCount": { "type": "number" },
+        "starsEarned": { "type": "number" },
+        "difficultySummary": { "type": "object" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "studentId", "dateKey", "board", "classLevel", "medium", "activityIds", "completedIds", "totalCount", "starsEarned", "createdAt", "updatedAt"]
+    },
+    "StudentDailyActivityAttempt": {
+      "title": "StudentDailyActivityAttempt",
+      "description": "Completed interactive activity log entry under /students/{studentId}/daily_activity_attempts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "activityId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "subject": { "type": "string" },
+        "difficulty": { "type": "string" },
+        "activityType": { "type": "string" },
+        "isCorrect": { "type": "boolean" },
+        "starsEarned": { "type": "number" },
+        "attemptsTaken": { "type": "number" },
+        "completedAt": { "type": "string" }
+      },
+      "required": ["id", "activityId", "studentId", "dateKey", "subject", "difficulty", "activityType", "isCorrect", "starsEarned", "completedAt"]
+    },
+    "TeacherDailyActivitySession": {
+      "title": "TeacherDailyActivitySession",
+      "description": "Isolated classroom demonstration / group challenge playlist created by a verified Teacher.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "title": { "type": "string" },
+        "board": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "classLevel": { "type": "string" },
+        "medium": { "type": "string" },
+        "subjectFilter": { "type": "string" },
+        "activityIds": { "type": "array", "items": { "type": "string" } },
+        "mode": { "type": "string", "enum": ["demonstration", "group_challenge"] },
+        "teamAScore": { "type": "number" },
+        "teamBScore": { "type": "number" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "teacherId", "title", "board", "classLevel", "medium", "activityIds", "mode", "createdAt", "updatedAt"]
+    },
+    "KgPictureLibraryItem": {
+      "title": "KgPictureLibraryItem",
+      "description": "Admin-managed Kindergarten Central Educational Picture Library item (Zero-PII).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "word": { "type": "string" },
+        "ageTags": { "type": "array", "items": { "type": "string" } },
+        "approved": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "deleted": { "type": "boolean" },
+        "payload": { "type": "object" },
+        "updatedAt": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "title", "category", "word", "ageTags", "approved", "published", "payload", "updatedAt"]
+    },
+    "KgLearningContentItem": {
+      "title": "KgLearningContentItem",
+      "description": "Admin-managed Kindergarten Flashcard or Visual Lesson override/record (Zero-PII).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "itemType": { "type": "string", "enum": ["flashcard", "lesson", "rhyme", "story", "drawing_template", "puzzle_activity", "practice_question", "assessment_question", "revision_activity", "final_assessment_item", "manifest"] },
+        "kgClass": { "type": "string", "enum": ["Nursery", "LKG", "UKG"] },
+        "subject": { "type": "string", "enum": ["english", "english-phonics", "mathematics", "marathi", "hindi", "environmental-studies", "general-knowledge", "rhymes", "stories", "drawing-colouring", "puzzles-games", "computer-basics", "good-habits", "revision-hub", "final-assessment"] },
+        "title": { "type": "string" },
+        "published": { "type": "boolean" },
+        "deleted": { "type": "boolean" },
+        "payload": { "type": "object" },
+        "hiddenDefaultIds": { "type": "array", "items": { "type": "string" } },
+        "updatedAt": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "itemType", "kgClass", "subject", "title", "published", "updatedAt"]
+    },
+    "BulkBatch": {
+      "title": "BulkBatch",
+      "description": "Tenant-isolated bulk student registration batch staged for Administrator approval (never contains passwords).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantType": { "type": "string", "enum": ["teacher", "school_admin", "institute_admin"] },
+        "tenantId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantDisplayName": { "type": "string", "maxLength": 200 },
+        "uploadedByName": { "type": "string", "maxLength": 120 },
+        "uploadedByEmail": { "type": "string", "maxLength": 150 },
+        "fileName": { "type": "string", "maxLength": 150 },
+        "approvalStatus": { "type": "string", "enum": ["PENDING_APPROVAL", "APPROVED", "REJECTED"] },
+        "totalSheetRows": { "type": "number" },
+        "validSubmittedCount": { "type": "number" },
+        "failedValidationCount": { "type": "number" },
+        "newCreatedCount": { "type": "number" },
+        "existingLinkedCount": { "type": "number" },
+        "approvalFailureCount": { "type": "number" },
+        "hasPasswordColumnIgnored": { "type": "boolean" },
+        "duplicateSummary": { "type": "object" },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedByEmail": { "type": "string", "maxLength": 150 },
+        "reviewedAt": { "type": "string", "maxLength": 50 },
+        "rejectionReason": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "ownerUid", "tenantType", "tenantId", "tenantDisplayName", "uploadedByName", "uploadedByEmail", "fileName", "approvalStatus", "totalSheetRows", "validSubmittedCount", "failedValidationCount", "newCreatedCount", "existingLinkedCount", "approvalFailureCount", "hasPasswordColumnIgnored", "duplicateSummary", "createdAt", "updatedAt"]
+    },
+    "BulkBatchItem": {
+      "title": "BulkBatchItem",
+      "description": "Staged or processed student row inside /bulk_batches/{batchId}/items (never contains plain-text passwords).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "batchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantType": { "type": "string", "enum": ["teacher", "school_admin", "institute_admin"] },
+        "tenantId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "excelRowNumber": { "type": "number" },
+        "serialNumber": { "type": "string", "maxLength": 40 },
+        "studentFullName": { "type": "string", "maxLength": 120 },
+        "parentName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 150 },
+        "mobile": { "type": "string", "maxLength": 20 },
+        "board": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "classLevel": { "type": "string", "maxLength": 20 },
+        "medium": { "type": "string", "enum": ["English", "Marathi", "Hindi", "Semi-English"] },
+        "stagedAction": { "type": "string", "enum": ["NEW_ACCOUNT", "LINK_EXISTING"] },
+        "itemStatus": { "type": "string", "enum": ["PENDING_APPROVAL", "NEW_CREATED", "EXISTING_LINKED", "FAILED_AT_APPROVAL", "REJECTED"] },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "existingStudentId": { "type": "string", "maxLength": 128 },
+        "passwordSetupMode": { "type": "string", "enum": ["PENDING_ADMIN_APPROVAL", "FIRST_LOGIN_SETUP_LINK_READY", "EXISTING_USER_PASSWORD_PRESERVED"] },
+        "errorReason": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "batchId", "ownerUid", "tenantType", "tenantId", "excelRowNumber", "serialNumber", "studentFullName", "parentName", "email", "mobile", "board", "classLevel", "medium", "stagedAction", "itemStatus", "createdAt", "updatedAt"]
+    },
+    "BulkBatchFailedRow": {
+      "title": "BulkBatchFailedRow",
+      "description": "Failed validation or conflict row under /bulk_batches/{batchId}/failed_rows for failure-recovery Excel export.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "batchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "excelRowNumber": { "type": "number" },
+        "serialNumber": { "type": "string", "maxLength": 40 },
+        "rawStudentFullName": { "type": "string", "maxLength": 200 },
+        "rawParentName": { "type": "string", "maxLength": 200 },
+        "rawEmail": { "type": "string", "maxLength": 200 },
+        "rawMobile": { "type": "string", "maxLength": 50 },
+        "rawBoard": { "type": "string", "maxLength": 50 },
+        "rawClassLevel": { "type": "string", "maxLength": 50 },
+        "rawMedium": { "type": "string", "maxLength": 50 },
+        "errorType": { "type": "string", "enum": ["FIELD_VALIDATION", "DUPLICATE_IN_FILE", "EXISTING_CONFLICT", "PORTAL_ROLE_CONFLICT"] },
+        "errors": { "type": "array", "items": { "type": "string" } },
+        "errorSummary": { "type": "string", "maxLength": 1000 },
+        "fixHint": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "batchId", "ownerUid", "excelRowNumber", "serialNumber", "rawStudentFullName", "rawParentName", "rawEmail", "rawMobile", "rawBoard", "rawClassLevel", "rawMedium", "errorType", "errors", "errorSummary", "fixHint", "createdAt"]
+    },
+    "BulkStudentLink": {
+      "title": "BulkStudentLink",
+      "description": "Multi-tenant link associating a student account with an approved Teacher, Verified School, or Verified Institute without overwriting existing student accounts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "studentEmail": { "type": "string", "maxLength": 150 },
+        "studentMobile": { "type": "string", "maxLength": 20 },
+        "board": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "classLevel": { "type": "string", "maxLength": 20 },
+        "medium": { "type": "string", "enum": ["English", "Marathi", "Hindi", "Semi-English"] },
+        "tenantType": { "type": "string", "enum": ["teacher", "school_admin", "institute_admin"] },
+        "tenantId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantDisplayName": { "type": "string", "maxLength": 200 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "batchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["ACTIVE", "REVOKED"] },
+        "linkedAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "studentId", "studentName", "studentEmail", "studentMobile", "board", "classLevel", "medium", "tenantType", "tenantId", "tenantDisplayName", "ownerUid", "batchId", "status", "linkedAt", "updatedAt"]
+    },
+    "BulkSubscriptionOrder": {
+      "title": "BulkSubscriptionOrder",
+      "description": "Server-calculated combined Razorpay bulk subscription order scoped strictly by ownerUid (never contains passwords or secrets).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantType": { "type": "string", "enum": ["teacher", "school_admin", "institute_admin"] },
+        "tenantId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantDisplayName": { "type": "string", "maxLength": 200 },
+        "buyerName": { "type": "string", "maxLength": 120 },
+        "buyerEmail": { "type": "string", "maxLength": 150 },
+        "razorpayOrderId": { "type": "string", "maxLength": 128 },
+        "receiptNumber": { "type": "string", "maxLength": 80 },
+        "idempotencyKey": { "type": "string", "maxLength": 128 },
+        "supersededByOrderId": { "type": "string", "maxLength": 128 },
+        "retryFromBulkOrderId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["CREATED", "ACTIVATED", "FAILED", "CANCELLED", "SUPERSEDED"] },
+        "lineItemCount": { "type": "number" },
+        "uniqueStudentCount": { "type": "number" },
+        "totalAmountInr": { "type": "number" },
+        "totalAmountPaise": { "type": "number" },
+        "currency": { "type": "string", "enum": ["INR"] },
+        "mode": { "type": "string", "enum": ["LIVE", "TEST"] },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "paymentMethod": { "type": "string", "maxLength": 40 },
+        "failureReason": { "type": "string", "maxLength": 500 },
+        "activatedCount": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 },
+        "verifiedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "ownerUid", "tenantType", "tenantId", "tenantDisplayName", "buyerName", "buyerEmail", "razorpayOrderId", "receiptNumber", "status", "lineItemCount", "uniqueStudentCount", "totalAmountInr", "totalAmountPaise", "currency", "mode", "activatedCount", "createdAt", "updatedAt"]
+    },
+    "BulkSubscriptionOrderItem": {
+      "title": "BulkSubscriptionOrderItem",
+      "description": "Server-priced line item under /bulk_subscription_orders/{bulkOrderId}/items representing one student subscription purchase.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bulkOrderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "studentEmail": { "type": "string", "maxLength": 150 },
+        "studentMobile": { "type": "string", "maxLength": 20 },
+        "planSku": { "type": "string", "enum": ["BOARD_CLASS", "SCHOLARSHIP_COMBO", "TET_6M", "CTET_6M", "TET_1Y", "CTET_1Y", "TET_CTET_COMBO_6M", "TET_CTET_COMBO_1Y"] },
+        "planTitle": { "type": "string", "maxLength": 160 },
+        "requiresBoardClass": { "type": "boolean" },
+        "selectedBoard": { "type": "string", "enum": ["Maharashtra", "CBSE", "ICSE"] },
+        "selectedClass": { "type": "string", "maxLength": 20 },
+        "boardClassKey": { "type": "string", "maxLength": 80 },
+        "unlockedCategories": { "type": "array", "items": { "type": "string" } },
+        "validityDays": { "type": "number" },
+        "validityLabel": { "type": "string", "maxLength": 80 },
+        "amountInr": { "type": "number" },
+        "amountPaise": { "type": "number" },
+        "activationMode": { "type": "string", "enum": ["NEW_ACTIVATION", "EXTEND_EXISTING"] },
+        "existingExpiresAt": { "type": "string", "maxLength": 50 },
+        "projectedStartDate": { "type": "string", "maxLength": 50 },
+        "projectedExpiryDate": { "type": "string", "maxLength": 50 },
+        "status": { "type": "string", "enum": ["PENDING", "ACTIVATED", "FAILED", "CANCELLED"] },
+        "activatedStartDate": { "type": "string", "maxLength": 50 },
+        "activatedExpiryDate": { "type": "string", "maxLength": 50 },
+        "transactionId": { "type": "string", "maxLength": 128 },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "bulkOrderId", "ownerUid", "tenantId", "studentId", "studentName", "studentEmail", "studentMobile", "planSku", "planTitle", "requiresBoardClass", "selectedBoard", "selectedClass", "boardClassKey", "unlockedCategories", "validityDays", "validityLabel", "amountInr", "amountPaise", "activationMode", "status", "createdAt", "updatedAt"]
+    },
+    "BulkPaymentLock": {
+      "title": "BulkPaymentLock",
+      "description": "Server-only payment idempotency lock preventing duplicate Razorpay payment replay across bulk orders.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "bulkOrderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "razorpayOrderId": { "type": "string", "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "amountPaise": { "type": "number" },
+        "status": { "type": "string", "enum": ["PROCESSING", "ACTIVATED"] },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "paymentId", "bulkOrderId", "razorpayOrderId", "ownerUid", "amountPaise", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/StudentProfile" },
+      "description": "Collection of authenticated student and teacher profiles partitioned by Firebase UID."
+    },
+    "/students/{studentId}/attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/QuizAttempt" },
+      "description": "Subcollection of quiz attempts belonging to the student."
+    },
+    "/students/{studentId}/attendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Subcollection of attendance records for the student."
+    },
+    "/students/{studentId}/assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/AssignmentItem" },
+      "description": "Subcollection of academic assignments for the student."
+    },
+    "/students/{studentId}/fees/{feeId}": {
+      "schema": { "$ref": "#/entities/FeeRecord" },
+      "description": "Subcollection of fee invoices and receipts for the student."
+    },
+    "/parents/{parentId}": {
+      "schema": { "$ref": "#/entities/ParentProfile" },
+      "description": "Collection of parent profiles with securely linked child IDs."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/PaymentTransaction" },
+      "description": "Verified Razorpay payment transactions ledger for memberships."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Broadcast announcements from administrators."
+    },
+    "/referrals/{userId}": {
+      "schema": { "$ref": "#/entities/ReferralAccount" },
+      "description": "Referral ambassador accounts and cashback wallet balances."
+    },
+    "/referral_transactions/{txId}": {
+      "schema": { "$ref": "#/entities/ReferralTransaction" },
+      "description": "Referral reward credit and reversal history."
+    },
+    "/payout_requests/{payoutId}": {
+      "schema": { "$ref": "#/entities/PayoutRequest" },
+      "description": "Ambassador withdrawal requests."
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "User-submitted support tickets."
+    },
+    "/grievances/{grievanceId}": {
+      "schema": { "$ref": "#/entities/Grievance" },
+      "description": "User-submitted formal grievances."
+    },
+    "/question_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/QuestionReport" },
+      "description": "Student quiz question accuracy reports."
+    },
+    "/device_sessions/{userId}": {
+      "schema": { "$ref": "#/entities/DeviceSession" },
+      "description": "Single-device active session records preventing concurrent multi-device logins."
+    },
+    "/platform_config/{configId}": {
+      "schema": { "$ref": "#/entities/PlatformConfig" },
+      "description": "Global quiz timer settings and Special Learning section visibility configuration."
+    },
+    "/special_content/{itemId}": {
+      "schema": { "$ref": "#/entities/SpecialContentItem" },
+      "description": "Admin-managed Special Learning stories, scholarship questions, drawings, GK bank, and programs."
+    },
+    "/academic_calendars/{calendarId}": {
+      "schema": { "$ref": "#/entities/AcademicCalendarConfig" },
+      "description": "Global active academic calendars (mh_active, cbse_active, icse_active) and global_settings managed exclusively by Admin."
+    },
+    "/academic_year_archives/{archiveId}": {
+      "schema": { "$ref": "#/entities/AcademicYearArchive" },
+      "description": "Immutable historical academic-year archive snapshots created during Admin UPDATE ACADEMIC YEAR rollover."
+    },
+    "/students/{studentId}/school_calendars/{calendarId}": {
+      "schema": { "$ref": "#/entities/TeacherSchoolCalendar" },
+      "description": "Private per-teacher school academic calendar overrides isolated by authenticated Teacher UID."
+    },
+    "/students/{studentId}/lesson_plans_state/{stateId}": {
+      "schema": { "$ref": "#/entities/TeacherLessonPlanState" },
+      "description": "Private per-teacher progress, timetable load, permitted edits, outcome statuses, and private remarks isolated by authenticated Teacher UID."
+    },
+    "/students/{studentId}/teacher_tools_saved/{artifactId}": {
+      "schema": { "$ref": "#/entities/TeacherToolArtifact" },
+      "description": "Private per-teacher saved Teacher Tools outputs (TT-001..TT-130) isolated by authenticated Teacher UID."
+    },
+    "/students/{studentId}/additional_progress/{chapterId}": {
+      "schema": { "$ref": "#/entities/AdditionalCurriculumProgress" },
+      "description": "Isolated per-student supplementary chapter progress under MY STUDYZONE ADDITIONAL CURRICULUM."
+    },
+    "/additional_curriculum_subjects/{subjectId}": {
+      "schema": { "$ref": "#/entities/AdditionalCurriculumSubject" },
+      "description": "Zero-PII supplementary subject catalog overrides managed exclusively by Admin."
+    },
+    "/additional_curriculum_chapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/AdditionalCurriculumChapter" },
+      "description": "Zero-PII supplementary chapters and workflow states managed exclusively by Admin."
+    },
+    "/additional_curriculum_assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/AdditionalCurriculumAssignment" },
+      "description": "Zero-PII supplementary chapter assignments issued by verified Teachers or Admins."
+    },
+    "/skill_enrollments/{enrollmentId}": {
+      "schema": { "$ref": "#/entities/SkillEnrollment" },
+      "description": "Independent student enrolment records for the 18 Coaching & Skill Development programs."
+    },
+    "/coaching_institutes/{instituteId}": {
+      "schema": { "$ref": "#/entities/CoachingInstitute" },
+      "description": "Multi-tenant registered Coaching & Skill Development institutes partitioned by ownerUserId."
+    },
+    "/coaching_institutes/{instituteId}/batches/{batchId}": {
+      "schema": { "$ref": "#/entities/CoachingBatch" },
+      "description": "Tenant-isolated batch schedules inside a Coaching Institute."
+    },
+    "/coaching_institutes/{instituteId}/roster/{memberId}": {
+      "schema": { "$ref": "#/entities/CoachingStudentRoster" },
+      "description": "Tenant-isolated student roster, fee tracking, and attendance inside a Coaching Institute."
+    },
+    "/institutions/{institutionId}": {
+      "schema": { "$ref": "#/entities/SchoolInstitution" },
+      "description": "Multi-tenant Schools, Higher Secondary (Std 11–12), and Colleges partitioned by ownerUserId."
+    },
+    "/institutions/{institutionId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/InstitutionMember" },
+      "description": "Tenant-isolated student & faculty directory inside a School/College institution."
+    },
+    "/institutions/{institutionId}/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/InstitutionNotice" },
+      "description": "Tenant-isolated campus announcements & circulars inside a School/College institution."
+    },
+    "/five_zones_cms/{configId}": {
+      "schema": { "$ref": "#/entities/FiveZonesCmsConfig" },
+      "description": "Central 5-Zone portal & 18-program CMS governance configuration managed exclusively by Admin."
+    },
+    "/portal_roles/{userId}": {
+      "schema": { "$ref": "#/entities/PortalRoleRecord" },
+      "description": "Role-based portal access registry mapping each Firebase UID to its portal role."
+    },
+    "/snapsolve_documents/{docId}": {
+      "schema": { "$ref": "#/entities/SnapSolveDocument" },
+      "description": "Private owner-isolated SnapSolve AI saved question-and-answer documents (never stores large raw page images)."
+    },
+    "/msz_dictionary_catalog/{docId}": {
+      "schema": { "$ref": "#/entities/DictionaryCatalogDoc" },
+      "description": "Trilingual dictionary custom entries, moderation states, deleted keys, and custom categories."
+    },
+    "/msz_daily_thoughts_catalog/{docId}": {
+      "schema": { "$ref": "#/entities/DailyThoughtsCatalogDoc" },
+      "description": "Admin-managed Thought of the Day custom entries and date pins."
+    },
+    "/homework_assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/HomeworkAssignment" },
+      "description": "Teacher-dispatched classroom homework assignments filtered by board and class."
+    },
+    "/homework_submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/HomeworkSubmission" },
+      "description": "Student homework submissions and teacher grading/feedback records."
+    },
+    "/daily_activity_bank/{activityId}": {
+      "schema": { "$ref": "#/entities/DailyActivityBankItem" },
+      "description": "Central verified Master Activity Bank shared across Student, Teacher, and Admin portals."
+    },
+    "/students/{studentId}/daily_activity_sets/{dateKey}": {
+      "schema": { "$ref": "#/entities/StudentDailyActivitySet" },
+      "description": "Per-student Daily Activity Zone 20-item set and progress keyed by YYYY-MM-DD."
+    },
+    "/students/{studentId}/daily_activity_attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/StudentDailyActivityAttempt" },
+      "description": "Student completed Daily Activity attempts history."
+    },
+    "/students/{studentId}/teacher_daily_activities/{sessionId}": {
+      "schema": { "$ref": "#/entities/TeacherDailyActivitySession" },
+      "description": "Isolated Teacher classroom demonstration and group challenge playlists."
+    },
+    "/kg_picture_library/{pictureId}": {
+      "schema": { "$ref": "#/entities/KgPictureLibraryItem" },
+      "description": "Central Kindergarten educational picture library managed by Admin and served when published."
+    },
+    "/kg_learning_content/{itemId}": {
+      "schema": { "$ref": "#/entities/KgLearningContentItem" },
+      "description": "Kindergarten class-specific flashcards and visual lessons managed by Admin."
+    },
+    "/bulk_batches/{batchId}": {
+      "schema": { "$ref": "#/entities/BulkBatch" },
+      "description": "Tenant-isolated bulk student registration batches staged for Admin approval."
+    },
+    "/bulk_batches/{batchId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/BulkBatchItem" },
+      "description": "Staged and approved student items inside a bulk registration batch."
+    },
+    "/bulk_batches/{batchId}/failed_rows/{failedId}": {
+      "schema": { "$ref": "#/entities/BulkBatchFailedRow" },
+      "description": "Failed rows flagged during bulk upload or approval for downloadable recovery."
+    },
+    "/bulk_student_links/{linkId}": {
+      "schema": { "$ref": "#/entities/BulkStudentLink" },
+      "description": "Multi-teacher and organization tenant links connecting students to approved Teachers, Schools, and Institutes."
+    },
+    "/bulk_subscription_orders/{bulkOrderId}": {
+      "schema": { "$ref": "#/entities/BulkSubscriptionOrder" },
+      "description": "Server-calculated combined bulk subscription orders partitioned strictly by ownerUid."
+    },
+    "/bulk_subscription_orders/{bulkOrderId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/BulkSubscriptionOrderItem" },
+      "description": "Line items under a combined bulk subscription order for individual students and plans."
+    },
+    "/bulk_payment_locks/{paymentId}": {
+      "schema": { "$ref": "#/entities/BulkPaymentLock" },
+      "description": "Server-only Razorpay payment replay prevention lock for bulk checkout."
+    }
+  }
+}

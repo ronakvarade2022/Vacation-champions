@@ -148,6 +148,11 @@ const SchoolCollegeZoneView = lazyWithRetry(() =>
     default: m.SchoolCollegeZoneView,
   }))
 );
+const SchoolPortalZoneView = lazyWithRetry(() =>
+  import('./components/zones/SchoolPortalZoneView').then((m) => ({
+    default: m.SchoolPortalZoneView,
+  }))
+);
 const PortalShellLayout = lazyWithRetry(() =>
   import('./components/portals/PortalShellLayout').then((m) => ({
     default: m.PortalShellLayout,
@@ -166,6 +171,11 @@ const StudentHomeworkWorkspace = lazyWithRetry(() =>
 const TeacherPortalHome = lazyWithRetry(() =>
   import('./components/portals/TeacherPortalHome').then((m) => ({
     default: m.TeacherPortalHome,
+  }))
+);
+const BulkStudentPortalWorkspace = lazyWithRetry(() =>
+  import('./components/portals/BulkStudentPortalWorkspace').then((m) => ({
+    default: m.BulkStudentPortalWorkspace,
   }))
 );
 const EmbeddedDigitalClassroomStage = lazyWithRetry(() =>
@@ -400,6 +410,7 @@ const AppContent: React.FC = () => {
   const [teacherSidebarId, setTeacherSidebarId] = useState<string>('dashboard');
   const [parentSidebarId, setParentSidebarId] = useState<string>('dashboard');
   const [schoolSidebarId, setSchoolSidebarId] = useState<string>('dashboard');
+  const [schoolPortalSidebarId, setSchoolPortalSidebarId] = useState<string>('dashboard');
   const [instituteSidebarId, setInstituteSidebarId] = useState<string>('dashboard');
   const [dcInitialSubject, setDcInitialSubject] = useState<SubjectName | undefined>(undefined);
   const [dcInitialChapter, setDcInitialChapter] = useState<number | undefined>(undefined);
@@ -1815,6 +1826,16 @@ const AppContent: React.FC = () => {
       return;
     }
 
+    if (portalRole === 'school') {
+      if (!currentUser && activeRole !== 'school_admin') {
+        switchRole('school_admin');
+      }
+      setSchoolPortalSidebarId('dashboard');
+      setCurrentTab('school-portal-zone');
+      safeScrollToTop();
+      return;
+    }
+
     if (portalRole === 'school_admin') {
       if (!currentUser && activeRole !== 'school_admin') {
         switchRole('school_admin');
@@ -1844,6 +1865,7 @@ const AppContent: React.FC = () => {
     setTeacherSidebarId('dashboard');
     setParentSidebarId('dashboard');
     setSchoolSidebarId('dashboard');
+    setSchoolPortalSidebarId('dashboard');
     setInstituteSidebarId('dashboard');
     setCurrentTab('public-home');
     safeScrollToTop();
@@ -1880,6 +1902,12 @@ const AppContent: React.FC = () => {
       safeScrollToTop();
       return;
     }
+    if (activePortalWorkspace === 'school') {
+      setSchoolPortalSidebarId(menuId);
+      setCurrentTab('school-portal-zone');
+      safeScrollToTop();
+      return;
+    }
     if (activePortalWorkspace === 'school_admin') {
       setSchoolSidebarId(menuId);
       setCurrentTab('school-college-zone');
@@ -1895,6 +1923,7 @@ const AppContent: React.FC = () => {
 
   const getActivePortalMenuId = (): string => {
     if (activePortalWorkspace === 'parent') return parentSidebarId;
+    if (activePortalWorkspace === 'school') return schoolPortalSidebarId;
     if (activePortalWorkspace === 'school_admin') return schoolSidebarId;
     if (activePortalWorkspace === 'institute_admin') return instituteSidebarId;
     if (activePortalWorkspace === 'teacher') {
@@ -2625,6 +2654,22 @@ const AppContent: React.FC = () => {
                 }}
               />
             )
+          ) : currentTab === 'school-portal-zone' ? (
+            <SchoolPortalZoneView
+              userId={currentStudent?.id || currentUser?.uid || 'guest_school_admin'}
+              userName={currentStudent?.name || currentUser?.displayName || 'School Administrator'}
+              activeSidebarSection={schoolPortalSidebarId}
+              onSelectSidebarSection={setSchoolPortalSidebarId}
+              portalShellIntegrated
+              onNavigateTab={(t) => handleNavigateTab(t)}
+              onOpenMembership={openAllSubscriptionPlans}
+              onOpenAuth={(tab, regRole) => openAuthModalWithTab((tab as AuthModalTab) || 'school', (regRole as PortalRegisterRole) || 'school')}
+              onBackHome={() => {
+                setSchoolPortalSidebarId('dashboard');
+                setCurrentTab('public-home');
+                safeScrollToTop();
+              }}
+            />
           ) : currentTab === 'school-college-zone' ? (
             <SchoolCollegeZoneView
               userId={currentStudent?.id || currentUser?.uid || 'guest_admin'}
@@ -3050,6 +3095,20 @@ const AppContent: React.FC = () => {
                 onOpenAuth: () => openAuthModalWithTab('teacher', 'teacher'),
               };
 
+              if (teacherSidebarId === 'bulk-registration') {
+                return (
+                  <BulkStudentPortalWorkspace
+                    portalRole="teacher"
+                    portalLabel="Teacher Portal"
+                    userId={currentStudent?.id || currentUser?.uid}
+                    userName={currentStudent?.name || currentUser?.displayName || 'Educator'}
+                    userEmail={currentStudent?.email || currentUser?.email || ''}
+                    institutionOrInstituteName={currentStudent?.schoolName}
+                    onBackDashboard={teacherCommonProps.onBackDashboard}
+                    onOpenAuth={teacherCommonProps.onOpenAuth}
+                  />
+                );
+              }
               if (teacherSidebarId === 'my-classes') {
                 return (
                   <div className="space-y-4">

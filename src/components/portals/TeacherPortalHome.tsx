@@ -147,6 +147,14 @@ export const TeacherPortalHome: React.FC<TeacherPortalHomeProps> = ({
       tone: 'from-amber-500 to-rose-500 border-amber-200 bg-amber-50/70',
       onClick: () => onOpenSidebarSection('daily-activity-zone'),
     },
+    {
+      id: 'bulk-registration',
+      title: 'BULK STUDENT REGISTRATION',
+      desc: 'Register multiple students together using one Excel file and manage their subscriptions through one combined payment.',
+      icon: FileSpreadsheet,
+      tone: 'from-emerald-600 to-teal-700 border-emerald-200 bg-emerald-50/70',
+      onClick: () => onOpenSidebarSection('bulk-registration'),
+    },
   ];
 
   const normalizedTeacherQuery = teacherCardQuery.trim().toLowerCase();
@@ -302,6 +310,32 @@ export const TeacherPortalHome: React.FC<TeacherPortalHomeProps> = ({
           </div>
         </div>
       </div>
+
+      {/* PROMINENT BULK STUDENT REGISTRATION CARD */}
+      <button
+        type="button"
+        data-testid="teacher-bulk-registration-card"
+        onClick={() => onOpenSidebarSection('bulk-registration')}
+        className="w-full rounded-2xl bg-gradient-to-r from-emerald-50 via-white to-sky-50 border border-emerald-300 hover:border-emerald-500 p-4 sm:p-5 text-left shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+      >
+        <div className="flex items-start gap-3.5 min-w-0">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white flex items-center justify-center shadow-sm shrink-0">
+            <FileSpreadsheet className="w-6 h-6" />
+          </div>
+          <div className="space-y-1 min-w-0">
+            <div className="text-sm sm:text-base font-display font-black text-[#0b2358]">
+              BULK STUDENT REGISTRATION
+            </div>
+            <p className="text-xs text-slate-700 leading-relaxed">
+              Register multiple students together using one Excel file and manage their subscriptions through one combined payment.
+            </p>
+          </div>
+        </div>
+        <span className="px-4 min-h-[44px] rounded-xl bg-[#0b2358] text-white text-xs font-black inline-flex items-center justify-center gap-1.5 shrink-0 self-start sm:self-center">
+          <span>Open Bulk Registration</span>
+          <ArrowRight className="w-4 h-4" />
+        </span>
+      </button>
 
       {/* BOTTOM ROW: Teacher Quick-Access Grid + Class Overview Card */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">

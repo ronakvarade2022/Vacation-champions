@@ -199,6 +199,11 @@ const AdminKgContentManagerSection = lazyWithRetry(() =>
     default: m.AdminKgContentManagerSection,
   }))
 );
+const AdminBulkGovernanceSection = lazyWithRetry(() =>
+  import('./admin/AdminBulkGovernanceSection').then((m) => ({
+    default: m.AdminBulkGovernanceSection,
+  }))
+);
 
 type AdminViewLevel = 'home' | 'category' | 'subsection';
 
@@ -1282,6 +1287,8 @@ export const AdminDashboard: React.FC = () => {
                 questionsCount={allQuestions.length}
               />
             )}
+
+            {activeSubsection === 'bulk-approvals' && <AdminBulkGovernanceSection />}
 
             {(activeSubsection === 'student-registration' ||
               activeSubsection === 'teachers-directory' ||

@@ -17,6 +17,7 @@ export type AdminSubsectionId =
   | 'teachers-directory'
   | 'schools-directory'
   | 'parents-management'
+  | 'bulk-approvals'
   | 'admin-security'
   // 2. Academic Management
   | 'boards-management'
@@ -225,6 +226,14 @@ export const ADMIN_SUBSECTIONS: AdminSubsectionMeta[] = [
     description: 'View registered Parent profiles, inspect verified child links & connect guardians securely.',
     iconName: 'HeartHandshake',
     defaultStatus: 'YELLOW',
+  },
+  {
+    id: 'bulk-approvals',
+    categoryId: 'registration_users',
+    title: 'Bulk Registration Approvals & Portal Verification',
+    description: 'Verify Teachers, Schools & Institutes and Approve or Reject staged bulk student Excel batches.',
+    iconName: 'FileSpreadsheet',
+    defaultStatus: 'GREEN',
   },
   {
     id: 'admin-security',

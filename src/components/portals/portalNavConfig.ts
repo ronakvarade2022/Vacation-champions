@@ -11,6 +11,8 @@ import {
   CheckSquare,
   ClipboardCheck,
   ClipboardList,
+  Crown,
+  CreditCard,
   FileSpreadsheet,
   FileText,
   GraduationCap,
@@ -36,6 +38,7 @@ export type ActivePortalId =
   | 'student'
   | 'teacher'
   | 'parent'
+  | 'school'
   | 'school_admin'
   | 'institute_admin';
 
@@ -80,6 +83,7 @@ export const PORTAL_NAV_DEFINITIONS: Record<ActivePortalId, PortalDefinition> = 
     sidebarItems: [
       { id: 'dashboard', label: 'Dashboard', icon: Home },
       { id: 'my-classes', label: 'My Classes', icon: Users },
+      { id: 'bulk-registration', label: 'Bulk Registration', icon: FileSpreadsheet },
       { id: 'lesson-planner', label: 'Lesson Planner', icon: CalendarDays },
       { id: 'daily-activity-zone', label: 'Daily Activity Zone', icon: Zap, badgeText: '20' },
       { id: 'teaching-tools', label: 'Teaching Tools', icon: Wrench, badgeText: '130' },
@@ -110,6 +114,23 @@ export const PORTAL_NAV_DEFINITIONS: Record<ActivePortalId, PortalDefinition> = 
       { id: 'help-support', label: 'Help & Support', icon: HelpCircle },
     ],
   },
+  school: {
+    id: 'school',
+    title: 'School Portal',
+    subtitle: 'Manage School, Teachers, Students & Subscriptions',
+    sidebarItems: [
+      { id: 'dashboard', label: 'Dashboard', icon: Home },
+      { id: 'school-profile', label: 'School Profile', icon: Building2 },
+      { id: 'student-management', label: 'Student Management', icon: Users },
+      { id: 'teacher-management', label: 'Teacher Management', icon: GraduationCap },
+      { id: 'bulk-registration', label: 'Bulk Registration', icon: FileSpreadsheet },
+      { id: 'subscription-management', label: 'Subscription Management', icon: Crown },
+      { id: 'payments-razorpay', label: 'Payments & Razorpay', icon: CreditCard },
+      { id: 'reports', label: 'Reports & Analytics', icon: BarChart3 },
+      { id: 'notifications', label: 'Notifications', icon: Bell },
+      { id: 'settings', label: 'Admin Settings', icon: Settings },
+    ],
+  },
   school_admin: {
     id: 'school_admin',
     title: 'College & School Portal',
@@ -118,6 +139,7 @@ export const PORTAL_NAV_DEFINITIONS: Record<ActivePortalId, PortalDefinition> = 
       { id: 'dashboard', label: 'Dashboard', icon: Home },
       { id: 'student-management', label: 'Student Management', icon: Users },
       { id: 'teacher-management', label: 'Teacher Management', icon: GraduationCap },
+      { id: 'bulk-registration', label: 'Bulk Registration', icon: FileSpreadsheet },
       { id: 'class-management', label: 'Class Management', icon: Layers },
       { id: 'academic-management', label: 'Academic Management', icon: BookOpen },
       { id: 'digital-classroom', label: 'Digital Classroom', icon: MonitorPlay },
@@ -136,6 +158,7 @@ export const PORTAL_NAV_DEFINITIONS: Record<ActivePortalId, PortalDefinition> = 
       { id: 'dashboard', label: 'Dashboard', icon: Home },
       { id: 'student-management', label: 'Student Management', icon: Users },
       { id: 'faculty-management', label: 'Faculty Management', icon: ShieldCheck },
+      { id: 'bulk-registration', label: 'Bulk Registration', icon: FileSpreadsheet },
       { id: 'courses', label: 'Courses', icon: GraduationCap, badgeText: '18' },
       { id: 'academic-resources', label: 'Academic Resources', icon: BookOpen },
       { id: 'teaching-resources', label: 'Teaching Resources', icon: Building2 },

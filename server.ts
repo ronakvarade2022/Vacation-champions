@@ -130,6 +130,31 @@ import {
   getTtsAudioServiceStatus,
   handleTtsAudioRequest
 } from './server/ttsAudioService.ts';
+import {
+  approveBulkRegistrationBatch,
+  authenticateBulkCaller,
+  getAdminBulkOverview,
+  getBulkBatchDetailsOrReport,
+  listBulkBatchesForCaller,
+  listLinkedStudentsForCaller,
+  rejectBulkRegistrationBatch,
+  resolveBulkPortalEligibility,
+  submitBulkRegistrationUpload,
+  updatePortalBulkEligibilityByAdmin,
+  createFirebaseAdminBulkAdapters,
+  type BulkTenantType
+} from './server/bulkRegistrationService.ts';
+import {
+  calculateBulkSubscriptionQuote,
+  createBulkSubscriptionOrder,
+  getBulkSubscriptionOrderDetailForCaller,
+  getBulkSubscriptionPlansCatalog,
+  isBulkCheckoutWebhookPayload,
+  listBulkSubscriptionOrdersForCaller,
+  recordBulkSubscriptionPaymentFailure,
+  verifyAndActivateBulkSubscriptionPayment,
+  type BulkSubscriptionSelectionInput
+} from './server/bulkSubscriptionService.ts';
 
 dotenv.config();
 
@@ -260,8 +285,9 @@ app.use('/api/razorpay/webhook', express.raw({ type: 'application/json' }));
 app.use('/functions/webhook', express.raw({ type: 'application/json' }));
 app.use('/api/razorpayx/webhook', express.raw({ type: 'application/json' }));
 
-// 1b. Larger JSON payload limit strictly scoped to SnapSolve multi-page image scanning (memory-only, max 10 pages)
+// 1b. Larger JSON payload limit strictly scoped to SnapSolve multi-page scanning & Bulk Excel uploads
 app.use('/api/snapsolve', express.json({ limit: '30mb' }));
+app.use('/api/bulk', express.json({ limit: '10mb' }));
 
 // 2. Standard JSON parser for all other API endpoints
 app.use(express.json());
@@ -1158,6 +1184,26 @@ app.post('/api/razorpay/webhook', async (req: Request, res: Response) => {
         });
       }
 
+      const bulkCheck = isBulkCheckoutWebhookPayload(paymentEntity, orderEntity);
+      if (bulkCheck.isBulk) {
+        const bulkRes = await verifyAndActivateBulkSubscriptionPayment({
+          isWebhook: true,
+          bulkOrderId: bulkCheck.bulkOrderId,
+          razorpayOrderId:
+            bulkCheck.razorpayOrderId ||
+            String(paymentEntity.order_id || orderEntity?.id || ''),
+          razorpayPaymentId: String(paymentEntity.id),
+          paymentMethod: paymentEntity.method
+            ? String(paymentEntity.method).toUpperCase()
+            : undefined
+        });
+        return res.status(bulkRes.statusCode).json({
+          status: bulkRes.body.success ? 'ok' : 'error',
+          event: eventType,
+          ...bulkRes.body
+        });
+      }
+
       const paymentId = String(paymentEntity.id);
       const orderId = String(
         paymentEntity.order_id || orderEntity?.id || `order_webhook_${Date.now()}`
@@ -1347,6 +1393,28 @@ app.post('/api/razorpay/webhook', async (req: Request, res: Response) => {
         planExpiresAt: firestoreUpdateResult?.expiryDateIso || null,
         validityDays: 365
       });
+    } else if (eventType === 'payment.failed') {
+      const bulkCheck = isBulkCheckoutWebhookPayload(paymentEntity, orderEntity);
+      if (bulkCheck.isBulk) {
+        const failRes = await recordBulkSubscriptionPaymentFailure({
+          isWebhook: true,
+          bulkOrderId: bulkCheck.bulkOrderId,
+          razorpayOrderId: bulkCheck.razorpayOrderId,
+          razorpayPaymentId: paymentEntity?.id ? String(paymentEntity.id) : undefined,
+          outcome: 'FAILED',
+          reason: String(
+            paymentEntity?.error_description ||
+              paymentEntity?.error_reason ||
+              'Razorpay webhook reported payment.failed'
+          )
+        });
+        return res.status(failRes.statusCode === 503 ? 503 : 200).json({
+          status: 'ok',
+          event: eventType,
+          bulkCheckout: true,
+          ...failRes.body
+        });
+      }
     } else if (eventType === 'refund.processed' || eventType === 'refund.created') {
       const paymentId =
         paymentEntity?.id || event?.payload?.refund?.entity?.payment_id;
@@ -4960,6 +5028,344 @@ app.head('/api/audio/tts', async (req: Request, res: Response) => {
 
 app.get('/api/audio/tts', async (req: Request, res: Response) => {
   await handleTtsAudioRequest(req, res, resolveClientIp(req));
+});
+
+// 12. Phase 2: Bulk Student Registration, Multi-Teacher Tenant Linking & Admin Approval Endpoints
+app.get('/api/bulk/eligibility', async (req: Request, res: Response) => {
+  try {
+    const authRes = await authenticateBulkCaller(req.headers);
+    if (!authRes.ok) {
+      return res.status(authRes.statusCode).json({ success: false, error: authRes.error });
+    }
+    const { store } = createFirebaseAdminBulkAdapters();
+    if (!store.isConfigured()) {
+      return res.status(503).json({
+        success: false,
+        error: 'Firebase Admin SDK Service Account is not configured on this server instance.',
+      });
+    }
+    const preferred = req.query.tenantType as BulkTenantType | undefined;
+    const eligibility = await resolveBulkPortalEligibility(authRes.caller, store, preferred);
+    return res.json({ success: true, eligibility });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Eligibility check failed.' });
+  }
+});
+
+app.post('/api/bulk/register-students', async (req: Request, res: Response) => {
+  try {
+    const authRes = await authenticateBulkCaller(req.headers);
+    if (!authRes.ok) {
+      return res.status(authRes.statusCode).json({ success: false, error: authRes.error });
+    }
+    const result = await submitBulkRegistrationUpload({
+      caller: authRes.caller,
+      fileBase64: String(req.body?.fileBase64 || ''),
+      fileName: typeof req.body?.fileName === 'string' ? req.body.fileName : undefined,
+      preferredTenantType: req.body?.preferredTenantType as BulkTenantType | undefined,
+    });
+    return res.status(result.statusCode).json(result.body);
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Bulk upload failed.' });
+  }
+});
+
+app.get('/api/bulk/batches', async (req: Request, res: Response) => {
+  try {
+    const authRes = await authenticateBulkCaller(req.headers);
+    if (!authRes.ok) {
+      return res.status(authRes.statusCode).json({ success: false, error: authRes.error });
+    }
+    const result = await listBulkBatchesForCaller({ caller: authRes.caller });
+    return res.status(result.statusCode).json(result.body);
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to load batches.' });
+  }
+});
+
+app.get('/api/bulk/batches/:batchId', async (req: Request, res: Response) => {
+  try {
+    const authRes = await authenticateBulkCaller(req.headers);
+    if (!authRes.ok) {
+      return res.status(authRes.statusCode).json({ success: false, error: authRes.error });
+    }
+    const result = await getBulkBatchDetailsOrReport({
+      caller: authRes.caller,
+      batchId: String(req.params.batchId || ''),
+    });
+    return res.status(result.statusCode).json(result.body);
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to load batch.' });
+  }
+});
+
+app.get('/api/bulk/batches/:batchId/report', async (req: Request, res: Response) => {
+  try {
+    const authRes = await authenticateBulkCaller(req.headers);
+    if (!authRes.ok) {
+      return res.status(authRes.statusCode).json({ success: false, error: authRes.error });
+    }
+    const rawType = String(req.query.type || 'processed').toLowerCase();
+    const reportType = rawType === 'failed' ? 'failed' : 'processed';
+    const result = await getBulkBatchDetailsOrReport({
+      caller: authRes.caller,
+      batchId: String(req.params.batchId || ''),
+      reportType,
+    });
+    if (result.xlsxBytes) {
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      );
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="${result.xlsxFilename || 'MyStudyZone_Report.xlsx'}"`
+      );
+      return res.status(200).send(Buffer.from(result.xlsxBytes));
+    }
+    return res.status(result.statusCode).json(result.body);
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to export report.' });
+  }
+});
+
+app.get('/api/bulk/students', async (req: Request, res: Response) => {
+  try {
+    const authRes = await authenticateBulkCaller(req.headers);
+    if (!authRes.ok) {
+      return res.status(authRes.statusCode).json({ success: false, error: authRes.error });
+    }
+    const result = await listLinkedStudentsForCaller({ caller: authRes.caller });
+    return res.status(result.statusCode).json(result.body);
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to load students.' });
+  }
+});
+
+app.get('/api/admin/bulk/overview', async (req: Request, res: Response) => {
+  try {
+    const authRes = await authenticateBulkCaller(req.headers);
+    if (!authRes.ok) {
+      return res.status(authRes.statusCode).json({ success: false, error: authRes.error });
+    }
+    if (!authRes.caller.isAdmin) {
+      return res.status(403).json({ success: false, error: 'Administrator privileges required.' });
+    }
+    const result = await getAdminBulkOverview({ adminCaller: authRes.caller });
+    return res.status(result.statusCode).json(result.body);
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to load admin bulk overview.' });
+  }
+});
+
+app.post('/api/admin/bulk/portal-eligibility', async (req: Request, res: Response) => {
+  try {
+    const authRes = await authenticateBulkCaller(req.headers);
+    if (!authRes.ok) {
+      return res.status(authRes.statusCode).json({ success: false, error: authRes.error });
+    }
+    if (!authRes.caller.isAdmin) {
+      return res.status(403).json({ success: false, error: 'Administrator privileges required.' });
+    }
+    const targetUid = String(req.body?.targetUid || '').trim();
+    const targetRole = String(req.body?.targetRole || '').trim() as BulkTenantType;
+    const decision = String(req.body?.decision || '').trim() as 'VERIFIED' | 'REJECTED';
+    if (!targetUid || !['teacher', 'school_admin', 'institute_admin'].includes(targetRole) || !['VERIFIED', 'REJECTED'].includes(decision)) {
+      return res.status(400).json({ success: false, error: 'Valid targetUid, targetRole, and decision (VERIFIED/REJECTED) are required.' });
+    }
+    const result = await updatePortalBulkEligibilityByAdmin({
+      adminCaller: authRes.caller,
+      targetUid,
+      targetRole,
+      decision,
+      institutionOrInstituteId: typeof req.body?.institutionOrInstituteId === 'string' ? req.body.institutionOrInstituteId : undefined,
+    });
+    return res.status(result.statusCode).json(result.body);
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to update portal eligibility.' });
+  }
+});
+
+app.post('/api/admin/bulk/batches/:batchId/approve', async (req: Request, res: Response) => {
+  try {
+    const authRes = await authenticateBulkCaller(req.headers);
+    if (!authRes.ok) {
+      return res.status(authRes.statusCode).json({ success: false, error: authRes.error });
+    }
+    if (!authRes.caller.isAdmin) {
+      return res.status(403).json({ success: false, error: 'Forbidden: Only authorized administrators can approve bulk registrations.' });
+    }
+    const result = await approveBulkRegistrationBatch({
+      adminCaller: authRes.caller,
+      batchId: String(req.params.batchId || ''),
+    });
+    return res.status(result.statusCode).json(result.body);
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to approve bulk batch.' });
+  }
+});
+
+app.post('/api/admin/bulk/batches/:batchId/reject', async (req: Request, res: Response) => {
+  try {
+    const authRes = await authenticateBulkCaller(req.headers);
+    if (!authRes.ok) {
+      return res.status(authRes.statusCode).json({ success: false, error: authRes.error });
+    }
+    if (!authRes.caller.isAdmin) {
+      return res.status(403).json({ success: false, error: 'Forbidden: Only authorized administrators can reject bulk registrations.' });
+    }
+    const result = await rejectBulkRegistrationBatch({
+      adminCaller: authRes.caller,
+      batchId: String(req.params.batchId || ''),
+      reason: String(req.body?.reason || ''),
+    });
+    return res.status(result.statusCode).json(result.body);
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to reject bulk batch.' });
+  }
+});
+
+// 13. Phase 3: Bulk Subscription Calculation & Combined Razorpay Checkout Endpoints
+app.get('/api/bulk/subscriptions/plans', async (req: Request, res: Response) => {
+  try {
+    const authRes = await authenticateBulkCaller(req.headers);
+    if (!authRes.ok) {
+      return res.status(authRes.statusCode).json({ success: false, error: authRes.error });
+    }
+    const catalog = getBulkSubscriptionPlansCatalog();
+    return res.status(200).json({ success: true, ...catalog });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to load bulk plans.' });
+  }
+});
+
+app.post('/api/bulk/subscriptions/quote', async (req: Request, res: Response) => {
+  try {
+    const authRes = await authenticateBulkCaller(req.headers);
+    if (!authRes.ok) {
+      return res.status(authRes.statusCode).json({ success: false, error: authRes.error });
+    }
+    const selections = Array.isArray(req.body?.selections)
+      ? (req.body.selections as BulkSubscriptionSelectionInput[])
+      : [];
+    const result = await calculateBulkSubscriptionQuote({
+      caller: authRes.caller,
+      selections,
+      preferredTenantType: req.body?.preferredTenantType as BulkTenantType | undefined,
+    });
+    return res.status(result.statusCode).json(result.body);
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Bulk subscription quote failed.' });
+  }
+});
+
+app.post('/api/bulk/subscriptions/create-order', async (req: Request, res: Response) => {
+  try {
+    const authRes = await authenticateBulkCaller(req.headers);
+    if (!authRes.ok) {
+      return res.status(authRes.statusCode).json({ success: false, error: authRes.error });
+    }
+    const selections = Array.isArray(req.body?.selections)
+      ? (req.body.selections as BulkSubscriptionSelectionInput[])
+      : [];
+    const result = await createBulkSubscriptionOrder({
+      caller: authRes.caller,
+      selections,
+      idempotencyKey:
+        typeof req.body?.idempotencyKey === 'string' ? req.body.idempotencyKey : undefined,
+      retryFromBulkOrderId:
+        typeof req.body?.retryFromBulkOrderId === 'string'
+          ? req.body.retryFromBulkOrderId
+          : undefined,
+      preferredTenantType: req.body?.preferredTenantType as BulkTenantType | undefined,
+    });
+    return res.status(result.statusCode).json(result.body);
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to create bulk Razorpay order.' });
+  }
+});
+
+app.post('/api/bulk/subscriptions/verify-payment', async (req: Request, res: Response) => {
+  try {
+    const authRes = await authenticateBulkCaller(req.headers);
+    if (!authRes.ok) {
+      return res.status(authRes.statusCode).json({ success: false, error: authRes.error });
+    }
+    const result = await verifyAndActivateBulkSubscriptionPayment({
+      caller: authRes.caller,
+      isWebhook: false,
+      bulkOrderId: typeof req.body?.bulkOrderId === 'string' ? req.body.bulkOrderId : undefined,
+      razorpayOrderId: String(req.body?.razorpayOrderId || req.body?.razorpay_order_id || ''),
+      razorpayPaymentId: String(req.body?.razorpayPaymentId || req.body?.razorpay_payment_id || ''),
+      razorpaySignature: String(req.body?.razorpaySignature || req.body?.razorpay_signature || ''),
+      paymentMethod: typeof req.body?.paymentMethod === 'string' ? req.body.paymentMethod : undefined,
+    });
+    return res.status(result.statusCode).json(result.body);
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Bulk payment verification failed.' });
+  }
+});
+
+app.post('/api/bulk/subscriptions/payment-failed', async (req: Request, res: Response) => {
+  try {
+    const authRes = await authenticateBulkCaller(req.headers);
+    if (!authRes.ok) {
+      return res.status(authRes.statusCode).json({ success: false, error: authRes.error });
+    }
+    const rawOutcome = String(req.body?.outcome || 'FAILED').toUpperCase();
+    const outcome: 'FAILED' | 'CANCELLED' = rawOutcome === 'CANCELLED' ? 'CANCELLED' : 'FAILED';
+    const result = await recordBulkSubscriptionPaymentFailure({
+      caller: authRes.caller,
+      isWebhook: false,
+      bulkOrderId: typeof req.body?.bulkOrderId === 'string' ? req.body.bulkOrderId : undefined,
+      razorpayOrderId:
+        typeof req.body?.razorpayOrderId === 'string'
+          ? req.body.razorpayOrderId
+          : typeof req.body?.razorpay_order_id === 'string'
+            ? req.body.razorpay_order_id
+            : undefined,
+      razorpayPaymentId:
+        typeof req.body?.razorpayPaymentId === 'string'
+          ? req.body.razorpayPaymentId
+          : typeof req.body?.razorpay_payment_id === 'string'
+            ? req.body.razorpay_payment_id
+            : undefined,
+      outcome,
+      reason: typeof req.body?.reason === 'string' ? req.body.reason : undefined,
+    });
+    return res.status(result.statusCode).json(result.body);
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to record bulk payment status.' });
+  }
+});
+
+app.get('/api/bulk/subscriptions/orders', async (req: Request, res: Response) => {
+  try {
+    const authRes = await authenticateBulkCaller(req.headers);
+    if (!authRes.ok) {
+      return res.status(authRes.statusCode).json({ success: false, error: authRes.error });
+    }
+    const result = await listBulkSubscriptionOrdersForCaller({ caller: authRes.caller });
+    return res.status(result.statusCode).json(result.body);
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to list bulk orders.' });
+  }
+});
+
+app.get('/api/bulk/subscriptions/orders/:bulkOrderId', async (req: Request, res: Response) => {
+  try {
+    const authRes = await authenticateBulkCaller(req.headers);
+    if (!authRes.ok) {
+      return res.status(authRes.statusCode).json({ success: false, error: authRes.error });
+    }
+    const result = await getBulkSubscriptionOrderDetailForCaller({
+      caller: authRes.caller,
+      bulkOrderId: String(req.params.bulkOrderId || ''),
+    });
+    return res.status(result.statusCode).json(result.body);
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to load bulk order details.' });
+  }
 });
 
 // Setup Vite or static serving

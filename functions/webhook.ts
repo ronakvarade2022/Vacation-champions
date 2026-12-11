@@ -16,6 +16,11 @@ import {
   type CategoryId,
   type PlanSkuId
 } from '../src/data/planCatalog.ts';
+import {
+  isBulkCheckoutWebhookPayload,
+  recordBulkSubscriptionPaymentFailure,
+  verifyAndActivateBulkSubscriptionPayment
+} from '../server/bulkSubscriptionService.ts';
 
 export interface WebhookVerificationResult {
   valid: boolean;
@@ -285,6 +290,26 @@ export async function handleRazorpayWebhook(req: Request, res: Response) {
         });
       }
 
+      const bulkCheck = isBulkCheckoutWebhookPayload(paymentEntity, orderEntity);
+      if (bulkCheck.isBulk) {
+        const bulkRes = await verifyAndActivateBulkSubscriptionPayment({
+          isWebhook: true,
+          bulkOrderId: bulkCheck.bulkOrderId,
+          razorpayOrderId:
+            bulkCheck.razorpayOrderId ||
+            String(paymentEntity.order_id || orderEntity?.id || ''),
+          razorpayPaymentId: String(paymentEntity.id),
+          paymentMethod: paymentEntity.method
+            ? String(paymentEntity.method).toUpperCase()
+            : undefined
+        });
+        return res.status(bulkRes.statusCode).json({
+          status: bulkRes.body.success ? 'ok' : 'error',
+          event: eventType,
+          ...bulkRes.body
+        });
+      }
+
       const result = await processPaymentCapturedEvent({
         paymentEntity,
         orderEntity,
@@ -304,6 +329,30 @@ export async function handleRazorpayWebhook(req: Request, res: Response) {
         validityDays: 365,
         alreadyProcessed: result.alreadyProcessed
       });
+    } else if (eventType === 'payment.failed') {
+      const paymentEntity = event?.payload?.payment?.entity;
+      const orderEntity = event?.payload?.order?.entity;
+      const bulkCheck = isBulkCheckoutWebhookPayload(paymentEntity, orderEntity);
+      if (bulkCheck.isBulk) {
+        const failRes = await recordBulkSubscriptionPaymentFailure({
+          isWebhook: true,
+          bulkOrderId: bulkCheck.bulkOrderId,
+          razorpayOrderId: bulkCheck.razorpayOrderId,
+          razorpayPaymentId: paymentEntity?.id ? String(paymentEntity.id) : undefined,
+          outcome: 'FAILED',
+          reason: String(
+            paymentEntity?.error_description ||
+              paymentEntity?.error_reason ||
+              'Razorpay webhook reported payment.failed'
+          )
+        });
+        return res.status(failRes.statusCode === 503 ? 503 : 200).json({
+          status: 'ok',
+          event: eventType,
+          bulkCheckout: true,
+          ...failRes.body
+        });
+      }
     }
 
     return res.status(200).json({ status: 'ok', event: eventType });

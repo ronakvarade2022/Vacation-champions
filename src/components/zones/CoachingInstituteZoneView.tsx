@@ -17,6 +17,12 @@ import type {
   SkillProgramSummary,
 } from '../../data/skillPrograms/skillProgramsTypes';
 import {
+  BulkStudentPortalWorkspace,
+  BULK_REGISTRATION_CARD_DESCRIPTION,
+  BULK_REGISTRATION_CARD_TITLE,
+} from '../portals/BulkStudentPortalWorkspace';
+import { filterOwnedTenantRecords } from '../../services/bulkPortalService';
+import {
   ArrowLeft,
   ArrowRight,
   Award,
@@ -32,6 +38,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  FileSpreadsheet,
   FileText,
   GraduationCap,
   Layers,
@@ -180,8 +187,17 @@ export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps>
   const [instituteStudents, setInstituteStudents] = useState<InstituteStudentRecord[]>(() =>
     safeReadJson<InstituteStudentRecord[]>(INST_STUDENTS_STORAGE_KEY, [])
   );
+  const ownedInstitutes = useMemo(
+    () => filterOwnedTenantRecords(institutes, userId, activeRole === 'admin'),
+    [institutes, userId, activeRole]
+  );
+
   const [activeInstituteId, setActiveInstituteId] = useState<string>(() => {
-    const list = safeReadJson<CoachingInstituteRecord[]>(INSTITUTES_STORAGE_KEY, []);
+    const list = filterOwnedTenantRecords(
+      safeReadJson<CoachingInstituteRecord[]>(INSTITUTES_STORAGE_KEY, []),
+      userId,
+      activeRole === 'admin'
+    );
     return list[0]?.id || '';
   });
   const [internalInstSubTab, setInternalInstSubTab] = useState<'batches' | 'students' | 'fees' | 'courses' | 'register'>('batches');
@@ -423,8 +439,8 @@ export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps>
   };
 
   const activeInstitute = useMemo(
-    () => institutes.find((i) => i.id === activeInstituteId) || institutes[0] || null,
-    [institutes, activeInstituteId]
+    () => ownedInstitutes.find((i) => i.id === activeInstituteId) || ownedInstitutes[0] || null,
+    [ownedInstitutes, activeInstituteId]
   );
 
   const instituteBatches = useMemo(
@@ -581,14 +597,14 @@ export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          {institutes.length > 0 && (
+          {ownedInstitutes.length > 0 && (
             <select
               aria-label="Select active institute"
               value={activeInstitute?.id || ''}
               onChange={(e) => setActiveInstituteId(e.target.value)}
               className="bg-white text-slate-900 text-xs font-black rounded-xl px-3 py-2.5 border border-sky-300 cursor-pointer"
             >
-              {institutes.map((inst) => (
+              {ownedInstitutes.map((inst) => (
                 <option key={inst.id} value={inst.id}>
                   {inst.instituteName} ({inst.city})
                 </option>
@@ -680,9 +696,48 @@ export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps>
         </div>
       )}
 
+      {/* BULK STUDENT REGISTRATION WORKSPACE */}
+      {activeSection === 'bulk-registration' && !selectedProgram && (
+        <BulkStudentPortalWorkspace
+          portalRole="institute_admin"
+          portalLabel="Institute / College Portal"
+          userId={userId}
+          userName={userName}
+          institutionOrInstituteName={activeInstitute?.instituteName}
+          onBackDashboard={() => setActiveSection('dashboard')}
+          onOpenAuth={onOpenAuth ? () => onOpenAuth('institute_admin') : undefined}
+        />
+      )}
+
       {/* IMAGE 1 INSTITUTE DASHBOARD OVERVIEW */}
       {activeSection === 'dashboard' && !selectedProgram && (
         <div className="space-y-5" data-testid="institute-overview-dashboard">
+          {/* PROMINENT BULK STUDENT REGISTRATION CARD */}
+          <button
+            type="button"
+            data-testid="institute-bulk-registration-card"
+            onClick={() => setActiveSection('bulk-registration')}
+            className="w-full rounded-2xl bg-gradient-to-r from-emerald-50 via-white to-sky-50 border border-emerald-300 hover:border-emerald-500 p-4 sm:p-5 text-left shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-start gap-3.5 min-w-0">
+              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white flex items-center justify-center shadow-sm shrink-0">
+                <FileSpreadsheet className="w-6 h-6" />
+              </div>
+              <div className="space-y-1 min-w-0">
+                <div className="text-sm sm:text-base font-display font-black text-[#0b2358]">
+                  {BULK_REGISTRATION_CARD_TITLE}
+                </div>
+                <p className="text-xs text-slate-700 leading-relaxed">
+                  {BULK_REGISTRATION_CARD_DESCRIPTION}
+                </p>
+              </div>
+            </div>
+            <span className="px-4 min-h-[44px] rounded-xl bg-[#0b2358] text-white text-xs font-black inline-flex items-center justify-center gap-1.5 shrink-0 self-start sm:self-center">
+              <span>Open Bulk Registration</span>
+              <ArrowRight className="w-4 h-4" />
+            </span>
+          </button>
+
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[
               {
@@ -2096,7 +2151,7 @@ export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps>
               })}
             </div>
 
-            {institutes.length > 0 && (
+            {ownedInstitutes.length > 0 && (
               <div className="flex items-center gap-2">
                 <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-[10px] font-black">
                   Status: {(activeInstitute as any)?.verificationStatus || 'PENDING_VERIFICATION'}
@@ -2106,7 +2161,7 @@ export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps>
                   onChange={(e) => setActiveInstituteId(e.target.value)}
                   className="px-3 py-2 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-950 text-xs font-black cursor-pointer"
                 >
-                  {institutes.map((inst) => (
+                  {ownedInstitutes.map((inst) => (
                     <option key={inst.id} value={inst.id}>
                       {inst.instituteName} ({inst.city})
                     </option>
@@ -2117,7 +2172,7 @@ export const CoachingInstituteZoneView: React.FC<CoachingInstituteZoneViewProps>
           </div>
 
           {/* REGISTER INSTITUTE TAB */}
-          {(instSubTab === 'register' || institutes.length === 0) && (
+          {(instSubTab === 'register' || ownedInstitutes.length === 0) && (
             <form
               onSubmit={handleRegisterInstitute}
               className="bg-white rounded-3xl p-6 border border-slate-200 shadow-xs space-y-4 max-w-3xl"

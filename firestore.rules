@@ -2123,5 +2123,456 @@ service cloud.firestore {
                        incoming().id == existing().id;
       allow delete: if isValidId(itemId) && isAdmin();
     }
+
+    // 32. Phase 2 Additive Collections: /bulk_batches/{batchId} & /bulk_student_links/{linkId}
+    // Privileged staging, Auth provisioning, approval, and multi-teacher linking execute strictly on the verified Admin SDK backend.
+    // Client SDK writes are Admin-only; tenant owners may read ONLY their own ownerUid-scoped batches/reports/links.
+    function isBulkBatchOwner(batchId) {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/bulk_batches/$(batchId)) &&
+             get(/databases/$(database)/documents/bulk_batches/$(batchId)).data.ownerUid == request.auth.uid;
+    }
+
+    function isValidBulkBatch(data) {
+      return data.keys().hasAll([
+               'id', 'ownerUid', 'tenantType', 'tenantId', 'tenantDisplayName',
+               'uploadedByName', 'uploadedByEmail', 'fileName', 'approvalStatus',
+               'totalSheetRows', 'validSubmittedCount', 'failedValidationCount',
+               'newCreatedCount', 'existingLinkedCount', 'approvalFailureCount',
+               'hasPasswordColumnIgnored', 'duplicateSummary', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'ownerUid', 'tenantType', 'tenantId', 'tenantDisplayName',
+               'uploadedByName', 'uploadedByEmail', 'fileName', 'approvalStatus',
+               'totalSheetRows', 'validSubmittedCount', 'failedValidationCount',
+               'newCreatedCount', 'existingLinkedCount', 'approvalFailureCount',
+               'hasPasswordColumnIgnored', 'duplicateSummary',
+               'reviewedByUid', 'reviewedByEmail', 'reviewedAt', 'rejectionReason',
+               'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.id) &&
+             isValidId(data.ownerUid) &&
+             data.tenantType in ['teacher', 'school_admin', 'institute_admin'] &&
+             isValidId(data.tenantId) &&
+             data.tenantDisplayName is string && data.tenantDisplayName.size() > 0 && data.tenantDisplayName.size() <= 200 &&
+             data.uploadedByName is string && data.uploadedByName.size() > 0 && data.uploadedByName.size() <= 120 &&
+             data.uploadedByEmail is string && data.uploadedByEmail.size() <= 150 &&
+             data.fileName is string && data.fileName.size() > 0 && data.fileName.size() <= 150 &&
+             data.approvalStatus in ['PENDING_APPROVAL', 'APPROVED', 'REJECTED'] &&
+             data.totalSheetRows is number && data.totalSheetRows >= 0 && data.totalSheetRows <= 5000 &&
+             data.validSubmittedCount is number && data.validSubmittedCount >= 0 && data.validSubmittedCount <= 5000 &&
+             data.failedValidationCount is number && data.failedValidationCount >= 0 && data.failedValidationCount <= 5000 &&
+             data.newCreatedCount is number && data.newCreatedCount >= 0 && data.newCreatedCount <= 5000 &&
+             data.existingLinkedCount is number && data.existingLinkedCount >= 0 && data.existingLinkedCount <= 5000 &&
+             data.approvalFailureCount is number && data.approvalFailureCount >= 0 && data.approvalFailureCount <= 5000 &&
+             data.hasPasswordColumnIgnored is bool &&
+             data.duplicateSummary is map &&
+             (!('reviewedByUid' in data) || isValidId(data.reviewedByUid)) &&
+             (!('reviewedByEmail' in data) || (data.reviewedByEmail is string && data.reviewedByEmail.size() <= 150)) &&
+             (!('reviewedAt' in data) || (data.reviewedAt is string && data.reviewedAt.size() <= 50)) &&
+             (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 500)) &&
+             data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 50 &&
+             data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 50 &&
+             !('password' in data) &&
+             !('passwordHash' in data) &&
+             !('isAdmin' in data) &&
+             !('role' in data);
+    }
+
+    function isValidBulkBatchItem(data) {
+      return data.keys().hasAll([
+               'id', 'batchId', 'ownerUid', 'tenantType', 'tenantId',
+               'excelRowNumber', 'serialNumber', 'studentFullName', 'parentName',
+               'email', 'mobile', 'board', 'classLevel', 'medium',
+               'stagedAction', 'itemStatus', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'batchId', 'ownerUid', 'tenantType', 'tenantId',
+               'excelRowNumber', 'serialNumber', 'studentFullName', 'parentName',
+               'email', 'mobile', 'board', 'classLevel', 'medium',
+               'stagedAction', 'itemStatus', 'studentId', 'existingStudentId',
+               'passwordSetupMode', 'errorReason', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.id) &&
+             isValidId(data.batchId) &&
+             isValidId(data.ownerUid) &&
+             data.tenantType in ['teacher', 'school_admin', 'institute_admin'] &&
+             isValidId(data.tenantId) &&
+             data.excelRowNumber is number && data.excelRowNumber >= 1 && data.excelRowNumber <= 50000 &&
+             data.serialNumber is string && data.serialNumber.size() <= 40 &&
+             data.studentFullName is string && data.studentFullName.size() > 0 && data.studentFullName.size() <= 120 &&
+             data.parentName is string && data.parentName.size() <= 120 &&
+             data.email is string && data.email.size() <= 150 &&
+             data.mobile is string && data.mobile.size() <= 20 &&
+             data.board in ['Maharashtra', 'CBSE', 'ICSE'] &&
+             data.classLevel is string && data.classLevel.size() > 0 && data.classLevel.size() <= 20 &&
+             data.medium in ['English', 'Marathi', 'Hindi', 'Semi-English'] &&
+             data.stagedAction in ['NEW_ACCOUNT', 'LINK_EXISTING'] &&
+             data.itemStatus in ['PENDING_APPROVAL', 'NEW_CREATED', 'EXISTING_LINKED', 'FAILED_AT_APPROVAL', 'REJECTED'] &&
+             (!('studentId' in data) || isValidId(data.studentId)) &&
+             (!('existingStudentId' in data) || isValidId(data.existingStudentId)) &&
+             (!('passwordSetupMode' in data) || (data.passwordSetupMode in ['PENDING_ADMIN_APPROVAL', 'FIRST_LOGIN_SETUP_LINK_READY', 'EXISTING_USER_PASSWORD_PRESERVED'])) &&
+             (!('errorReason' in data) || (data.errorReason is string && data.errorReason.size() <= 500)) &&
+             data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 50 &&
+             data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 50 &&
+             !('password' in data) &&
+             !('passwordHash' in data) &&
+             !('isAdmin' in data) &&
+             !('role' in data);
+    }
+
+    function isValidBulkBatchFailedRow(data) {
+      return data.keys().hasAll([
+               'id', 'batchId', 'ownerUid', 'excelRowNumber', 'serialNumber',
+               'rawStudentFullName', 'rawParentName', 'rawEmail', 'rawMobile',
+               'rawBoard', 'rawClassLevel', 'rawMedium', 'errorType',
+               'errors', 'errorSummary', 'fixHint', 'createdAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'batchId', 'ownerUid', 'excelRowNumber', 'serialNumber',
+               'rawStudentFullName', 'rawParentName', 'rawEmail', 'rawMobile',
+               'rawBoard', 'rawClassLevel', 'rawMedium', 'errorType',
+               'errors', 'errorSummary', 'fixHint', 'createdAt'
+             ]) &&
+             isValidId(data.id) &&
+             isValidId(data.batchId) &&
+             isValidId(data.ownerUid) &&
+             data.excelRowNumber is number && data.excelRowNumber >= 1 && data.excelRowNumber <= 50000 &&
+             data.serialNumber is string && data.serialNumber.size() <= 80 &&
+             data.rawStudentFullName is string && data.rawStudentFullName.size() <= 200 &&
+             data.rawParentName is string && data.rawParentName.size() <= 200 &&
+             data.rawEmail is string && data.rawEmail.size() <= 200 &&
+             data.rawMobile is string && data.rawMobile.size() <= 120 &&
+             data.rawBoard is string && data.rawBoard.size() <= 120 &&
+             data.rawClassLevel is string && data.rawClassLevel.size() <= 120 &&
+             data.rawMedium is string && data.rawMedium.size() <= 120 &&
+             data.errorType in ['FIELD_VALIDATION', 'DUPLICATE_IN_FILE', 'EXISTING_CONFLICT', 'PORTAL_ROLE_CONFLICT'] &&
+             data.errors is list && data.errors.size() > 0 && data.errors.size() <= 20 && data.errors[0] is string &&
+             data.errorSummary is string && data.errorSummary.size() <= 1000 &&
+             data.fixHint is string && data.fixHint.size() <= 500 &&
+             data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 50 &&
+             !('password' in data) &&
+             !('passwordHash' in data) &&
+             !('isAdmin' in data) &&
+             !('role' in data);
+    }
+
+    function isValidBulkStudentLink(data) {
+      return data.keys().hasAll([
+               'id', 'studentId', 'studentName', 'studentEmail', 'studentMobile',
+               'board', 'classLevel', 'medium', 'tenantType', 'tenantId',
+               'tenantDisplayName', 'ownerUid', 'batchId', 'status', 'linkedAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'studentId', 'studentName', 'studentEmail', 'studentMobile',
+               'board', 'classLevel', 'medium', 'tenantType', 'tenantId',
+               'tenantDisplayName', 'ownerUid', 'batchId', 'status', 'linkedAt', 'updatedAt'
+             ]) &&
+             isValidId(data.id) &&
+             isValidId(data.studentId) &&
+             data.studentName is string && data.studentName.size() > 0 && data.studentName.size() <= 120 &&
+             data.studentEmail is string && data.studentEmail.size() <= 150 &&
+             data.studentMobile is string && data.studentMobile.size() <= 20 &&
+             data.board in ['Maharashtra', 'CBSE', 'ICSE'] &&
+             data.classLevel is string && data.classLevel.size() > 0 && data.classLevel.size() <= 20 &&
+             data.medium in ['English', 'Marathi', 'Hindi', 'Semi-English'] &&
+             data.tenantType in ['teacher', 'school_admin', 'institute_admin'] &&
+             isValidId(data.tenantId) &&
+             data.tenantDisplayName is string && data.tenantDisplayName.size() > 0 && data.tenantDisplayName.size() <= 200 &&
+             isValidId(data.ownerUid) &&
+             isValidId(data.batchId) &&
+             data.status in ['ACTIVE', 'REVOKED'] &&
+             data.linkedAt is string && data.linkedAt.size() > 0 && data.linkedAt.size() <= 50 &&
+             data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 50 &&
+             !('password' in data) &&
+             !('passwordHash' in data) &&
+             !('isAdmin' in data) &&
+             !('role' in data);
+    }
+
+    match /bulk_batches/{batchId} {
+      allow get: if isValidId(batchId) && (
+        isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if isValidId(batchId) &&
+                       isAdmin() &&
+                       isValidBulkBatch(incoming()) &&
+                       incoming().id == batchId;
+      allow update: if isValidId(batchId) &&
+                       isAdmin() &&
+                       isValidBulkBatch(incoming()) &&
+                       incoming().id == existing().id &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(batchId) && isAdmin();
+
+      match /items/{itemId} {
+        allow get: if isValidId(batchId) && isValidId(itemId) && (
+          isAdmin() || (isBulkBatchOwner(batchId) && existing().ownerUid == request.auth.uid)
+        );
+        allow list: if isValidId(batchId) && (
+          isAdmin() || (isBulkBatchOwner(batchId) && resource.data.ownerUid == request.auth.uid)
+        );
+        allow create: if isValidId(batchId) && isValidId(itemId) &&
+                         isAdmin() &&
+                         isValidBulkBatchItem(incoming()) &&
+                         incoming().id == itemId &&
+                         incoming().batchId == batchId &&
+                         exists(/databases/$(database)/documents/bulk_batches/$(batchId));
+        allow update: if isValidId(batchId) && isValidId(itemId) &&
+                         isAdmin() &&
+                         isValidBulkBatchItem(incoming()) &&
+                         incoming().id == existing().id &&
+                         incoming().batchId == existing().batchId &&
+                         incoming().ownerUid == existing().ownerUid &&
+                         incoming().createdAt == existing().createdAt;
+        allow delete: if isValidId(batchId) && isValidId(itemId) && isAdmin();
+      }
+
+      match /failed_rows/{failedId} {
+        allow get: if isValidId(batchId) && isValidId(failedId) && (
+          isAdmin() || (isBulkBatchOwner(batchId) && existing().ownerUid == request.auth.uid)
+        );
+        allow list: if isValidId(batchId) && (
+          isAdmin() || (isBulkBatchOwner(batchId) && resource.data.ownerUid == request.auth.uid)
+        );
+        allow create: if isValidId(batchId) && isValidId(failedId) &&
+                         isAdmin() &&
+                         isValidBulkBatchFailedRow(incoming()) &&
+                         incoming().id == failedId &&
+                         incoming().batchId == batchId &&
+                         exists(/databases/$(database)/documents/bulk_batches/$(batchId));
+        allow update: if isValidId(batchId) && isValidId(failedId) &&
+                         isAdmin() &&
+                         isValidBulkBatchFailedRow(incoming()) &&
+                         incoming().id == existing().id &&
+                         incoming().batchId == existing().batchId &&
+                         incoming().ownerUid == existing().ownerUid &&
+                         incoming().createdAt == existing().createdAt;
+        allow delete: if isValidId(batchId) && isValidId(failedId) && isAdmin();
+      }
+    }
+
+    match /bulk_student_links/{linkId} {
+      allow get: if isValidId(linkId) && (
+        isAdmin() || (
+          isSignedIn() && (
+            existing().ownerUid == request.auth.uid ||
+            existing().studentId == request.auth.uid
+          )
+        )
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && (
+          resource.data.ownerUid == request.auth.uid ||
+          resource.data.studentId == request.auth.uid
+        )
+      );
+      allow create: if isValidId(linkId) &&
+                       isAdmin() &&
+                       isValidBulkStudentLink(incoming()) &&
+                       incoming().id == linkId;
+      allow update: if isValidId(linkId) &&
+                       isAdmin() &&
+                       isValidBulkStudentLink(incoming()) &&
+                       incoming().id == existing().id &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().studentId == existing().studentId &&
+                       incoming().linkedAt == existing().linkedAt;
+      allow delete: if isValidId(linkId) && isAdmin();
+    }
+
+    // 33. Phase 3 Additive Collections: /bulk_subscription_orders/{bulkOrderId} & /bulk_payment_locks/{paymentId}
+    // Pricing calculation, Razorpay order creation, signature/webhook verification, and subscription activation run exclusively on the Admin SDK server.
+    // Tenant owners may read ONLY their own ownerUid-scoped bulk orders and line items; payment locks are strictly Admin-only.
+    function isBulkOrderOwner(bulkOrderId) {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/bulk_subscription_orders/$(bulkOrderId)) &&
+             get(/databases/$(database)/documents/bulk_subscription_orders/$(bulkOrderId)).data.ownerUid == request.auth.uid;
+    }
+
+    function isValidBulkSubscriptionOrder(data) {
+      return data.keys().hasAll([
+               'id', 'ownerUid', 'tenantType', 'tenantId', 'tenantDisplayName',
+               'buyerName', 'buyerEmail', 'razorpayOrderId', 'receiptNumber', 'status',
+               'lineItemCount', 'uniqueStudentCount', 'totalAmountInr', 'totalAmountPaise',
+               'currency', 'mode', 'activatedCount', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'ownerUid', 'tenantType', 'tenantId', 'tenantDisplayName',
+               'buyerName', 'buyerEmail', 'razorpayOrderId', 'receiptNumber', 'status',
+               'lineItemCount', 'uniqueStudentCount', 'totalAmountInr', 'totalAmountPaise',
+               'currency', 'mode', 'activatedCount', 'createdAt', 'updatedAt',
+               'idempotencyKey', 'supersededByOrderId', 'retryFromBulkOrderId',
+               'paymentId', 'paymentMethod', 'failureReason', 'verifiedAt'
+             ]) &&
+             isValidId(data.id) &&
+             isValidId(data.ownerUid) &&
+             data.tenantType in ['teacher', 'school_admin', 'institute_admin'] &&
+             isValidId(data.tenantId) &&
+             data.tenantDisplayName is string && data.tenantDisplayName.size() > 0 && data.tenantDisplayName.size() <= 200 &&
+             data.buyerName is string && data.buyerName.size() > 0 && data.buyerName.size() <= 120 &&
+             data.buyerEmail is string && data.buyerEmail.size() <= 150 &&
+             data.razorpayOrderId is string && data.razorpayOrderId.size() > 0 && data.razorpayOrderId.size() <= 128 &&
+             data.receiptNumber is string && data.receiptNumber.size() > 0 && data.receiptNumber.size() <= 80 &&
+             data.status in ['CREATED', 'ACTIVATED', 'FAILED', 'CANCELLED', 'SUPERSEDED'] &&
+             data.lineItemCount is number && data.lineItemCount >= 1 && data.lineItemCount <= 500 &&
+             data.uniqueStudentCount is number && data.uniqueStudentCount >= 1 && data.uniqueStudentCount <= 500 &&
+             data.totalAmountInr is number && data.totalAmountInr > 0 && data.totalAmountInr <= 1000000 &&
+             data.totalAmountPaise is number && data.totalAmountPaise > 0 && data.totalAmountPaise <= 100000000 &&
+             data.currency == 'INR' &&
+             data.mode in ['LIVE', 'TEST'] &&
+             data.activatedCount is number && data.activatedCount >= 0 && data.activatedCount <= 500 &&
+             (!('idempotencyKey' in data) || (data.idempotencyKey is string && data.idempotencyKey.size() <= 128)) &&
+             (!('supersededByOrderId' in data) || isValidId(data.supersededByOrderId)) &&
+             (!('retryFromBulkOrderId' in data) || isValidId(data.retryFromBulkOrderId)) &&
+             (!('paymentId' in data) || (data.paymentId is string && data.paymentId.size() <= 128)) &&
+             (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod.size() <= 40)) &&
+             (!('failureReason' in data) || (data.failureReason is string && data.failureReason.size() <= 500)) &&
+             (!('verifiedAt' in data) || (data.verifiedAt is string && data.verifiedAt.size() <= 50)) &&
+             data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 50 &&
+             data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 50 &&
+             !('password' in data) &&
+             !('passwordHash' in data) &&
+             !('isAdmin' in data) &&
+             !('role' in data);
+    }
+
+    function isValidBulkSubscriptionOrderItem(data) {
+      return data.keys().hasAll([
+               'id', 'bulkOrderId', 'ownerUid', 'tenantId', 'studentId',
+               'studentName', 'studentEmail', 'studentMobile', 'planSku', 'planTitle',
+               'requiresBoardClass', 'selectedBoard', 'selectedClass', 'boardClassKey',
+               'unlockedCategories', 'validityDays', 'validityLabel', 'amountInr',
+               'amountPaise', 'activationMode', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'bulkOrderId', 'ownerUid', 'tenantId', 'studentId',
+               'studentName', 'studentEmail', 'studentMobile', 'planSku', 'planTitle',
+               'requiresBoardClass', 'selectedBoard', 'selectedClass', 'boardClassKey',
+               'unlockedCategories', 'validityDays', 'validityLabel', 'amountInr',
+               'amountPaise', 'activationMode', 'status', 'createdAt', 'updatedAt',
+               'existingExpiresAt', 'projectedStartDate', 'projectedExpiryDate',
+               'activatedStartDate', 'activatedExpiryDate', 'transactionId', 'paymentId'
+             ]) &&
+             isValidId(data.id) &&
+             isValidId(data.bulkOrderId) &&
+             isValidId(data.ownerUid) &&
+             isValidId(data.tenantId) &&
+             isValidId(data.studentId) &&
+             data.studentName is string && data.studentName.size() > 0 && data.studentName.size() <= 120 &&
+             data.studentEmail is string && data.studentEmail.size() <= 150 &&
+             data.studentMobile is string && data.studentMobile.size() <= 20 &&
+             data.planSku in ['BOARD_CLASS', 'SCHOLARSHIP_COMBO', 'TET_6M', 'CTET_6M', 'TET_1Y', 'CTET_1Y', 'TET_CTET_COMBO_6M', 'TET_CTET_COMBO_1Y'] &&
+             data.planTitle is string && data.planTitle.size() > 0 && data.planTitle.size() <= 160 &&
+             data.requiresBoardClass is bool &&
+             data.selectedBoard in ['Maharashtra', 'CBSE', 'ICSE'] &&
+             data.selectedClass is string && data.selectedClass.size() > 0 && data.selectedClass.size() <= 20 &&
+             data.boardClassKey is string && data.boardClassKey.size() > 0 && data.boardClassKey.size() <= 80 &&
+             data.unlockedCategories is list && data.unlockedCategories.size() <= 12 &&
+             data.validityDays is number && data.validityDays > 0 && data.validityDays <= 366 &&
+             data.validityLabel is string && data.validityLabel.size() > 0 && data.validityLabel.size() <= 80 &&
+             data.amountInr is number && data.amountInr > 0 && data.amountInr <= 100000 &&
+             data.amountPaise is number && data.amountPaise > 0 && data.amountPaise <= 10000000 &&
+             data.activationMode in ['NEW_ACTIVATION', 'EXTEND_EXISTING'] &&
+             data.status in ['PENDING', 'ACTIVATED', 'FAILED', 'CANCELLED'] &&
+             (!('existingExpiresAt' in data) || (data.existingExpiresAt is string && data.existingExpiresAt.size() <= 50)) &&
+             (!('projectedStartDate' in data) || (data.projectedStartDate is string && data.projectedStartDate.size() <= 50)) &&
+             (!('projectedExpiryDate' in data) || (data.projectedExpiryDate is string && data.projectedExpiryDate.size() <= 50)) &&
+             (!('activatedStartDate' in data) || (data.activatedStartDate is string && data.activatedStartDate.size() <= 50)) &&
+             (!('activatedExpiryDate' in data) || (data.activatedExpiryDate is string && data.activatedExpiryDate.size() <= 50)) &&
+             (!('transactionId' in data) || isValidId(data.transactionId)) &&
+             (!('paymentId' in data) || (data.paymentId is string && data.paymentId.size() <= 128)) &&
+             data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 50 &&
+             data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 50 &&
+             !('password' in data) &&
+             !('passwordHash' in data) &&
+             !('isAdmin' in data) &&
+             !('role' in data);
+    }
+
+    function isValidBulkPaymentLock(data) {
+      return data.keys().hasAll([
+               'id', 'paymentId', 'bulkOrderId', 'razorpayOrderId',
+               'ownerUid', 'amountPaise', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'paymentId', 'bulkOrderId', 'razorpayOrderId',
+               'ownerUid', 'amountPaise', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.id) &&
+             data.paymentId is string && data.paymentId.size() > 0 && data.paymentId.size() <= 128 &&
+             isValidId(data.bulkOrderId) &&
+             data.razorpayOrderId is string && data.razorpayOrderId.size() > 0 && data.razorpayOrderId.size() <= 128 &&
+             isValidId(data.ownerUid) &&
+             data.amountPaise is number && data.amountPaise > 0 && data.amountPaise <= 100000000 &&
+             data.status in ['PROCESSING', 'ACTIVATED'] &&
+             data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 50 &&
+             data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 50 &&
+             !('password' in data) &&
+             !('passwordHash' in data) &&
+             !('isAdmin' in data) &&
+             !('role' in data);
+    }
+
+    match /bulk_subscription_orders/{bulkOrderId} {
+      allow get: if isValidId(bulkOrderId) && (
+        isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if isValidId(bulkOrderId) &&
+                       isAdmin() &&
+                       isValidBulkSubscriptionOrder(incoming()) &&
+                       incoming().id == bulkOrderId;
+      allow update: if isValidId(bulkOrderId) &&
+                       isAdmin() &&
+                       isValidBulkSubscriptionOrder(incoming()) &&
+                       incoming().id == existing().id &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(bulkOrderId) && isAdmin();
+
+      match /items/{itemId} {
+        allow get: if isValidId(bulkOrderId) && isValidId(itemId) && (
+          isAdmin() || (isBulkOrderOwner(bulkOrderId) && existing().ownerUid == request.auth.uid)
+        );
+        allow list: if isValidId(bulkOrderId) && (
+          isAdmin() || (isBulkOrderOwner(bulkOrderId) && resource.data.ownerUid == request.auth.uid)
+        );
+        allow create: if isValidId(bulkOrderId) && isValidId(itemId) &&
+                         isAdmin() &&
+                         isValidBulkSubscriptionOrderItem(incoming()) &&
+                         incoming().id == itemId &&
+                         incoming().bulkOrderId == bulkOrderId &&
+                         exists(/databases/$(database)/documents/bulk_subscription_orders/$(bulkOrderId));
+        allow update: if isValidId(bulkOrderId) && isValidId(itemId) &&
+                         isAdmin() &&
+                         isValidBulkSubscriptionOrderItem(incoming()) &&
+                         incoming().id == existing().id &&
+                         incoming().bulkOrderId == existing().bulkOrderId &&
+                         incoming().ownerUid == existing().ownerUid &&
+                         incoming().createdAt == existing().createdAt;
+        allow delete: if isValidId(bulkOrderId) && isValidId(itemId) && isAdmin();
+      }
+    }
+
+    match /bulk_payment_locks/{paymentId} {
+      allow get: if isValidId(paymentId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(paymentId) &&
+                       isAdmin() &&
+                       isValidBulkPaymentLock(incoming()) &&
+                       incoming().id == paymentId;
+      allow update: if isValidId(paymentId) &&
+                       isAdmin() &&
+                       isValidBulkPaymentLock(incoming()) &&
+                       incoming().id == existing().id &&
+                       incoming().paymentId == existing().paymentId &&
+                       incoming().bulkOrderId == existing().bulkOrderId &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(paymentId) && isAdmin();
+    }
   }
 }

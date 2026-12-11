@@ -592,6 +592,7 @@ export type PortalRole =
   | 'student'
   | 'teacher'
   | 'parent'
+  | 'school'
   | 'school_admin'
   | 'institute_admin'
   | 'admin';

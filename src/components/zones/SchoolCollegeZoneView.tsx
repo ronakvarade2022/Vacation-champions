@@ -7,6 +7,12 @@ import type { UniversalPdfDocument } from '../../utils/universalPdfPrintEngine';
 import { DashboardCardIcon } from '../DashboardCardArtwork';
 import { EmbeddedDigitalClassroomStage } from '../portals/EmbeddedDigitalClassroomStage';
 import {
+  BulkStudentPortalWorkspace,
+  BULK_REGISTRATION_CARD_DESCRIPTION,
+  BULK_REGISTRATION_CARD_TITLE,
+} from '../portals/BulkStudentPortalWorkspace';
+import { filterOwnedTenantRecords } from '../../services/bulkPortalService';
+import {
   ArrowLeft,
   ArrowRight,
   Award,
@@ -20,6 +26,7 @@ import {
   ClipboardCheck,
   Crown,
   Download,
+  FileSpreadsheet,
   GraduationCap,
   Layers,
   Lock,
@@ -121,8 +128,17 @@ export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
     readJson<InstitutionNotice[]>(INST_NOTICES_KEY, [])
   );
 
+  const ownedInstitutions = useMemo(
+    () => filterOwnedTenantRecords(institutions, userId, activeRole === 'admin'),
+    [institutions, userId, activeRole]
+  );
+
   const [activeInstitutionId, setActiveInstitutionId] = useState<string>(() => {
-    const list = readJson<InstitutionRecord[]>(INST_LIST_KEY, []);
+    const list = filterOwnedTenantRecords(
+      readJson<InstitutionRecord[]>(INST_LIST_KEY, []),
+      userId,
+      activeRole === 'admin'
+    );
     return list[0]?.id || '';
   });
 
@@ -210,8 +226,8 @@ export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
   }, [notices]);
 
   const activeInstitution = useMemo(
-    () => institutions.find((i) => i.id === activeInstitutionId) || institutions[0] || null,
-    [institutions, activeInstitutionId]
+    () => ownedInstitutions.find((i) => i.id === activeInstitutionId) || ownedInstitutions[0] || null,
+    [ownedInstitutions, activeInstitutionId]
   );
 
   // Strict Multi-Tenant Data Partitioning by institutionId
@@ -420,14 +436,14 @@ export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {institutions.length > 0 && (
+              {ownedInstitutions.length > 0 && (
                 <select
                   aria-label="Select active institution"
                   value={activeInstitution?.id || ''}
                   onChange={(e) => setActiveInstitutionId(e.target.value)}
                   className="bg-white text-slate-900 text-xs font-black rounded-xl px-3 py-2.5 border border-sky-300 cursor-pointer"
                 >
-                  {institutions.map((i) => (
+                  {ownedInstitutions.map((i) => (
                     <option key={i.id} value={i.id}>
                       {i.institutionName} ({i.city})
                     </option>
@@ -744,6 +760,7 @@ export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
             { id: 'dashboard', label: 'Dashboard', icon: Building2 },
             { id: 'student-management', label: `Students (${instStudents.length})`, icon: Users },
             { id: 'teacher-management', label: `Teachers (${instFaculty.length})`, icon: GraduationCap },
+            { id: 'bulk-registration', label: 'Bulk Registration', icon: FileSpreadsheet },
             { id: 'class-management', label: 'Classes & Timetable', icon: Layers },
             { id: 'academic-management', label: `Academic Manuals (${INSTITUTION_ACADEMIC_MATERIALS.length})`, icon: BookOpen },
             { id: 'digital-classroom', label: 'Digital Classroom', icon: MonitorPlay },
@@ -824,9 +841,48 @@ export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
         />
       )}
 
+      {/* BULK STUDENT REGISTRATION WORKSPACE */}
+      {activeSection === 'bulk-registration' && (
+        <BulkStudentPortalWorkspace
+          portalRole="school_admin"
+          portalLabel="School Portal"
+          userId={userId}
+          userName={userName}
+          institutionOrInstituteName={activeInstitution?.institutionName}
+          onBackDashboard={() => setActiveSection('dashboard')}
+          onOpenAuth={onOpenAuth ? () => onOpenAuth('school_admin') : undefined}
+        />
+      )}
+
       {/* IMAGE 1 CAMPUS DASHBOARD OVERVIEW */}
       {activeSection === 'dashboard' && (
         <div className="space-y-5" data-testid="school-college-overview-dashboard">
+          {/* PROMINENT BULK STUDENT REGISTRATION CARD */}
+          <button
+            type="button"
+            data-testid="school-bulk-registration-card"
+            onClick={() => setActiveSection('bulk-registration')}
+            className="w-full rounded-2xl bg-gradient-to-r from-emerald-50 via-white to-sky-50 border border-emerald-300 hover:border-emerald-500 p-4 sm:p-5 text-left shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-start gap-3.5 min-w-0">
+              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white flex items-center justify-center shadow-sm shrink-0">
+                <FileSpreadsheet className="w-6 h-6" />
+              </div>
+              <div className="space-y-1 min-w-0">
+                <div className="text-sm sm:text-base font-display font-black text-[#0b2358]">
+                  {BULK_REGISTRATION_CARD_TITLE}
+                </div>
+                <p className="text-xs text-slate-700 leading-relaxed">
+                  {BULK_REGISTRATION_CARD_DESCRIPTION}
+                </p>
+              </div>
+            </div>
+            <span className="px-4 min-h-[44px] rounded-xl bg-[#0b2358] text-white text-xs font-black inline-flex items-center justify-center gap-1.5 shrink-0 self-start sm:self-center">
+              <span>Open Bulk Registration</span>
+              <ArrowRight className="w-4 h-4" />
+            </span>
+          </button>
+
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[
               {
@@ -1083,6 +1139,7 @@ export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
       {activeSection !== 'dashboard' &&
       activeSection !== 'digital-classroom' &&
       activeSection !== 'academic-management' &&
+      activeSection !== 'bulk-registration' &&
       !isSchoolAdminAuthorized ? (
         <div className="bg-white rounded-3xl p-8 border border-sky-200 text-center space-y-4">
           <div className="w-12 h-12 mx-auto rounded-2xl bg-sky-100 text-sky-700 flex items-center justify-center">
@@ -1224,6 +1281,7 @@ export const SchoolCollegeZoneView: React.FC<SchoolCollegeZoneViewProps> = ({
         activeSection !== 'dashboard' &&
         activeSection !== 'digital-classroom' &&
         activeSection !== 'academic-management' &&
+        activeSection !== 'bulk-registration' &&
         activeSection !== 'settings' &&
         !activeInstitution && (
         <div className="bg-white rounded-3xl p-8 border border-slate-200 text-center space-y-3">

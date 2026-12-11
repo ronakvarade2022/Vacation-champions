@@ -31,6 +31,7 @@ export type AuthModalTab =
   | 'login'
   | 'teacher'
   | 'parent'
+  | 'school'
   | 'school_admin'
   | 'institute_admin'
   | 'register'
@@ -41,6 +42,7 @@ export type PortalRegisterRole =
   | 'student'
   | 'teacher'
   | 'parent'
+  | 'school'
   | 'school_admin'
   | 'institute_admin';
 
@@ -1022,7 +1024,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         await referralService.registerAccount({
           userId: regResult.student.id,
           userName: regResult.student.name,
-          userRole: regRoleType,
+          userRole: regRoleType as any,
           className: regResult.student.classLevel,
           schoolName: regResult.student.schoolName || '',
           city: regCity.trim() || 'Pune',
@@ -1033,7 +1035,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           await referralService.trackSignup({
             newUserId: regResult.student.id,
             newUserName: regResult.student.name,
-            newUserRole: regRoleType,
+            newUserRole: regRoleType as any,
             newUserClass: regResult.student.classLevel,
             schoolName: regResult.student.schoolName || '',
             city: regCity.trim() || 'Pune',
