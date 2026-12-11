@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   query,
   setDoc,
   where,
@@ -491,11 +492,13 @@ export async function fetchAcademicYearArchives(
       ? query(
           collection(db, 'academic_year_archives'),
           where('isArchivedSnapshot', '==', true),
-          where('board', '==', boardFilter)
+          where('board', '==', boardFilter),
+          limit(100)
         )
       : query(
           collection(db, 'academic_year_archives'),
-          where('isArchivedSnapshot', '==', true)
+          where('isArchivedSnapshot', '==', true),
+          limit(100)
         );
     const snap = await getDocs(q);
     const records = snap.docs
@@ -801,7 +804,8 @@ export async function listTeacherLessonPlanStates(
     }
     const q = query(
       collection(db, 'students', cleanStudentId, 'lesson_plans_state'),
-      ...constraints
+      ...constraints,
+      limit(200)
     );
     const snap = await getDocs(q);
     const list = snap.docs.map((d) => d.data() as TeacherLessonPlanState);

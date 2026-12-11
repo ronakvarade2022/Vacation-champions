@@ -10,6 +10,7 @@
     width: 100%;
     overflow-x: clip;
     overflow-y: auto;
+    scroll-padding-top: 88px;
   }
 
   body {
@@ -164,10 +165,11 @@ aside.overflow-y-auto {
   overscroll-behavior-y: contain;
 }
 
-/* Mobile GPU scroll smoothness: avoid expensive per-frame backdrop-filter readback on sticky/fixed chrome */
+/* Mobile GPU scroll smoothness: avoid expensive per-frame backdrop-filter readbacks on low-RAM Android & iOS */
 @media (max-width: 768px) {
   header.sticky,
-  nav.fixed {
+  nav.fixed,
+  [class*="backdrop-blur"] {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
@@ -247,6 +249,11 @@ html.tv-browser-detected .cv-auto-section {
   .msz-ticker-track {
     animation: none !important;
     transform: none !important;
+  }
+  .animate-pulse,
+  .animate-bounce,
+  .animate-ping {
+    animation: none !important;
   }
 }
 

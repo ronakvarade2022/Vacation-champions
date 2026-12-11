@@ -10,6 +10,7 @@ import {
 } from '../services/speechService';
 import { globalAudioCoordinator } from '../services/globalAudioCoordinator';
 import { AudioVolumeControl } from './AudioVolumeControl';
+import { acquireBodyScrollLock } from '../utils/scrollLockManager';
 import {
   Play, 
   Pause, 
@@ -117,11 +118,7 @@ export const StoryWorldView: React.FC<StoryWorldViewProps> = ({
   // Safely lock background page scroll while Story Reader Modal is open
   useEffect(() => {
     if (!selectedStory) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
+    return acquireBodyScrollLock();
   }, [selectedStory]);
 
   const publishedStories = React.useMemo(

@@ -729,17 +729,23 @@ export async function sendDeviceSessionHeartbeat(
         };
       }
 
-      const updated: DeviceSessionRecord = {
-        ...remote,
-        lastActivityAt: nowIso,
-        expiresAt: new Date(expiresAtMs).toISOString(),
-        expiresAtMs
-      };
-      await setDoc(
-        doc(db, 'device_sessions', userId),
-        JSON.parse(JSON.stringify(updated)),
-        { merge: true }
-      ).catch(() => {});
+      // Only persist TTL extension to Firestore if lastActivityAt is >10 minutes old
+      // (avoids redundant writes & self-triggered onSnapshot reads on every heartbeat)
+      const lastActMs = remote.lastActivityAt ? Date.parse(remote.lastActivityAt) || 0 : 0;
+      const shouldExtendTtl = !lastActMs || nowMs - lastActMs >= 10 * 60 * 1000;
+      if (shouldExtendTtl) {
+        const updated: DeviceSessionRecord = {
+          ...remote,
+          lastActivityAt: nowIso,
+          expiresAt: new Date(expiresAtMs).toISOString(),
+          expiresAtMs
+        };
+        await setDoc(
+          doc(db, 'device_sessions', userId),
+          JSON.parse(JSON.stringify(updated)),
+          { merge: true }
+        ).catch(() => {});
+      }
     }
   } catch {
     // Ignore transient offline read error

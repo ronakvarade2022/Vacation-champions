@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -21,6 +21,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { ExamScreenMode, useExamFullscreen } from '../../hooks/useExamFullscreen';
+import { acquireBodyScrollLock } from '../../utils/scrollLockManager';
 
 export type ExamPaletteStatus =
   | 'not-visited'
@@ -163,6 +164,281 @@ const SCREEN_MODE_OPTIONS: Array<{
   },
 ];
 
+function getPaletteBadgeClass(status: ExamPaletteStatus, isCurrent: boolean): string {
+  let base = 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100';
+  if (status === 'answered-marked') {
+    base = 'bg-indigo-700 border-indigo-800 text-white';
+  } else if (status === 'marked') {
+    base = 'bg-violet-600 border-violet-700 text-white';
+  } else if (status === 'answered') {
+    base = 'bg-emerald-600 border-emerald-700 text-white';
+  } else if (status === 'not-answered') {
+    base = 'bg-rose-600 border-rose-700 text-white';
+  }
+  return `${base} ${isCurrent ? 'ring-2 ring-offset-1 ring-amber-500 scale-[1.04]' : ''}`;
+}
+
+interface ExamPalettePanelProps {
+  totalQuestions: number;
+  computedStats: ExamPaletteStats;
+  paletteItems: ExamPaletteItem[];
+  paletteSections?: ExamPaletteSection[];
+  currentIndex: number;
+  submitLabel: string;
+  closeOnSelect: boolean;
+  onSelectIndex: (idx: number, shouldClose: boolean) => void;
+  onCloseDrawer?: () => void;
+  onSubmitClick: (shouldClose: boolean) => void;
+}
+
+const ExamPalettePanel = React.memo<ExamPalettePanelProps>(
+  ({
+    totalQuestions,
+    computedStats,
+    paletteItems,
+    paletteSections,
+    currentIndex,
+    submitLabel,
+    closeOnSelect,
+    onSelectIndex,
+    onCloseDrawer,
+    onSubmitClick,
+  }) => {
+    const handleGridClick = useCallback(
+      (e: React.MouseEvent<HTMLDivElement>) => {
+        const target = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+          'button[data-qidx]'
+        );
+        if (!target) return;
+        const idx = Number(target.dataset.qidx);
+        if (!Number.isNaN(idx)) {
+          onSelectIndex(idx, closeOnSelect);
+        }
+      },
+      [closeOnSelect, onSelectIndex]
+    );
+
+    return (
+      <div className="flex flex-col h-full min-h-0">
+        <div className="p-3.5 sm:p-4 border-b border-slate-200 bg-white flex items-center justify-between gap-2 shrink-0">
+          <div>
+            <h3 className="font-display font-black text-sm text-slate-900">
+              Question Palette ({totalQuestions})
+            </h3>
+            <p className="text-[11px] font-semibold text-slate-500">
+              Tap any number to jump directly
+            </p>
+          </div>
+          {closeOnSelect && onCloseDrawer && (
+            <button
+              type="button"
+              onClick={onCloseDrawer}
+              aria-label="Close Question Palette"
+              className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          )}
+        </div>
+
+        {/* Status Summary Legend */}
+        <div className="p-3 bg-slate-50 border-b border-slate-200 grid grid-cols-2 gap-1.5 text-[11px] font-bold shrink-0">
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900">
+            <span className="w-4 h-4 rounded bg-emerald-600 text-white text-[10px] font-mono font-black flex items-center justify-center shrink-0">
+              {computedStats.answered}
+            </span>
+            <span className="truncate">Answered</span>
+          </div>
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700">
+            <span className="w-4 h-4 rounded bg-slate-200 text-slate-800 text-[10px] font-mono font-black flex items-center justify-center shrink-0">
+              {computedStats.unanswered}
+            </span>
+            <span className="truncate">Unanswered</span>
+          </div>
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-violet-50 border border-violet-200 text-violet-900">
+            <span className="w-4 h-4 rounded bg-violet-600 text-white text-[10px] font-mono font-black flex items-center justify-center shrink-0">
+              {computedStats.marked}
+            </span>
+            <span className="truncate">Marked Review</span>
+          </div>
+          {typeof computedStats.notVisited === 'number' ? (
+            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-900">
+              <span className="w-4 h-4 rounded bg-rose-600 text-white text-[10px] font-mono font-black flex items-center justify-center shrink-0">
+                {computedStats.notVisited}
+              </span>
+              <span className="truncate">Not Visited</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
+              <span className="w-4 h-4 rounded bg-amber-500 text-white text-[10px] font-mono font-black flex items-center justify-center shrink-0">
+                {totalQuestions}
+              </span>
+              <span className="truncate">Total Qs</span>
+            </div>
+          )}
+        </div>
+
+        {/* Clickable Number Grid (event-delegated to minimize per-button closure allocation) */}
+        <div
+          onClick={handleGridClick}
+          className="flex-1 overflow-y-auto overscroll-contain p-3.5 space-y-4"
+        >
+          {paletteSections && paletteSections.length > 0 ? (
+            paletteSections.map((section) => (
+              <div key={section.title} className="space-y-2">
+                <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                  {section.title}
+                </p>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {section.items.map((item) => (
+                    <button
+                      key={`${section.title}-${item.index}`}
+                      type="button"
+                      data-qidx={item.index}
+                      aria-label={`Jump to Question ${item.label}`}
+                      className={`relative min-h-[38px] rounded-lg border font-mono tabular-nums font-bold text-xs cursor-pointer transition-colors flex items-center justify-center ${getPaletteBadgeClass(
+                        item.status,
+                        item.index === currentIndex
+                      )}`}
+                    >
+                      {item.label}
+                      {item.status === 'answered-marked' && (
+                        <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-emerald-400 text-slate-950 text-[8px] font-black flex items-center justify-center pointer-events-none">
+                          ✓
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))
+          ) : (
+            <div className="grid grid-cols-5 gap-1.5">
+              {paletteItems.map((item) => (
+                <button
+                  key={item.index}
+                  type="button"
+                  data-qidx={item.index}
+                  aria-label={`Jump to Question ${item.label}`}
+                  className={`relative min-h-[38px] rounded-lg border font-mono tabular-nums font-bold text-xs cursor-pointer transition-colors flex items-center justify-center ${getPaletteBadgeClass(
+                    item.status,
+                    item.index === currentIndex
+                  )}`}
+                >
+                  {item.label}
+                  {item.status === 'answered-marked' && (
+                    <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-emerald-400 text-slate-950 text-[8px] font-black flex items-center justify-center pointer-events-none">
+                      ✓
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Quick Submit inside Palette */}
+        <div className="p-3.5 border-t border-slate-200 bg-white shrink-0">
+          <button
+            type="button"
+            onClick={() => onSubmitClick(closeOnSelect)}
+            className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-display font-black text-xs sm:text-sm shadow-sm cursor-pointer flex items-center justify-center gap-2 transition-colors"
+          >
+            <Send className="w-4 h-4 shrink-0" />
+            <span>{submitLabel}</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+);
+ExamPalettePanel.displayName = 'ExamPalettePanel';
+
+interface ExamOptionsGridProps {
+  options: string[];
+  selectedOptionIndex: number | null | undefined;
+  optionBadgeType: 'alpha' | 'numeric';
+  isAnswerLocked: boolean;
+  correctOptionIndex?: number;
+  gridClass: string;
+  onSelectOption: (optionIndex: number) => void;
+}
+
+const ExamOptionsGrid = React.memo<ExamOptionsGridProps>(
+  ({
+    options,
+    selectedOptionIndex,
+    optionBadgeType,
+    isAnswerLocked,
+    correctOptionIndex,
+    gridClass,
+    onSelectOption,
+  }) => (
+    <div className={`grid gap-3 pt-1 ${gridClass}`}>
+      {options.map((optText, oIdx) => {
+        const isSelected = selectedOptionIndex === oIdx;
+        const isRight = isAnswerLocked && correctOptionIndex === oIdx;
+        const isWrongSelected = isAnswerLocked && isSelected && correctOptionIndex !== oIdx;
+        const badgeLabel =
+          optionBadgeType === 'numeric' ? String(oIdx + 1) : String.fromCharCode(65 + oIdx);
+
+        let btnStyle =
+          'bg-white hover:bg-amber-50/70 border-slate-200 hover:border-amber-400 text-slate-900';
+
+        if (isAnswerLocked) {
+          if (isRight) {
+            btnStyle =
+              'bg-emerald-50 border-emerald-500 text-emerald-950 ring-2 ring-emerald-300 font-bold';
+          } else if (isWrongSelected) {
+            btnStyle =
+              'bg-rose-50 border-rose-500 text-rose-950 ring-2 ring-rose-300 font-bold';
+          } else {
+            btnStyle = 'bg-slate-50 border-slate-200 text-slate-400 opacity-70';
+          }
+        } else if (isSelected) {
+          btnStyle =
+            'bg-amber-50 border-amber-600 text-slate-950 ring-2 ring-amber-300 font-bold shadow-xs';
+        }
+
+        return (
+          <button
+            key={oIdx}
+            type="button"
+            disabled={isAnswerLocked}
+            onClick={() => onSelectOption(oIdx)}
+            className={`w-full min-h-[52px] p-3.5 sm:p-4 rounded-2xl border-2 text-left transition-colors flex items-start justify-between gap-3 ${
+              isAnswerLocked ? 'cursor-default' : 'cursor-pointer'
+            } ${btnStyle}`}
+          >
+            <span className="flex items-start gap-3 min-w-0">
+              <span
+                className={`w-7 h-7 rounded-lg font-display font-black text-xs flex items-center justify-center shrink-0 mt-0.5 ${
+                  isRight
+                    ? 'bg-emerald-600 text-white'
+                    : isWrongSelected
+                    ? 'bg-rose-600 text-white'
+                    : isSelected
+                    ? 'bg-amber-600 text-white'
+                    : 'bg-slate-100 text-slate-800 border border-slate-300'
+                }`}
+              >
+                {badgeLabel}
+              </span>
+              <span className="text-sm sm:text-base leading-snug break-words">{optText}</span>
+            </span>
+            {isRight && <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />}
+            {isWrongSelected && <XCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />}
+            {!isAnswerLocked && isSelected && (
+              <CheckCircle2 className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            )}
+          </button>
+        );
+      })}
+    </div>
+  )
+);
+ExamOptionsGrid.displayName = 'ExamOptionsGrid';
+
 export const UniversalExamShell: React.FC<UniversalExamShellProps> = ({
   examTitle,
   subjectName,
@@ -224,13 +500,9 @@ export const UniversalExamShell: React.FC<UniversalExamShellProps> = ({
   const [showPaletteDrawer, setShowPaletteDrawer] = useState<boolean>(false);
   const [showDashboardConfirm, setShowDashboardConfirm] = useState<boolean>(false);
 
-  // Lock background page scroll while exam workspace is open
+  // Lock background page scroll cleanly with reference counting while exam workspace is open
   useEffect(() => {
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
+    return acquireBodyScrollLock();
   }, []);
 
   // Scroll question panel back to top cleanly when switching questions
@@ -265,18 +537,20 @@ export const UniversalExamShell: React.FC<UniversalExamShellProps> = ({
   const isWarning =
     isTimed && remainingSeconds > urgentThresholdSeconds && remainingSeconds <= warningThresholdSeconds;
 
-  // Derived palette summary if caller didn't pass explicit stats
-  const computedStats: ExamPaletteStats = paletteStats || {
-    answered: paletteItems.filter(
-      (p) => p.status === 'answered' || p.status === 'answered-marked'
-    ).length,
-    unanswered: paletteItems.filter(
-      (p) => p.status === 'not-answered' || p.status === 'not-visited'
-    ).length,
-    marked: paletteItems.filter(
-      (p) => p.status === 'marked' || p.status === 'answered-marked'
-    ).length,
-  };
+  // Single-pass memoized palette summary (avoids 3x array filters every 1s timer tick)
+  const computedStats: ExamPaletteStats = useMemo(() => {
+    if (paletteStats) return paletteStats;
+    let answered = 0;
+    let unanswered = 0;
+    let marked = 0;
+    for (let i = 0; i < paletteItems.length; i++) {
+      const st = paletteItems[i].status;
+      if (st === 'answered' || st === 'answered-marked') answered += 1;
+      if (st === 'not-answered' || st === 'not-visited') unanswered += 1;
+      if (st === 'marked' || st === 'answered-marked') marked += 1;
+    }
+    return { answered, unanswered, marked };
+  }, [paletteStats, paletteItems]);
 
   // Determine active option grid styling based on Screen Adjustment mode
   const effectiveOptionsGridClass =
@@ -325,158 +599,32 @@ export const UniversalExamShell: React.FC<UniversalExamShellProps> = ({
       ? 'inline-flex md:hidden'
       : 'inline-flex lg:hidden';
 
-  const renderPaletteBadgeClass = (status: ExamPaletteStatus, isCurrent: boolean) => {
-    let base = 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100';
-    if (status === 'answered-marked') {
-      base = 'bg-indigo-700 border-indigo-800 text-white';
-    } else if (status === 'marked') {
-      base = 'bg-violet-600 border-violet-700 text-white';
-    } else if (status === 'answered') {
-      base = 'bg-emerald-600 border-emerald-700 text-white';
-    } else if (status === 'not-answered') {
-      base = 'bg-rose-600 border-rose-700 text-white';
-    }
-    return `${base} ${isCurrent ? 'ring-2 ring-offset-1 ring-amber-500 scale-[1.04]' : ''}`;
-  };
+  // Keep latest callbacks in refs so memoized subcomponents (75-150 palette buttons & options)
+  // never re-render when parent simulators recreate inline handlers on 1s timer ticks
+  const onJumpRef = useRef(onJumpToQuestion);
+  onJumpRef.current = onJumpToQuestion;
+  const onSubmitRef = useRef(onSubmitTest);
+  onSubmitRef.current = onSubmitTest;
+  const onSelectOptRef = useRef(onSelectOption);
+  onSelectOptRef.current = onSelectOption;
 
-  const renderPaletteBody = (closeOnSelect: boolean) => (
-    <div className="flex flex-col h-full min-h-0">
-      <div className="p-3.5 sm:p-4 border-b border-slate-200 bg-white flex items-center justify-between gap-2 shrink-0">
-        <div>
-          <h3 className="font-display font-black text-sm text-slate-900">
-            Question Palette ({totalQuestions})
-          </h3>
-          <p className="text-[11px] font-semibold text-slate-500">
-            Tap any number to jump directly
-          </p>
-        </div>
-        {closeOnSelect && (
-          <button
-            type="button"
-            onClick={() => setShowPaletteDrawer(false)}
-            aria-label="Close Question Palette"
-            className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 flex items-center justify-center cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        )}
-      </div>
+  const handlePaletteSelect = useCallback((idx: number, shouldClose: boolean) => {
+    onJumpRef.current(idx);
+    if (shouldClose) setShowPaletteDrawer(false);
+  }, []);
 
-      {/* Status Summary Legend */}
-      <div className="p-3 bg-slate-50 border-b border-slate-200 grid grid-cols-2 gap-1.5 text-[11px] font-bold shrink-0">
-        <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900">
-          <span className="w-4 h-4 rounded bg-emerald-600 text-white text-[10px] font-mono font-black flex items-center justify-center shrink-0">
-            {computedStats.answered}
-          </span>
-          <span className="truncate">Answered</span>
-        </div>
-        <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700">
-          <span className="w-4 h-4 rounded bg-slate-200 text-slate-800 text-[10px] font-mono font-black flex items-center justify-center shrink-0">
-            {computedStats.unanswered}
-          </span>
-          <span className="truncate">Unanswered</span>
-        </div>
-        <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-violet-50 border border-violet-200 text-violet-900">
-          <span className="w-4 h-4 rounded bg-violet-600 text-white text-[10px] font-mono font-black flex items-center justify-center shrink-0">
-            {computedStats.marked}
-          </span>
-          <span className="truncate">Marked Review</span>
-        </div>
-        {typeof computedStats.notVisited === 'number' ? (
-          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-900">
-            <span className="w-4 h-4 rounded bg-rose-600 text-white text-[10px] font-mono font-black flex items-center justify-center shrink-0">
-              {computedStats.notVisited}
-            </span>
-            <span className="truncate">Not Visited</span>
-          </div>
-        ) : (
-          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
-            <span className="w-4 h-4 rounded bg-amber-500 text-white text-[10px] font-mono font-black flex items-center justify-center shrink-0">
-              {totalQuestions}
-            </span>
-            <span className="truncate">Total Qs</span>
-          </div>
-        )}
-      </div>
+  const handleClosePaletteDrawer = useCallback(() => {
+    setShowPaletteDrawer(false);
+  }, []);
 
-      {/* Clickable Number Grid */}
-      <div className="flex-1 overflow-y-auto overscroll-contain p-3.5 space-y-4">
-        {paletteSections && paletteSections.length > 0 ? (
-          paletteSections.map((section) => (
-            <div key={section.title} className="space-y-2">
-              <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
-                {section.title}
-              </p>
-              <div className="grid grid-cols-5 gap-1.5">
-                {section.items.map((item) => (
-                  <button
-                    key={`${section.title}-${item.index}`}
-                    type="button"
-                    onClick={() => {
-                      onJumpToQuestion(item.index);
-                      if (closeOnSelect) setShowPaletteDrawer(false);
-                    }}
-                    aria-label={`Jump to Question ${item.label}`}
-                    className={`relative min-h-[38px] rounded-lg border font-mono tabular-nums font-bold text-xs cursor-pointer transition-all flex items-center justify-center ${renderPaletteBadgeClass(
-                      item.status,
-                      item.index === currentIndex
-                    )}`}
-                  >
-                    {item.label}
-                    {item.status === 'answered-marked' && (
-                      <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-emerald-400 text-slate-950 text-[8px] font-black flex items-center justify-center">
-                        ✓
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))
-        ) : (
-          <div className="grid grid-cols-5 gap-1.5">
-            {paletteItems.map((item) => (
-              <button
-                key={item.index}
-                type="button"
-                onClick={() => {
-                  onJumpToQuestion(item.index);
-                  if (closeOnSelect) setShowPaletteDrawer(false);
-                }}
-                aria-label={`Jump to Question ${item.label}`}
-                className={`relative min-h-[38px] rounded-lg border font-mono tabular-nums font-bold text-xs cursor-pointer transition-all flex items-center justify-center ${renderPaletteBadgeClass(
-                  item.status,
-                  item.index === currentIndex
-                )}`}
-              >
-                {item.label}
-                {item.status === 'answered-marked' && (
-                  <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-emerald-400 text-slate-950 text-[8px] font-black flex items-center justify-center">
-                    ✓
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+  const handlePaletteSubmit = useCallback((shouldClose: boolean) => {
+    if (shouldClose) setShowPaletteDrawer(false);
+    onSubmitRef.current();
+  }, []);
 
-      {/* Quick Submit inside Palette */}
-      <div className="p-3.5 border-t border-slate-200 bg-white shrink-0">
-        <button
-          type="button"
-          onClick={() => {
-            if (closeOnSelect) setShowPaletteDrawer(false);
-            onSubmitTest();
-          }}
-          className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-display font-black text-xs sm:text-sm shadow-sm cursor-pointer flex items-center justify-center gap-2 transition-all"
-        >
-          <Send className="w-4 h-4 shrink-0" />
-          <span>{submitLabel}</span>
-        </button>
-      </div>
-    </div>
-  );
+  const stableOnSelectOption = useCallback((optIdx: number) => {
+    onSelectOptRef.current(optIdx);
+  }, []);
 
   const activeModeMeta =
     SCREEN_MODE_OPTIONS.find((m) => m.id === screenMode) || SCREEN_MODE_OPTIONS[0];
@@ -487,7 +635,7 @@ export const UniversalExamShell: React.FC<UniversalExamShellProps> = ({
       role="region"
       aria-label={`${examTitle} Full-Screen Examination Workspace`}
       onContextMenu={disableCopyPrint ? (e) => e.preventDefault() : undefined}
-      className={`fixed inset-0 z-[95] h-dvh w-screen flex flex-col overflow-hidden ${
+      className={`fixed inset-0 z-[95] h-dvh w-full flex flex-col overflow-hidden ${
         screenMode === 'portrait' || screenMode === 'landscape'
           ? 'bg-slate-950'
           : 'bg-slate-100'
@@ -764,77 +912,16 @@ export const UniversalExamShell: React.FC<UniversalExamShellProps> = ({
                 {/* Optional Rough Work / Supplemental Input Slot */}
                 {afterStemSlot}
 
-                {/* 4 Answer Options */}
-                <div className={`grid gap-3 pt-1 ${effectiveOptionsGridClass}`}>
-                  {options.map((optText, oIdx) => {
-                    const isSelected = selectedOptionIndex === oIdx;
-                    const isRight = isAnswerLocked && correctOptionIndex === oIdx;
-                    const isWrongSelected =
-                      isAnswerLocked && isSelected && correctOptionIndex !== oIdx;
-                    const badgeLabel =
-                      optionBadgeType === 'numeric'
-                        ? String(oIdx + 1)
-                        : String.fromCharCode(65 + oIdx);
-
-                    let btnStyle =
-                      'bg-white hover:bg-amber-50/70 border-slate-200 hover:border-amber-400 text-slate-900';
-
-                    if (isAnswerLocked) {
-                      if (isRight) {
-                        btnStyle =
-                          'bg-emerald-50 border-emerald-500 text-emerald-950 ring-2 ring-emerald-300 font-bold';
-                      } else if (isWrongSelected) {
-                        btnStyle =
-                          'bg-rose-50 border-rose-500 text-rose-950 ring-2 ring-rose-300 font-bold';
-                      } else {
-                        btnStyle = 'bg-slate-50 border-slate-200 text-slate-400 opacity-70';
-                      }
-                    } else if (isSelected) {
-                      btnStyle =
-                        'bg-amber-50 border-amber-600 text-slate-950 ring-2 ring-amber-300 font-bold shadow-xs';
-                    }
-
-                    return (
-                      <button
-                        key={oIdx}
-                        type="button"
-                        disabled={isAnswerLocked}
-                        onClick={() => onSelectOption(oIdx)}
-                        className={`w-full min-h-[52px] p-3.5 sm:p-4 rounded-2xl border-2 text-left transition-all flex items-start justify-between gap-3 ${
-                          isAnswerLocked ? 'cursor-default' : 'cursor-pointer'
-                        } ${btnStyle}`}
-                      >
-                        <span className="flex items-start gap-3 min-w-0">
-                          <span
-                            className={`w-7 h-7 rounded-lg font-display font-black text-xs flex items-center justify-center shrink-0 mt-0.5 ${
-                              isRight
-                                ? 'bg-emerald-600 text-white'
-                                : isWrongSelected
-                                ? 'bg-rose-600 text-white'
-                                : isSelected
-                                ? 'bg-amber-600 text-white'
-                                : 'bg-slate-100 text-slate-800 border border-slate-300'
-                            }`}
-                          >
-                            {badgeLabel}
-                          </span>
-                          <span className="text-sm sm:text-base leading-snug break-words">
-                            {optText}
-                          </span>
-                        </span>
-                        {isRight && (
-                          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-                        )}
-                        {isWrongSelected && (
-                          <XCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-                        )}
-                        {!isAnswerLocked && isSelected && (
-                          <CheckCircle2 className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
+                {/* 4 Answer Options (memoized so 1s timer ticks skip reconciliation) */}
+                <ExamOptionsGrid
+                  options={options}
+                  selectedOptionIndex={selectedOptionIndex}
+                  optionBadgeType={optionBadgeType}
+                  isAnswerLocked={isAnswerLocked}
+                  correctOptionIndex={correctOptionIndex}
+                  gridClass={effectiveOptionsGridClass}
+                  onSelectOption={stableOnSelectOption}
+                />
 
                 {/* Instant Explanation Slot (when immediate-feedback quiz is checked) */}
                 {instantFeedbackSlot}
@@ -945,8 +1032,20 @@ export const UniversalExamShell: React.FC<UniversalExamShellProps> = ({
               </footer>
             </div>
 
-            {/* Right Sidebar Question Palette (Desktop / Landscape Mode) */}
-            <aside className={showSidebarPalette}>{renderPaletteBody(false)}</aside>
+            {/* Right Sidebar Question Palette (Desktop / Landscape Mode — memoized) */}
+            <aside className={showSidebarPalette}>
+              <ExamPalettePanel
+                totalQuestions={totalQuestions}
+                computedStats={computedStats}
+                paletteItems={paletteItems}
+                paletteSections={paletteSections}
+                currentIndex={currentIndex}
+                submitLabel={submitLabel}
+                closeOnSelect={false}
+                onSelectIndex={handlePaletteSelect}
+                onSubmitClick={handlePaletteSubmit}
+              />
+            </aside>
           </div>
         </div>
       </div>
@@ -961,9 +1060,20 @@ export const UniversalExamShell: React.FC<UniversalExamShellProps> = ({
           aria-label="Question Navigation Palette"
           className="fixed inset-0 z-[110] bg-slate-950/65 backdrop-blur-xs flex justify-end"
         >
-          <div className="fixed inset-0" onClick={() => setShowPaletteDrawer(false)} />
+          <div className="fixed inset-0" onClick={handleClosePaletteDrawer} />
           <div className="relative z-10 w-full max-w-sm h-full bg-slate-50 shadow-2xl border-l border-slate-200 flex flex-col">
-            {renderPaletteBody(true)}
+            <ExamPalettePanel
+              totalQuestions={totalQuestions}
+              computedStats={computedStats}
+              paletteItems={paletteItems}
+              paletteSections={paletteSections}
+              currentIndex={currentIndex}
+              submitLabel={submitLabel}
+              closeOnSelect={true}
+              onSelectIndex={handlePaletteSelect}
+              onCloseDrawer={handleClosePaletteDrawer}
+              onSubmitClick={handlePaletteSubmit}
+            />
           </div>
         </div>
       )}

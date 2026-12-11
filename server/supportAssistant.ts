@@ -159,20 +159,37 @@ function ensureServerSupportTicketsLoaded(): void {
   }
 }
 
-function flushServerSupportTicketsToDisk(): boolean {
+let supportDiskWriteInFlight = false;
+let supportDiskWriteQueued = false;
+
+async function writeSupportTicketsAtomicallyAsync(): Promise<void> {
+  if (supportDiskWriteInFlight) {
+    supportDiskWriteQueued = true;
+    return;
+  }
+  supportDiskWriteInFlight = true;
   try {
-    if (!fs.existsSync(SUPPORT_STORE_DIR)) {
-      fs.mkdirSync(SUPPORT_STORE_DIR, { recursive: true });
-    }
-    const list = Array.from(serverSupportTicketsMap.values()).sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
-    fs.writeFileSync(SUPPORT_STORE_FILE, JSON.stringify(list, null, 2), 'utf-8');
-    return true;
+    do {
+      supportDiskWriteQueued = false;
+      await fs.promises.mkdir(SUPPORT_STORE_DIR, { recursive: true });
+      const list = Array.from(serverSupportTicketsMap.values()).sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+      const tmpFile = `${SUPPORT_STORE_FILE}.${process.pid}.${Date.now()}.tmp`;
+      await fs.promises.writeFile(tmpFile, JSON.stringify(list, null, 2), 'utf-8');
+      await fs.promises.rename(tmpFile, SUPPORT_STORE_FILE);
+    } while (supportDiskWriteQueued);
   } catch (err) {
     console.warn('[Support Store Save Warning]:', err);
-    return serverSupportTicketsMap.size > 0;
+  } finally {
+    supportDiskWriteInFlight = false;
   }
+}
+
+function flushServerSupportTicketsToDisk(): boolean {
+  // Schedule non-blocking atomic write so Passenger/Express event loop never blocks during exam traffic spikes
+  void writeSupportTicketsAtomicallyAsync();
+  return serverSupportTicketsMap.size > 0;
 }
 
 function maskEmailForPublicLookup(rawEmail: string): string {

@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { buildDeterministicExamAttemptId } from '../services/examSyncQueueService';
 import { useApp } from '../context/AppContext';
 import {
   buildMsceMockPaperAsync,
@@ -62,10 +63,13 @@ import {
 const MSCE_90_MINUTES_SECONDS = 90 * 60; // 5400 seconds = 90 minutes
 
 interface ActiveExamSessionStorage {
+  studentId: string;
+  sittingAttemptId?: string;
   stdLevel: MsceStdLevel;
   mockTestNumber: number;
   paperNumber: MscePaperNumber;
   isFullExamMode: boolean;
+  paper1CompletedRecord?: MsceMockAttemptRecord | null;
   medium: MsceMedium;
   startedAtMs: number;
   deadlineMs: number;
@@ -74,7 +78,13 @@ interface ActiveExamSessionStorage {
   currentIdx: number;
 }
 
-const ACTIVE_SESSION_STORAGE_KEY = 'vc_msce_active_mock_exam_session_v1';
+export function getMsceActiveSessionStorageKey(studentId?: string | null): string {
+  const cleanId = String(studentId || 'guest')
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .slice(0, 64);
+  return `vc_msce_active_mock_exam_session_v1_${cleanId || 'guest'}`;
+}
 
 interface MsceFullMockExamsSectionProps {
   onOpenAuth?: () => void;
@@ -165,6 +175,9 @@ export const MsceFullMockExamsSection: React.FC<MsceFullMockExamsSectionProps> =
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [markedForReview, setMarkedForReview] = useState<Record<number, boolean>>({});
   const [showSubmitConfirmModal, setShowSubmitConfirmModal] = useState<boolean>(false);
+  const [isSubmittingPaper, setIsSubmittingPaper] = useState<boolean>(false);
+  const isSubmittingPaperRef = useRef<boolean>(false);
+  const sittingAttemptIdRef = useRef<string>('');
 
   // Strict 90-Minute Anti-Refresh Timer
   const [startedAtMs, setStartedAtMs] = useState<number>(0);
@@ -179,6 +192,13 @@ export const MsceFullMockExamsSection: React.FC<MsceFullMockExamsSectionProps> =
   const [retryAnswers, setRetryAnswers] = useState<Record<number, number>>({});
   const [retrySubmitted, setRetrySubmitted] = useState<boolean>(false);
 
+  const activeMsceStorageKey = useMemo(
+    () => getMsceActiveSessionStorageKey(currentStudent?.id),
+    [currentStudent?.id]
+  );
+  const preloadedMscePapersRef = useRef<Map<string, MsceMockQuestion[]>>(new Map());
+  const isStartingTestRef = useRef<boolean>(false);
+
   // Sync medium when student profile updates
   useEffect(() => {
     if (currentStudent?.scholarshipMedium) {
@@ -186,21 +206,61 @@ export const MsceFullMockExamsSection: React.FC<MsceFullMockExamsSectionProps> =
     }
   }, [currentStudent?.scholarshipMedium]);
 
-  // Restore active exam session from localStorage if authorized
+  const preloadMscePaper = useCallback(
+    async (stdLevel: MsceStdLevel, mockTestNumber: number, paperNumber: MscePaperNumber, med: MsceMedium) => {
+      const cacheKey = `${stdLevel}_${mockTestNumber}_P${paperNumber}_${med}_${customMsceMockQuestions.length}`;
+      if (preloadedMscePapersRef.current.has(cacheKey)) return;
+      try {
+        const qs = await buildMsceMockPaperAsync(
+          stdLevel,
+          mockTestNumber,
+          paperNumber,
+          med,
+          customMsceMockQuestions
+        );
+        preloadedMscePapersRef.current.set(cacheKey, qs);
+      } catch {
+        // Preload is best-effort
+      }
+    },
+    [customMsceMockQuestions]
+  );
+
+  // Preload Paper 1 & Paper 2 while student browses or views pre-exam instructions
+  useEffect(() => {
+    const med = savedMedium || 'Marathi';
+    const timer = window.setTimeout(() => {
+      if (flowState === 'instructions') {
+        void preloadMscePaper(selectedStd, activeTestNum, activePaperNum, med);
+      } else if (flowState === 'browse') {
+        void preloadMscePaper(selectedStd, 1, 1, med);
+      }
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [flowState, selectedStd, activeTestNum, activePaperNum, savedMedium, preloadMscePaper]);
+
+  // Restore active exam session from localStorage ONLY if owned by the active student
   useEffect(() => {
     let cancelled = false;
+    const activeStudentId = currentStudent?.id || 'guest';
     const restoreSession = async () => {
       try {
-        const raw = localStorage.getItem(ACTIVE_SESSION_STORAGE_KEY);
+        const raw = localStorage.getItem(activeMsceStorageKey);
         if (!raw) return;
         const savedSession: ActiveExamSessionStorage = JSON.parse(raw);
-        if (!savedSession || !savedSession.deadlineMs) return;
+        if (!savedSession || !savedSession.deadlineMs || savedSession.studentId !== activeStudentId) {
+          return;
+        }
         const draftCat = savedSession.stdLevel === 'Std 7th' ? 'scholarship_7th' : 'scholarship_4th';
         if (savedSession.mockTestNumber > 1 && !hasCategoryAccess(currentStudent, draftCat)) {
           return;
         }
         const now = Date.now();
         const secsLeft = Math.max(0, Math.floor((savedSession.deadlineMs - now) / 1000));
+        if (secsLeft <= 0 && Object.keys(savedSession.answers || {}).length === 0) {
+          localStorage.removeItem(activeMsceStorageKey);
+          return;
+        }
         const builtQs = await buildMsceMockPaperAsync(
           savedSession.stdLevel,
           savedSession.mockTestNumber,
@@ -209,15 +269,23 @@ export const MsceFullMockExamsSection: React.FC<MsceFullMockExamsSectionProps> =
           customMsceMockQuestions
         );
         if (cancelled) return;
+        sittingAttemptIdRef.current =
+          savedSession.sittingAttemptId ||
+          buildDeterministicExamAttemptId(
+            'msce',
+            activeStudentId,
+            `${savedSession.stdLevel}_t${savedSession.mockTestNumber}_p${savedSession.paperNumber}_${savedSession.startedAtMs}`
+          );
         setSelectedStd(savedSession.stdLevel);
         setActiveTestNum(savedSession.mockTestNumber);
         setActivePaperNum(savedSession.paperNumber);
         setIsFullExamMode(Boolean(savedSession.isFullExamMode));
+        setPaper1CompletedRecord(savedSession.paper1CompletedRecord || null);
         setSavedMedium(savedSession.medium);
         setPaperQuestions(builtQs);
         setAnswers(savedSession.answers || {});
         setMarkedForReview(savedSession.markedForReview || {});
-        setCurrentIdx(savedSession.currentIdx || 0);
+        setCurrentIdx(Math.min(Math.max(0, savedSession.currentIdx || 0), Math.max(0, builtQs.length - 1)));
         setStartedAtMs(savedSession.startedAtMs);
         setDeadlineMs(savedSession.deadlineMs);
         setRemainingSeconds(secsLeft);
@@ -231,17 +299,20 @@ export const MsceFullMockExamsSection: React.FC<MsceFullMockExamsSectionProps> =
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentStudent?.id]);
+  }, [activeMsceStorageKey, currentStudent?.id]);
 
   // Persist active exam session to localStorage whenever answers or currentIdx change
   useEffect(() => {
     if (flowState !== 'taking' || !deadlineMs || !savedMedium) return;
     try {
       const payload: ActiveExamSessionStorage = {
+        studentId: currentStudent?.id || 'guest',
+        sittingAttemptId: sittingAttemptIdRef.current || undefined,
         stdLevel: selectedStd,
         mockTestNumber: activeTestNum,
         paperNumber: activePaperNum,
         isFullExamMode,
+        paper1CompletedRecord: activePaperNum === 2 && isFullExamMode ? paper1CompletedRecord : null,
         medium: savedMedium,
         startedAtMs,
         deadlineMs,
@@ -249,14 +320,17 @@ export const MsceFullMockExamsSection: React.FC<MsceFullMockExamsSectionProps> =
         markedForReview,
         currentIdx,
       };
-      localStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, JSON.stringify(payload));
+      localStorage.setItem(activeMsceStorageKey, JSON.stringify(payload));
     } catch {}
   }, [
     flowState,
+    activeMsceStorageKey,
+    currentStudent?.id,
     selectedStd,
     activeTestNum,
     activePaperNum,
     isFullExamMode,
+    paper1CompletedRecord,
     savedMedium,
     startedAtMs,
     deadlineMs,
@@ -265,18 +339,21 @@ export const MsceFullMockExamsSection: React.FC<MsceFullMockExamsSectionProps> =
     currentIdx,
   ]);
 
-  // All attempts for current student or local storage
+  // Strictly isolated attempt history: logged-in students only see their own account attempts
   const allMockAttempts: MsceMockAttemptRecord[] = useMemo(() => {
-    if (currentStudent?.msceMockAttempts && currentStudent.msceMockAttempts.length > 0) {
-      return currentStudent.msceMockAttempts;
+    if (currentStudent) {
+      return currentStudent.msceMockAttempts || [];
     }
     try {
       const raw = localStorage.getItem('vc_msce_mock_attempts');
-      return raw ? JSON.parse(raw) : [];
+      const parsed: MsceMockAttemptRecord[] = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed)
+        ? parsed.filter((a) => !a.studentId || a.studentId === 'guest')
+        : [];
     } catch {
       return [];
     }
-  }, [currentStudent?.msceMockAttempts, latestAttemptRecord]);
+  }, [currentStudent, latestAttemptRecord]);
 
   // Filtered attempts for currently selected standard (Std 4th vs Std 7th)
   const stdAttempts = useMemo(
@@ -359,35 +436,65 @@ export const MsceFullMockExamsSection: React.FC<MsceFullMockExamsSectionProps> =
 
   // Start the actual 75-Question Paper with a fresh 90-Minute timer ONLY when clicking START TEST
   const handleStartTestNow = async () => {
-    const med = savedMedium || 'Marathi';
-    const builtQs = await buildMsceMockPaperAsync(
-      selectedStd,
-      activeTestNum,
-      activePaperNum,
-      med,
-      customMsceMockQuestions
-    );
-    const now = Date.now();
-    const deadline = now + MSCE_90_MINUTES_SECONDS * 1000;
+    if (isStartingTestRef.current) return;
+    isStartingTestRef.current = true;
+    try {
+      const med = savedMedium || 'Marathi';
+      const cacheKey = `${selectedStd}_${activeTestNum}_P${activePaperNum}_${med}_${customMsceMockQuestions.length}`;
+      let builtQs = preloadedMscePapersRef.current.get(cacheKey);
+      if (!builtQs) {
+        builtQs = await buildMsceMockPaperAsync(
+          selectedStd,
+          activeTestNum,
+          activePaperNum,
+          med,
+          customMsceMockQuestions
+        );
+        preloadedMscePapersRef.current.set(cacheKey, builtQs);
+      }
+      const now = Date.now();
+      const deadline = now + MSCE_90_MINUTES_SECONDS * 1000;
+      isSubmittingPaperRef.current = false;
+      setIsSubmittingPaper(false);
+      sittingAttemptIdRef.current = buildDeterministicExamAttemptId(
+        'msce',
+        currentStudent?.id || 'guest',
+        `${selectedStd}_t${activeTestNum}_p${activePaperNum}_${now}`
+      );
 
-    setPaperQuestions(builtQs);
-    setCurrentIdx(0);
-    setAnswers({});
-    setMarkedForReview({});
-    setStartedAtMs(now);
-    setDeadlineMs(deadline);
-    setRemainingSeconds(MSCE_90_MINUTES_SECONDS);
-    setShowSubmitConfirmModal(false);
-    setFlowState('taking');
-    void enterElementFullscreen();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+      setPaperQuestions(builtQs);
+      setCurrentIdx(0);
+      setAnswers({});
+      setMarkedForReview({});
+      setStartedAtMs(now);
+      setDeadlineMs(deadline);
+      setRemainingSeconds(MSCE_90_MINUTES_SECONDS);
+      setShowSubmitConfirmModal(false);
+      setFlowState('taking');
+      void enterElementFullscreen();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } finally {
+      isStartingTestRef.current = false;
+    }
   };
 
   const evaluateAndSubmitPaper = useCallback(async () => {
     if (paperQuestions.length === 0) return;
+    if (isSubmittingPaperRef.current || flowState === 'result') return;
+    isSubmittingPaperRef.current = true;
+    setIsSubmittingPaper(true);
+
+    const deterministicAttemptId =
+      sittingAttemptIdRef.current ||
+      buildDeterministicExamAttemptId(
+        'msce',
+        currentStudent?.id || 'guest',
+        `${selectedStd}_t${activeTestNum}_p${activePaperNum}_${startedAtMs || Date.now()}`
+      );
+    sittingAttemptIdRef.current = deterministicAttemptId;
 
     try {
-      localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY);
+      localStorage.removeItem(activeMsceStorageKey);
     } catch {}
 
     const med = savedMedium || 'Marathi';
@@ -436,55 +543,69 @@ export const MsceFullMockExamsSection: React.FC<MsceFullMockExamsSectionProps> =
     const marksObtained = correctCount * 2;
     const maxMarks = 150;
     const percentage = Math.round((marksObtained / maxMarks) * 100);
+    const liveRemaining = deadlineMs
+      ? Math.max(0, Math.floor((deadlineMs - Date.now()) / 1000))
+      : remainingSeconds;
     const elapsedSecs = Math.min(
       MSCE_90_MINUTES_SECONDS,
-      Math.max(1, MSCE_90_MINUTES_SECONDS - remainingSeconds)
+      Math.max(1, MSCE_90_MINUTES_SECONDS - liveRemaining)
     );
 
-    const savedAttempt = await recordMsceMockAttempt({
-      studentId: currentStudent?.id || 'guest',
-      stdLevel: selectedStd,
-      mockTestNumber: activeTestNum,
-      paperNumber: activePaperNum,
-      isFullExamMode,
-      medium: med,
-      totalQuestions: 75,
-      maxMarks: 150,
-      marksObtained,
-      correctCount,
-      incorrectCount,
-      unattemptedCount,
-      percentage,
-      timeTakenSeconds: elapsedSecs,
-      section1Name: sec1Name,
-      section1Score: sec1Score,
-      section1MaxMarks: 50,
-      section2Name: sec2Name,
-      section2Score: sec2Score,
-      section2MaxMarks: 100,
-      topicBreakdown,
-      answers,
-      incorrectQuestionNumbers,
-    });
-
-    if (activePaperNum === 1 && isFullExamMode) {
-      setPaper1CompletedRecord(savedAttempt);
-    }
-
-    setLatestAttemptRecord(savedAttempt);
-    setShowSubmitConfirmModal(false);
-    setFlowState('result');
-    void exitElementFullscreen();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-
-    if (percentage >= 60) {
-      confetti({
-        particleCount: 110,
-        spread: 75,
-        origin: { y: 0.6 },
+    try {
+      const savedAttempt = await recordMsceMockAttempt({
+        id: deterministicAttemptId,
+        studentId: currentStudent?.id || 'guest',
+        stdLevel: selectedStd,
+        mockTestNumber: activeTestNum,
+        paperNumber: activePaperNum,
+        isFullExamMode,
+        medium: med,
+        totalQuestions: 75,
+        maxMarks: 150,
+        marksObtained,
+        correctCount,
+        incorrectCount,
+        unattemptedCount,
+        percentage,
+        timeTakenSeconds: elapsedSecs,
+        section1Name: sec1Name,
+        section1Score: sec1Score,
+        section1MaxMarks: 50,
+        section2Name: sec2Name,
+        section2Score: sec2Score,
+        section2MaxMarks: 100,
+        topicBreakdown,
+        answers,
+        incorrectQuestionNumbers,
       });
+
+      if (activePaperNum === 1 && isFullExamMode) {
+        setPaper1CompletedRecord(savedAttempt);
+      }
+
+      setLatestAttemptRecord(savedAttempt);
+      setShowSubmitConfirmModal(false);
+      setFlowState('result');
+      void exitElementFullscreen();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+
+      if (percentage >= 60) {
+        confetti({
+          particleCount: 110,
+          spread: 75,
+          origin: { y: 0.6 },
+        });
+      }
+    } catch (err) {
+      isSubmittingPaperRef.current = false;
+      throw err;
+    } finally {
+      setIsSubmittingPaper(false);
     }
   }, [
+    flowState,
+    startedAtMs,
+    deadlineMs,
     paperQuestions,
     savedMedium,
     activePaperNum,
@@ -495,9 +616,15 @@ export const MsceFullMockExamsSection: React.FC<MsceFullMockExamsSectionProps> =
     selectedStd,
     activeTestNum,
     isFullExamMode,
+    activeMsceStorageKey,
   ]);
 
-  // Anti-Tamper 1-second tick based on deadlineMs
+  const latestEvaluateRef = useRef(evaluateAndSubmitPaper);
+  useEffect(() => {
+    latestEvaluateRef.current = evaluateAndSubmitPaper;
+  }, [evaluateAndSubmitPaper]);
+
+  // Anti-Tamper 1-second tick based on wall-clock deadlineMs + mobile visibility wake sync
   useEffect(() => {
     if (flowState !== 'taking' || !deadlineMs) return;
 
@@ -505,14 +632,23 @@ export const MsceFullMockExamsSection: React.FC<MsceFullMockExamsSectionProps> =
       const secsLeft = Math.max(0, Math.floor((deadlineMs - Date.now()) / 1000));
       setRemainingSeconds(secsLeft);
       if (secsLeft <= 0) {
-        void evaluateAndSubmitPaper();
+        void latestEvaluateRef.current();
       }
     };
 
     tick();
-    const interval = setInterval(tick, 1000);
-    return () => clearInterval(interval);
-  }, [flowState, deadlineMs, evaluateAndSubmitPaper]);
+    const interval = window.setInterval(tick, 1000);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        tick();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [flowState, deadlineMs]);
 
   // Launch Retry Incorrect Questions mode
   const handleStartRetryIncorrect = () => {
@@ -585,6 +721,42 @@ export const MsceFullMockExamsSection: React.FC<MsceFullMockExamsSectionProps> =
   const answeredCount = Object.keys(answers).length;
   const unansweredCount = 75 - answeredCount;
   const reviewCount = Object.values(markedForReview).filter(Boolean).length;
+
+  const memoizedAllPaletteItems = useMemo<ExamPaletteItem[]>(() => {
+    return paperQuestions.map((q, idx) => {
+      const isAns = answers[idx] !== undefined;
+      const isRev = Boolean(markedForReview[idx]);
+      let status: ExamPaletteStatus = 'not-visited';
+      if (isAns && isRev) status = 'answered-marked';
+      else if (isRev) status = 'marked';
+      else if (isAns) status = 'answered';
+      return {
+        index: idx,
+        label: q.questionNumber,
+        status,
+      };
+    });
+  }, [paperQuestions, answers, markedForReview]);
+
+  const memoizedPaletteSections = useMemo(
+    () => [
+      { title: 'Section 1: Language (Q1 – Q25)', items: memoizedAllPaletteItems.slice(0, 25) },
+      {
+        title: `Section 2: ${activePaperNum === 1 ? 'Mathematics' : 'Intelligence Test'} (Q26 – Q75)`,
+        items: memoizedAllPaletteItems.slice(25, 75),
+      },
+    ],
+    [memoizedAllPaletteItems, activePaperNum]
+  );
+
+  const memoizedPaletteStats = useMemo(
+    () => ({
+      answered: answeredCount,
+      unanswered: unansweredCount,
+      marked: reviewCount,
+    }),
+    [answeredCount, unansweredCount, reviewCount]
+  );
 
   const visibleTestNumbers = useMemo(() => {
     const all25 = Array.from({ length: 25 }, (_, i) => i + 1);
@@ -1054,26 +1226,7 @@ export const MsceFullMockExamsSection: React.FC<MsceFullMockExamsSectionProps> =
       )}
 
       {/* ACTIVE 75-QUESTION EXAMINATION INTERFACE (FULL-SCREEN UNIVERSAL SHELL) */}
-      {flowState === 'taking' && activeQuestion && (() => {
-        const buildPaletteItem = (q: MsceMockQuestion, idx: number): ExamPaletteItem => {
-          const isAns = answers[idx] !== undefined;
-          const isRev = Boolean(markedForReview[idx]);
-          let status: ExamPaletteStatus = 'not-visited';
-          if (isAns && isRev) status = 'answered-marked';
-          else if (isRev) status = 'marked';
-          else if (isAns) status = 'answered';
-          return {
-            index: idx,
-            label: q.questionNumber,
-            status,
-          };
-        };
-
-        const allPaletteItems = paperQuestions.map(buildPaletteItem);
-        const sec1Items = allPaletteItems.slice(0, 25);
-        const sec2Items = allPaletteItems.slice(25, 75);
-
-        return (
+      {flowState === 'taking' && activeQuestion && (
           <UniversalExamShell
             examTitle={`${selectedStd} • Mock Test ${String(activeTestNum).padStart(2, '0')} • Paper ${activePaperNum}`}
             subjectName={activeQuestion.subjectLabel}
@@ -1142,19 +1295,9 @@ export const MsceFullMockExamsSection: React.FC<MsceFullMockExamsSectionProps> =
                 [currentIdx]: optIdx,
               }))
             }
-            paletteItems={allPaletteItems}
-            paletteSections={[
-              { title: 'Section 1: Language (Q1 – Q25)', items: sec1Items },
-              {
-                title: `Section 2: ${activePaperNum === 1 ? 'Mathematics' : 'Intelligence Test'} (Q26 – Q75)`,
-                items: sec2Items,
-              },
-            ]}
-            paletteStats={{
-              answered: answeredCount,
-              unanswered: unansweredCount,
-              marked: reviewCount,
-            }}
+            paletteItems={memoizedAllPaletteItems}
+            paletteSections={memoizedPaletteSections}
+            paletteStats={memoizedPaletteStats}
             currentIndex={currentIdx}
             onJumpToQuestion={(idx) => setCurrentIdx(idx)}
             onPrevious={() => setCurrentIdx((i) => Math.max(0, i - 1))}
@@ -1228,10 +1371,11 @@ export const MsceFullMockExamsSection: React.FC<MsceFullMockExamsSectionProps> =
                       </button>
                       <button
                         type="button"
+                        disabled={isSubmittingPaper}
                         onClick={() => void evaluateAndSubmitPaper()}
-                        className="min-h-[42px] px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs cursor-pointer shadow-md"
+                        className="min-h-[42px] px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-black text-xs cursor-pointer shadow-md"
                       >
-                        Yes, Submit Now
+                        {isSubmittingPaper ? 'Saving Result...' : 'Yes, Submit Now'}
                       </button>
                     </div>
                   </div>
@@ -1239,8 +1383,7 @@ export const MsceFullMockExamsSection: React.FC<MsceFullMockExamsSectionProps> =
               ) : null
             }
           />
-        );
-      })()}
+      )}
 
       {/* RESULT & PERFORMANCE ANALYSIS SCREEN */}
       {flowState === 'result' && latestAttemptRecord && (

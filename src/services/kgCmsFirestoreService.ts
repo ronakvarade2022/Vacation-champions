@@ -7,6 +7,7 @@ import {
   deleteDoc,
   doc,
   getDocs,
+  limit,
   query,
   setDoc,
   where,
@@ -770,20 +771,20 @@ export async function syncKgCmsFromFirestore(options?: {
   force?: boolean;
 }): Promise<void> {
   const includeUnpublished = Boolean(options?.includeUnpublished);
-  if (!options?.force && Date.now() - lastSyncTimestamp < 15_000) {
+  if (!options?.force && Date.now() - lastSyncTimestamp < 300_000) {
     return;
   }
 
   try {
     const picCollection = collection(db, 'kg_picture_library');
     const picQuery = includeUnpublished
-      ? picCollection
-      : query(picCollection, where('published', '==', true));
+      ? query(picCollection, limit(300))
+      : query(picCollection, where('published', '==', true), limit(300));
 
     const contentCollection = collection(db, 'kg_learning_content');
     const contentQuery = includeUnpublished
-      ? contentCollection
-      : query(contentCollection, where('published', '==', true));
+      ? query(contentCollection, limit(300))
+      : query(contentCollection, where('published', '==', true), limit(300));
 
     const [picSnap, contentSnap] = await Promise.all([
       getDocs(picQuery),

@@ -274,6 +274,124 @@ app.use((req: Request, _res: Response, next: NextFunction) => {
   });
 });
 
+// 2c. Lightweight memory-bounded API rate limiter (protects Node.js CPU/RAM under 25K+ student traffic spikes)
+const API_RATE_WINDOW_MS = 60_000;
+const API_GENERAL_MAX_PER_MIN = 240;
+const API_HEAVY_MAX_PER_MIN = 40;
+const API_RATE_BUCKETS = new Map<string, { count: number; resetAt: number }>();
+
+function pruneRateBucketsIfNeeded(now: number): void {
+  if (API_RATE_BUCKETS.size <= 5000) return;
+  for (const [key, entry] of API_RATE_BUCKETS.entries()) {
+    if (now >= entry.resetAt) API_RATE_BUCKETS.delete(key);
+  }
+  if (API_RATE_BUCKETS.size > 6000) {
+    const excess = API_RATE_BUCKETS.size - 4000;
+    let removed = 0;
+    for (const key of API_RATE_BUCKETS.keys()) {
+      API_RATE_BUCKETS.delete(key);
+      removed += 1;
+      if (removed >= excess) break;
+    }
+  }
+}
+
+app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+  if (req.method === 'OPTIONS' || req.path === '/healthz' || req.path === '/audio/status') {
+    return next();
+  }
+  const now = Date.now();
+  pruneRateBucketsIfNeeded(now);
+  const ip =
+    (typeof req.headers['x-forwarded-for'] === 'string'
+      ? req.headers['x-forwarded-for'].split(',')[0].trim()
+      : '') ||
+    req.socket?.remoteAddress ||
+    'unknown';
+  const isHeavyRoute =
+    req.path.startsWith('/snapsolve') ||
+    req.path.startsWith('/ai/') ||
+    req.path.startsWith('/razorpay/create-order') ||
+    req.path.startsWith('/help-support/chat');
+  const maxReqs = isHeavyRoute ? API_HEAVY_MAX_PER_MIN : API_GENERAL_MAX_PER_MIN;
+  const bucketKey = `${isHeavyRoute ? 'heavy' : 'gen'}:${ip}`;
+  const current = API_RATE_BUCKETS.get(bucketKey);
+
+  if (!current || now >= current.resetAt) {
+    API_RATE_BUCKETS.set(bucketKey, { count: 1, resetAt: now + API_RATE_WINDOW_MS });
+    res.setHeader('X-RateLimit-Limit', String(maxReqs));
+    res.setHeader('X-RateLimit-Remaining', String(maxReqs - 1));
+    return next();
+  }
+
+  if (current.count >= maxReqs) {
+    const retrySec = Math.max(1, Math.ceil((current.resetAt - now) / 1000));
+    res.setHeader('Retry-After', String(retrySec));
+    return res.status(429).json({
+      success: false,
+      error: 'Too many requests. Please wait a few seconds and try again.',
+      retryAfterSeconds: retrySec,
+    });
+  }
+
+  current.count += 1;
+  res.setHeader('X-RateLimit-Limit', String(maxReqs));
+  res.setHeader('X-RateLimit-Remaining', String(Math.max(0, maxReqs - current.count)));
+  return next();
+});
+
+// 2d. Memory-cap watchdog so in-memory caches/ledgers never grow unbounded at 25,000+ students
+const MAX_IN_MEMORY_RECORDS = 5000;
+const memoryWatchdogTimer = setInterval(() => {
+  if (transactionLedger.length > MAX_IN_MEMORY_RECORDS) {
+    transactionLedger.splice(0, transactionLedger.length - MAX_IN_MEMORY_RECORDS);
+  }
+  if (processedPaymentIds.size > MAX_IN_MEMORY_RECORDS) {
+    const excess = processedPaymentIds.size - MAX_IN_MEMORY_RECORDS;
+    let i = 0;
+    for (const id of processedPaymentIds) {
+      processedPaymentIds.delete(id);
+      if (++i >= excess) break;
+    }
+  }
+  if (processedOrderIds.size > MAX_IN_MEMORY_RECORDS) {
+    const excess = processedOrderIds.size - MAX_IN_MEMORY_RECORDS;
+    let i = 0;
+    for (const id of processedOrderIds) {
+      processedOrderIds.delete(id);
+      if (++i >= excess) break;
+    }
+  }
+  if (serverStudentSubscriptions.size > MAX_IN_MEMORY_RECORDS) {
+    const excess = serverStudentSubscriptions.size - MAX_IN_MEMORY_RECORDS;
+    let i = 0;
+    for (const key of serverStudentSubscriptions.keys()) {
+      serverStudentSubscriptions.delete(key);
+      if (++i >= excess) break;
+    }
+  }
+  if (adminAccountAuditLedger.length > MAX_IN_MEMORY_RECORDS) {
+    adminAccountAuditLedger.splice(0, adminAccountAuditLedger.length - MAX_IN_MEMORY_RECORDS);
+  }
+  pruneRateBucketsIfNeeded(Date.now());
+}, 5 * 60 * 1000);
+if (typeof memoryWatchdogTimer.unref === 'function') {
+  memoryWatchdogTimer.unref();
+}
+
+// 2e. Lightweight zero-DB health & readiness probe (used for uptime checks and controlled load testing)
+app.get('/api/healthz', (_req: Request, res: Response) => {
+  const mem = process.memoryUsage();
+  res.setHeader('Cache-Control', 'no-store');
+  return res.status(200).json({
+    ok: true,
+    uptimeSeconds: Math.round(process.uptime()),
+    heapUsedMb: Number((mem.heapUsed / (1024 * 1024)).toFixed(1)),
+    rssMb: Number((mem.rss / (1024 * 1024)).toFixed(1)),
+    rateBuckets: API_RATE_BUCKETS.size,
+  });
+});
+
 // --- API ROUTES ---
 
 // 1. Config endpoint - returns public live/test key and plan catalog safely (NEVER the secret)

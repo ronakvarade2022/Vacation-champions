@@ -562,7 +562,7 @@ export async function signInWithGoogle() {
   }
 }
 
-// Persist scholarship test attempt and update student's question history in Firestore
+// Persist scholarship / mock / quiz attempt idempotently to /students/{uid}/attempts/{attemptId}
 export async function saveScholarshipAttemptToFirestore(
   studentId: string,
   attempt: {
@@ -578,28 +578,128 @@ export async function saveScholarshipAttemptToFirestore(
     marksObtained: number;
     maxMarks: number;
     completedAt: string;
+    attemptKind?: string;
     sectionBreakdown?: any;
+    fullRecord?: Record<string, any>;
   },
   attemptedQuestionIds: string[]
-) {
+): Promise<{ success: boolean; alreadyExists?: boolean; error?: unknown }> {
   try {
-    const studentRef = doc(db, 'students', studentId);
-    const attemptRef = doc(db, 'students', studentId, 'attempts', attempt.id);
-
-    // Save individual attempt
-    await setDoc(attemptRef, attempt);
-
-    // Update attempted questions history on student profile to prevent repeated questions
-    if (attemptedQuestionIds && attemptedQuestionIds.length > 0) {
-      await updateDoc(studentRef, {
-        attemptedScholarshipQuestionIds: arrayUnion(...attemptedQuestionIds),
-        lastActiveDate: new Date().toISOString()
-      });
+    const cleanStudentId = String(studentId || '').trim();
+    const cleanAttemptId = String(attempt.id || '').trim();
+    if (!cleanStudentId || !cleanAttemptId) {
+      return { success: false, error: 'Missing studentId or attemptId' };
     }
 
+    const studentRef = doc(db, 'students', cleanStudentId);
+    const attemptRef = doc(db, 'students', cleanStudentId, 'attempts', cleanAttemptId);
+    const cleanAttemptPayload = JSON.parse(
+      JSON.stringify({
+        ...attempt,
+        id: cleanAttemptId,
+        studentId: cleanStudentId,
+        subject: String(attempt.subject || 'Practice Test').slice(0, 100),
+        totalQuestions: Math.max(1, Number(attempt.totalQuestions) || 1),
+        correctCount: Math.max(
+          0,
+          Math.min(Math.max(1, Number(attempt.totalQuestions) || 1), Number(attempt.correctCount) || 0)
+        ),
+      })
+    );
+
+    // Save immutable attempt record; if duplicate retry hits `allow update: if false`, verify existence
+    let alreadyExists = false;
+    try {
+      await setDoc(attemptRef, cleanAttemptPayload);
+    } catch (writeErr: any) {
+      const errCode = String(writeErr?.code || '').toLowerCase();
+      if (errCode === 'permission-denied' || errCode === 'already-exists') {
+        const existingSnap = await getDoc(attemptRef).catch(() => null);
+        if (existingSnap?.exists()) {
+          alreadyExists = true;
+        } else {
+          throw writeErr;
+        }
+      } else {
+        throw writeErr;
+      }
+    }
+
+    // Update attempted questions history on student profile (skip redundant write on duplicate retry)
+    if (!alreadyExists && attemptedQuestionIds && attemptedQuestionIds.length > 0) {
+      await updateDoc(studentRef, {
+        attemptedScholarshipQuestionIds: arrayUnion(...attemptedQuestionIds.slice(0, 100)),
+        lastActiveDate: new Date().toISOString()
+      }).catch(() => {});
+    }
+
+    return { success: true, alreadyExists };
+  } catch (error) {
+    console.warn('Firestore attempt save warning (queued for retry):', error);
+    return { success: false, error };
+  }
+}
+
+// Bounded read of a student's complete historical attempts from /students/{uid}/attempts
+export async function fetchStudentAttemptsFromFirestore(
+  studentId: string,
+  maxLimit: number = 120
+): Promise<Array<Record<string, any>>> {
+  const cleanStudentId = String(studentId || '').trim();
+  if (!cleanStudentId) return [];
+  try {
+    const q = query(
+      collection(db, 'students', cleanStudentId, 'attempts'),
+      limit(Math.min(Math.max(1, maxLimit), 200))
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Record<string, any>),
+    }));
+  } catch (error) {
+    console.warn('Firestore fetch student attempts warning:', error);
+    return [];
+  }
+}
+
+// Targeted non-subscription profile patch using updateDoc (avoids full-doc rewrite overhead & protects subscription fields)
+export async function patchStudentProfileFieldsInFirestore(
+  studentId: string,
+  patchFields: Record<string, unknown>
+): Promise<{ success: boolean; error?: unknown }> {
+  const cleanStudentId = String(studentId || '').trim();
+  if (!cleanStudentId || !patchFields || Object.keys(patchFields).length === 0) {
+    return { success: false, error: 'Invalid patch payload' };
+  }
+  try {
+    // Strip protected / privilege-escalation keys defensively
+    const {
+      passwordHash: _p,
+      isAdmin: _a,
+      role: _r,
+      plan: _pl,
+      classSubscriptions: _cs,
+      categorySubscriptions: _cats,
+      lastPaymentId: _lp,
+      lastOrderId: _lo,
+      ...safePatch
+    } = patchFields;
+
+    const cleanPatch = JSON.parse(
+      JSON.stringify({
+        ...safePatch,
+        lastActiveDate: new Date().toISOString(),
+      })
+    );
+    if (Object.keys(cleanPatch).length === 0) {
+      return { success: true };
+    }
+    await updateDoc(doc(db, 'students', cleanStudentId), cleanPatch);
+    updateCachedStudentDoc(cleanStudentId, cleanPatch);
     return { success: true };
   } catch (error) {
-    console.warn('Firestore scholarship save warning:', error);
+    console.warn('Firestore targeted profile patch warning:', error);
     return { success: false, error };
   }
 }

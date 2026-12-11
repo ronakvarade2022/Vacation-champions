@@ -18,6 +18,7 @@ import { BrandBookCapLogo } from '../DashboardIllustrations';
 import { useApp } from '../../context/AppContext';
 import { PORTAL_NAV_DEFINITIONS, type ActivePortalId } from './portalNavConfig';
 import { WhatsAppChannelButton } from '../WhatsAppChannelButton';
+import { acquireBodyScrollLock } from '../../utils/scrollLockManager';
 
 export interface PortalShellLayoutProps {
   portalId: ActivePortalId;
@@ -87,11 +88,7 @@ export const PortalShellLayout: React.FC<PortalShellLayoutProps> = ({
   // Safely lock background page scroll only while the mobile slide-over sidebar drawer is open
   useEffect(() => {
     if (!mobileMenuOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
+    return acquireBodyScrollLock();
   }, [mobileMenuOpen]);
 
   const handleSidebarClick = (menuId: string) => {

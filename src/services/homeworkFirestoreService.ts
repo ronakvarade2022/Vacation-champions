@@ -1,7 +1,9 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
+  limit,
   query,
   setDoc,
   updateDoc,
@@ -145,7 +147,8 @@ export async function fetchHomeworkAssignmentsForTeacher(
   try {
     const q = query(
       collection(db, HOMEWORK_ASSIGNMENTS_COLLECTION),
-      where('teacherUid', '==', uid)
+      where('teacherUid', '==', uid),
+      limit(150)
     );
     const snap = await getDocs(q);
     return snap.docs
@@ -165,7 +168,8 @@ export async function fetchHomeworkSubmissionsForTeacher(
   try {
     const q = query(
       collection(db, HOMEWORK_SUBMISSIONS_COLLECTION),
-      where('teacherUid', '==', uid)
+      where('teacherUid', '==', uid),
+      limit(300)
     );
     const snap = await getDocs(q);
     return snap.docs
@@ -237,17 +241,37 @@ export async function fetchStudentHomeworkFeed(params: {
   if (!user?.uid) return [];
 
   try {
+    const fetchAssignmentsBounded = async () => {
+      try {
+        // Push board + classLevel filters directly to Firestore index for 25K+ student scalability
+        return await getDocs(
+          query(
+            collection(db, HOMEWORK_ASSIGNMENTS_COLLECTION),
+            where('status', '==', 'ACTIVE'),
+            where('board', '==', params.board),
+            where('classLevel', '==', params.classLevel),
+            limit(100)
+          )
+        );
+      } catch {
+        // Graceful fallback if composite index is still building
+        return await getDocs(
+          query(
+            collection(db, HOMEWORK_ASSIGNMENTS_COLLECTION),
+            where('status', '==', 'ACTIVE'),
+            limit(150)
+          )
+        );
+      }
+    };
+
     const [assignmentsSnap, submissionsSnap] = await Promise.all([
-      getDocs(
-        query(
-          collection(db, HOMEWORK_ASSIGNMENTS_COLLECTION),
-          where('status', '==', 'ACTIVE')
-        )
-      ),
+      fetchAssignmentsBounded(),
       getDocs(
         query(
           collection(db, HOMEWORK_SUBMISSIONS_COLLECTION),
-          where('studentUid', '==', user.uid)
+          where('studentUid', '==', user.uid),
+          limit(150)
         )
       ),
     ]);
@@ -343,22 +367,14 @@ export async function submitStudentHomeworkToFirestore(params: {
 
   const subRef = doc(db, HOMEWORK_SUBMISSIONS_COLLECTION, docId);
   try {
-    const existingListSnap = await getDocs(
-      query(
-        collection(db, HOMEWORK_SUBMISSIONS_COLLECTION),
-        where('studentUid', '==', user.uid)
-      )
-    );
-    const existingDoc = existingListSnap.docs.find(
-      (d) => d.id === docId || (d.data() as FirestoreHomeworkSubmission).assignmentId === payload.assignmentId
-    );
-    if (existingDoc) {
-      const existing = existingDoc.data() as FirestoreHomeworkSubmission;
+    // O(1) direct document lookup instead of scanning all student submissions
+    const existingSnap = await getDoc(subRef);
+    if (existingSnap.exists()) {
+      const existing = existingSnap.data() as FirestoreHomeworkSubmission;
       if (existing.status === 'graded') {
         throw new Error('This assignment has already been graded by your teacher.');
       }
-      const targetRef = doc(db, HOMEWORK_SUBMISSIONS_COLLECTION, existingDoc.id);
-      await updateDoc(targetRef, {
+      await updateDoc(subRef, {
         studentSubmissionNote: payload.studentSubmissionNote,
         ...(payload.studentSubmissionFileName
           ? { studentSubmissionFileName: payload.studentSubmissionFileName }

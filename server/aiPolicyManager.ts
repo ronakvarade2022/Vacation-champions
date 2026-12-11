@@ -306,16 +306,34 @@ function scheduleFlush(): void {
   }
 }
 
-function flushStoreToDisk(): void {
+let policyDiskWriteInFlight = false;
+let policyDiskWriteQueued = false;
+
+async function writePolicyStoreAtomicallyAsync(): Promise<void> {
+  if (policyDiskWriteInFlight) {
+    policyDiskWriteQueued = true;
+    return;
+  }
+  policyDiskWriteInFlight = true;
   try {
-    if (!fs.existsSync(STORE_DIR)) {
-      fs.mkdirSync(STORE_DIR, { recursive: true });
-    }
-    policyStore.lastUpdatedAt = new Date().toISOString();
-    fs.writeFileSync(STORE_FILE, JSON.stringify(policyStore, null, 2), 'utf8');
+    do {
+      policyDiskWriteQueued = false;
+      await fs.promises.mkdir(STORE_DIR, { recursive: true });
+      policyStore.lastUpdatedAt = new Date().toISOString();
+      const tmpFile = `${STORE_FILE}.${process.pid}.${Date.now()}.tmp`;
+      await fs.promises.writeFile(tmpFile, JSON.stringify(policyStore, null, 2), 'utf8');
+      await fs.promises.rename(tmpFile, STORE_FILE);
+    } while (policyDiskWriteQueued);
   } catch {
     // Ignore on read-only serverless filesystems; in-memory state stays authoritative
+  } finally {
+    policyDiskWriteInFlight = false;
   }
+}
+
+function flushStoreToDisk(): void {
+  // Non-blocking serialized atomic write keeps Node.js event loop lag near 0ms under concurrent exam traffic
+  void writePolicyStoreAtomicallyAsync();
 }
 
 function hashUserKey(rawKey: string): string {

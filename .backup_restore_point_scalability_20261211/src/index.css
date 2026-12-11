@@ -1,0 +1,369 @@
+@import "tailwindcss";
+
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    width: 100%;
+    overflow-x: clip;
+    overflow-y: auto;
+  }
+
+  body {
+    width: 100%;
+    min-height: 100%;
+    overflow-x: clip;
+    overflow-y: visible;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  #root {
+    width: 100%;
+    min-height: 100%;
+    overflow-x: clip;
+  }
+
+  /* Safe single-root fallback for older Smart TVs / Safari < 16 that lack overflow-x: clip */
+  @supports not (overflow-x: clip) {
+    html {
+      overflow-x: hidden;
+    }
+    body,
+    #root {
+      overflow-x: visible;
+    }
+  }
+
+  /* Responsive Desktop, Smart TV & Mobile Preview Safe Layout */
+  html.desktop-site-active,
+  html.desktop-site-active body,
+  html.desktop-site-active #root,
+  html.tv-browser-detected,
+  html.tv-browser-detected body,
+  html.tv-browser-detected #root {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+  
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Fredoka', 'Plus Jakarta Sans', cursive, sans-serif;
+  }
+
+  /* Prevent automatic mobile screen zoom when inputs are focused in Mobile View */
+  @media (max-width: 768px) {
+    html:not(.desktop-site-active):not(.tv-browser-detected) input,
+    html:not(.desktop-site-active):not(.tv-browser-detected) select,
+    html:not(.desktop-site-active):not(.tv-browser-detected) textarea {
+      font-size: 16px !important;
+    }
+  }
+
+  button, a, [role="button"], [role="tab"], select, input, textarea {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Dedicated Responsive Container for Mobile, Desktop, 1366x768 TV & 1920x1080 Smart TV */
+.msz-container {
+  width: 100%;
+  max-width: 1280px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+@media (min-width: 1280px) {
+  .msz-container {
+    max-width: 1580px;
+  }
+}
+
+@media (min-width: 1536px) {
+  .msz-container {
+    max-width: 1840px;
+  }
+}
+
+html.desktop-site-active .msz-container,
+html.tv-browser-detected .msz-container {
+  max-width: 1840px;
+}
+
+/* 2K / 4K Large Monitor & Smart TV Readability & Safe Overflow Guards */
+@media (min-width: 2200px) {
+  .msz-container {
+    max-width: 2048px;
+  }
+}
+
+html.tv-browser-detected {
+  font-size: 17px;
+}
+
+html.tv-browser-detected button,
+html.tv-browser-detected a,
+html.tv-browser-detected [role="button"],
+html.tv-browser-detected [role="tab"] {
+  min-height: 40px;
+}
+
+html.tv-browser-detected [role="dialog"],
+html.tv-browser-detected .fixed.inset-0 > div {
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
+/* Smart TV Remote & Keyboard High-Contrast Focus Ring */
+html.tv-nav-active button:focus,
+html.tv-nav-active a:focus,
+html.tv-nav-active [role="button"]:focus,
+html.tv-nav-active [role="tab"]:focus,
+html.tv-nav-active input:focus,
+html.tv-nav-active select:focus,
+html.tv-nav-active textarea:focus,
+html.tv-nav-active [tabindex="0"]:focus,
+html.tv-browser-detected button:focus,
+html.tv-browser-detected a:focus,
+html.tv-browser-detected [role="button"]:focus,
+html.tv-browser-detected [role="tab"]:focus,
+html.tv-browser-detected input:focus,
+html.tv-browser-detected select:focus,
+html.tv-browser-detected textarea:focus,
+html.tv-browser-detected [tabindex="0"]:focus,
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+[role="tab"]:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex="0"]:focus-visible {
+  outline: 3px solid #f59e0b !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 5px rgba(15, 41, 82, 0.35) !important;
+}
+
+/* Native touch momentum ONLY on explicit scrollable sub-containers (never on body, which traps iOS/Android scroll) */
+.overflow-y-auto, .overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Allow vertical page swipes to pass cleanly through horizontal tab/pill strips without stalling */
+.overflow-x-auto {
+  touch-action: pan-x pan-y;
+  overscroll-behavior-x: contain;
+}
+
+/* Prevent scroll bleed from open modals/drawers into background page */
+[role="dialog"] .overflow-y-auto,
+aside.overflow-y-auto {
+  overscroll-behavior-y: contain;
+}
+
+/* Mobile GPU scroll smoothness: avoid expensive per-frame backdrop-filter readback on sticky/fixed chrome */
+@media (max-width: 768px) {
+  header.sticky,
+  nav.fixed {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+/* Prevent sticky header from eating vertical viewport on landscape Smart TV browsers */
+@media (min-width: 960px) and (max-height: 820px) {
+  header.sticky {
+    position: relative !important;
+  }
+}
+
+html.tv-browser-detected header.sticky {
+  position: relative !important;
+}
+
+/* Below-the-fold section rendering optimization for fast mobile FCP/INP */
+.cv-auto-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 420px;
+}
+
+html.tv-browser-detected .cv-auto-section {
+  content-visibility: visible;
+  contain-intrinsic-size: none;
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #fef3c7;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb {
+  background: #f59e0b;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #d97706;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Live Announcement Ticker (compositor-only transform + reduced-motion accessibility) */
+@keyframes msz-ticker-scroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.msz-ticker-track {
+  animation-name: msz-ticker-scroll;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.msz-ticker-hover-pause:hover .msz-ticker-track,
+.msz-ticker-hover-pause:focus-within .msz-ticker-track {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msz-ticker-track {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+
+/* Print Specific Styling */
+@media print {
+  header, nav, button, footer, .no-print, .worksheet-no-print-zone {
+    display: none !important;
+    visibility: hidden !important;
+  }
+  
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .worksheet-print-blocked-notice {
+    display: block !important;
+    padding: 3rem 2rem !important;
+    text-align: center !important;
+    border: 3px solid #1e293b !important;
+    border-radius: 1rem !important;
+    margin: 2rem auto !important;
+    max-width: 640px !important;
+    font-family: sans-serif !important;
+  }
+
+  #printable-certificate, #printable-report, #printable-receipt {
+    display: block !important;
+    position: relative !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 1rem !important;
+    box-shadow: none !important;
+    border-width: 2px !important;
+  }
+
+  body.msz-print-sheet-mode * {
+    visibility: hidden !important;
+  }
+
+  body.msz-print-sheet-mode #msz-print-preview-printable,
+  body.msz-print-sheet-mode #msz-print-preview-printable * {
+    visibility: visible !important;
+  }
+
+  body.msz-print-sheet-mode #msz-print-preview-printable {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  body.msz-universal-printing > *:not(#msz-universal-print-root) {
+    display: none !important;
+  }
+
+  #msz-universal-print-root {
+    display: none;
+  }
+
+  body.msz-universal-printing #msz-universal-print-root {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+}
+
+/* Installed PWA & Mobile Safe-Area Utilities */
+.pb-safe-bottom {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+}
+
+@media (max-width: 767px) {
+  html:not(.desktop-site-active):not(.tv-browser-detected) main:not(.msz-public-home-main) {
+    padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (display-mode: standalone) {
+  body {
+    overscroll-behavior-y: contain;
+  }
+}
+
+/* KG Interactive 3D Flashcard Flip Animation */
+.kg-flip-perspective {
+  perspective: 1200px;
+}
+
+.kg-flip-inner {
+  position: relative;
+  width: 100%;
+  transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+  transform-style: preserve-3d;
+}
+
+.kg-flip-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.kg-flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.kg-flip-face-back {
+  transform: rotateY(180deg);
+}
+
+
+

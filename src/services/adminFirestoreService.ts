@@ -32,7 +32,7 @@ export async function fetchBoundedStudentsForAdmin(options?: {
   forceRefresh?: boolean;
 }): Promise<{ students: StudentProfile[]; fromFirestore: boolean }> {
   const boardFilter = options?.boardFilter || 'all';
-  const pageSize = Math.min(Math.max(options?.pageSize ?? 2000, 100), 5000);
+  const pageSize = Math.min(Math.max(options?.pageSize ?? 500, 100), 2000);
   const cacheKey = `${ADMIN_STUDENTS_CACHE_KEY}:${boardFilter}:${pageSize}`;
 
   return cachedAdminFetch(
@@ -56,7 +56,7 @@ export async function fetchBoundedStudentsForAdmin(options?: {
           }
         } catch {}
 
-        // 2. Fetch from Firestore 'students' collection (all accounts, students & teachers)
+        // 2. Fetch from Firestore 'students' collection (bounded for 25,000+ scalability)
         try {
           const constraints: QueryConstraint[] = [];
           if (boardFilter !== 'all') {
@@ -77,9 +77,9 @@ export async function fetchBoundedStudentsForAdmin(options?: {
           console.warn('Firestore students fetch warning:', err);
         }
 
-        // 3. Also check portal_roles or teachers collections if present
+        // 3. Also check portal_roles (strictly bounded with limit() to prevent 25K+ full-collection scans)
         try {
-          const portalSnap = await getDocs(collection(db, 'portal_roles'));
+          const portalSnap = await getDocs(query(collection(db, 'portal_roles'), limit(pageSize)));
           portalSnap.forEach((docSnap) => {
             const roleData = docSnap.data();
             if (roleData && roleData.userId) {

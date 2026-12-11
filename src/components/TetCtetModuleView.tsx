@@ -1,4 +1,8 @@
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  getTetCtetActiveExamStorageKey,
+  type TetCtetSavedExamState,
+} from './TetCtetExamSimulator';
 import {
   ArrowLeft,
   ArrowRight,
@@ -98,6 +102,9 @@ interface ActiveSimulatorSession {
   mode: TetCtetPoolType;
   mockTestNumber?: number;
   practiceTitle?: string;
+  practiceSubjectId?: TetCtetSubjectId;
+  practiceTopicFilter?: string;
+  practiceSetIndex?: number;
   questions: TetCtetQuestion[];
   durationSeconds: number;
   autoStartSkipInstructions?: boolean;
@@ -153,6 +160,8 @@ export const TetCtetModuleView: React.FC<TetCtetModuleViewProps> = ({
   const [activeSession, setActiveSession] = useState<ActiveSimulatorSession | null>(null);
   const [lockedNotice, setLockedNotice] = useState<string | null>(null);
   const [reportTick, setReportTick] = useState<number>(0);
+  const preloadedMockCacheRef = useRef<Map<string, TetCtetQuestion[]>>(new Map());
+  const isLaunchingSessionRef = useRef<boolean>(false);
 
   useEffect(() => {
     return subscribeToQuestionErrorReports(() => {
@@ -290,6 +299,120 @@ export const TetCtetModuleView: React.FC<TetCtetModuleViewProps> = ({
     }
   };
 
+  const preloadMockPaper = async (testNumber: number): Promise<void> => {
+    if (testNumber > 1 && !hasPaidCategoryAccess) return;
+    const cacheKey = `${moduleId}_M${testNumber}_${language1}_${language2}_${activeMedium}_${activeStream}_${customTetCtetQuestions.length}_${rejectedTetCtetIds.length}`;
+    if (preloadedMockCacheRef.current.has(cacheKey)) return;
+    try {
+      const { buildTetCtetMockPaperAsync } = await import('../data/tetCtetQuestionEngine');
+      const qs = await buildTetCtetMockPaperAsync({
+        exam: modMeta.exam,
+        paper: modMeta.paper,
+        testNumber,
+        language1,
+        language2,
+        medium: activeMedium,
+        stream: activeStream,
+        customOverrides: customTetCtetQuestions,
+        rejectedIds: rejectedTetCtetIds,
+      });
+      preloadedMockCacheRef.current.set(cacheKey, qs);
+    } catch {
+      // Preload is best-effort
+    }
+  };
+
+  // Preload CBT Simulator component & Test 01 bank slice before student clicks Start
+  useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      void import('./TetCtetExamSimulator').catch(() => {});
+      void preloadMockPaper(1);
+    }, 180);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moduleId, language1, language2, activeMedium, activeStream]);
+
+  // Accidental page-refresh recovery: resume unexpired active exam draft for THIS studentId
+  useEffect(() => {
+    let cancelled = false;
+    const activeSid = currentStudent?.id || 'guest_tet_ctet';
+    const draftKey = getTetCtetActiveExamStorageKey(activeSid);
+    try {
+      const raw = localStorage.getItem(draftKey);
+      if (!raw) return;
+      const saved: TetCtetSavedExamState = JSON.parse(raw);
+      if (
+        !saved ||
+        saved.studentId !== activeSid ||
+        saved.moduleId !== moduleId ||
+        !saved.deadlineMs ||
+        saved.deadlineMs <= Date.now()
+      ) {
+        return;
+      }
+      if ((saved.mockTestNumber || 1) > 1 && !hasPaidCategoryAccess) {
+        return;
+      }
+
+      void import('../data/tetCtetQuestionEngine')
+        .then(async ({ buildTetCtetMockPaperAsync, buildTetCtetPracticeSetAsync }) => {
+          if (cancelled) return;
+          let qs: TetCtetQuestion[] = [];
+          if (saved.mode === 'MOCK') {
+            qs = await buildTetCtetMockPaperAsync({
+              exam: saved.exam,
+              paper: saved.paper,
+              testNumber: saved.mockTestNumber || 1,
+              language1: saved.language1,
+              language2: saved.language2,
+              medium: saved.medium,
+              stream: saved.stream,
+              customOverrides: customTetCtetQuestions,
+              rejectedIds: rejectedTetCtetIds,
+            });
+          } else {
+            qs = await buildTetCtetPracticeSetAsync({
+              exam: saved.exam,
+              paper: saved.paper,
+              poolType: saved.mode,
+              subjectId: saved.practiceSubjectId,
+              topicFilter: saved.practiceTopicFilter,
+              setIndex: saved.practiceSetIndex,
+              count: saved.mode === 'TOPIC_PRACTICE' ? 20 : 30,
+              language1: saved.language1,
+              language2: saved.language2,
+              medium: saved.medium,
+              stream: saved.stream,
+            });
+          }
+          if (cancelled || qs.length === 0) return;
+          setActiveSession({
+            mode: saved.mode,
+            mockTestNumber: saved.mockTestNumber,
+            practiceTitle: saved.practiceTitle,
+            practiceSubjectId: saved.practiceSubjectId,
+            practiceTopicFilter: saved.practiceTopicFilter,
+            practiceSetIndex: saved.practiceSetIndex,
+            questions: qs,
+            durationSeconds: saved.durationSeconds || TET_CTET_EXAM_DURATION_SECONDS,
+            autoStartSkipInstructions: true,
+          });
+        })
+        .catch(() => {});
+    } catch {
+      // Ignore corrupt draft
+    }
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moduleId, currentStudent?.id, hasPaidCategoryAccess]);
+
   const handleLaunchMockTest = async (testNumber: number) => {
     if (testNumber > 1 && !hasPaidCategoryAccess) {
       promptLockedUpgrade(
@@ -297,25 +420,36 @@ export const TetCtetModuleView: React.FC<TetCtetModuleViewProps> = ({
       );
       return;
     }
+    if (isLaunchingSessionRef.current) return;
+    isLaunchingSessionRef.current = true;
     setLockedNotice(null);
-    const { buildTetCtetMockPaperAsync } = await import('../data/tetCtetQuestionEngine');
-    const qs = await buildTetCtetMockPaperAsync({
-      exam: modMeta.exam,
-      paper: modMeta.paper,
-      testNumber,
-      language1,
-      language2,
-      medium: activeMedium,
-      stream: activeStream,
-      customOverrides: customTetCtetQuestions,
-      rejectedIds: rejectedTetCtetIds,
-    });
-    setActiveSession({
-      mode: 'MOCK',
-      mockTestNumber: testNumber,
-      questions: qs,
-      durationSeconds: TET_CTET_EXAM_DURATION_SECONDS,
-    });
+    try {
+      const cacheKey = `${moduleId}_M${testNumber}_${language1}_${language2}_${activeMedium}_${activeStream}_${customTetCtetQuestions.length}_${rejectedTetCtetIds.length}`;
+      let qs = preloadedMockCacheRef.current.get(cacheKey);
+      if (!qs) {
+        const { buildTetCtetMockPaperAsync } = await import('../data/tetCtetQuestionEngine');
+        qs = await buildTetCtetMockPaperAsync({
+          exam: modMeta.exam,
+          paper: modMeta.paper,
+          testNumber,
+          language1,
+          language2,
+          medium: activeMedium,
+          stream: activeStream,
+          customOverrides: customTetCtetQuestions,
+          rejectedIds: rejectedTetCtetIds,
+        });
+        preloadedMockCacheRef.current.set(cacheKey, qs);
+      }
+      setActiveSession({
+        mode: 'MOCK',
+        mockTestNumber: testNumber,
+        questions: qs,
+        durationSeconds: TET_CTET_EXAM_DURATION_SECONDS,
+      });
+    } finally {
+      isLaunchingSessionRef.current = false;
+    }
   };
 
   const handleLaunchSubjectPractice = async (subjectId: TetCtetSubjectId, label: string, setIndex = 1) => {
@@ -342,6 +476,8 @@ export const TetCtetModuleView: React.FC<TetCtetModuleViewProps> = ({
     setActiveSession({
       mode: 'SUBJECT_PRACTICE',
       practiceTitle: `${label} · Practice Set ${String(setIndex).padStart(2, '0')}`,
+      practiceSubjectId: subjectId,
+      practiceSetIndex: setIndex,
       questions: qs,
       durationSeconds: 30 * 60,
     });
@@ -372,6 +508,9 @@ export const TetCtetModuleView: React.FC<TetCtetModuleViewProps> = ({
     setActiveSession({
       mode: 'TOPIC_PRACTICE',
       practiceTitle: `Topic Drill: ${topic}`,
+      practiceSubjectId: subjectId,
+      practiceTopicFilter: topic,
+      practiceSetIndex: topicIdx + 1,
       questions: qs,
       durationSeconds: 20 * 60,
     });
@@ -403,6 +542,8 @@ export const TetCtetModuleView: React.FC<TetCtetModuleViewProps> = ({
       practiceTitle: focusSubjectId
         ? `Weak-Area Intensive Revision (${focusSubjectId})`
         : `High-Yield Revision Test ${String(revNum).padStart(2, '0')}`,
+      practiceSubjectId: focusSubjectId,
+      practiceSetIndex: revNum,
       questions: qs,
       durationSeconds: 30 * 60,
     });
@@ -431,6 +572,7 @@ export const TetCtetModuleView: React.FC<TetCtetModuleViewProps> = ({
     setActiveSession({
       mode: 'PYQ_PATTERN',
       practiceTitle: `${yearLabel} Official Pattern Paper (${count} Qs)`,
+      practiceSetIndex: paperIdx,
       questions: qs,
       durationSeconds: count >= 150 ? TET_CTET_EXAM_DURATION_SECONDS : count * 60,
     });
@@ -454,6 +596,9 @@ export const TetCtetModuleView: React.FC<TetCtetModuleViewProps> = ({
           mode={activeSession.mode}
           mockTestNumber={activeSession.mockTestNumber}
           practiceTitle={activeSession.practiceTitle}
+          practiceSubjectId={activeSession.practiceSubjectId}
+          practiceTopicFilter={activeSession.practiceTopicFilter}
+          practiceSetIndex={activeSession.practiceSetIndex}
           questions={activeSession.questions}
           language1={language1}
           language2={language2}
@@ -978,6 +1123,8 @@ export const TetCtetModuleView: React.FC<TetCtetModuleViewProps> = ({
                               ) : (
                                 <button
                                   type="button"
+                                  onMouseEnter={() => void preloadMockPaper(tNum)}
+                                  onFocus={() => void preloadMockPaper(tNum)}
                                   onClick={() => handleLaunchMockTest(tNum)}
                                   className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white font-display font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
                                 >

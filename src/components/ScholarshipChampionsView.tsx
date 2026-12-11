@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { buildDeterministicExamAttemptId } from '../services/examSyncQueueService';
 import { useApp } from '../context/AppContext';
 import {
   ScholarshipClass,
@@ -52,7 +53,15 @@ import {
   requestReturnToDashboard,
 } from '../hooks/useExamFullscreen';
 
-const SCHOLARSHIP_PRACTICE_DRAFT_KEY = 'vc_scholarship_practice_draft_v1';
+const SCHOLARSHIP_DURATION_SECONDS = 2700;
+
+export function getScholarshipPracticeDraftKey(studentId?: string | null): string {
+  const cleanId = String(studentId || 'guest')
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .slice(0, 64);
+  return `vc_scholarship_practice_draft_v1_${cleanId || 'guest'}`;
+}
 
 interface ScholarshipChampionsViewProps {
   onOpenAuth?: () => void;
@@ -111,10 +120,21 @@ export const ScholarshipChampionsView: React.FC<ScholarshipChampionsViewProps> =
   const [userAnswers, setUserAnswers] = useState<Record<string, number>>({});
   const [markedForReview, setMarkedForReview] = useState<Record<string, boolean>>({});
   
-  // Timers: 45 minutes (2700s) for 30 questions standard scholarship practice set
-  const [timeRemainingSeconds, setTimeRemainingSeconds] = useState<number>(2700);
+  // Timers: 45 minutes (2700s) for 30 questions standard scholarship practice set (wall-clock deadlineMs prevents refresh resets)
+  const [startedAtMs, setStartedAtMs] = useState<number>(0);
+  const [deadlineMs, setDeadlineMs] = useState<number>(0);
+  const [timeRemainingSeconds, setTimeRemainingSeconds] = useState<number>(SCHOLARSHIP_DURATION_SECONDS);
   const [totalTimeSpent, setTotalTimeSpent] = useState<number>(0);
   const [showSubmitConfirm, setShowSubmitConfirm] = useState<boolean>(false);
+  const [isSubmittingSet, setIsSubmittingSet] = useState<boolean>(false);
+  const isSubmittingSetRef = useRef<boolean>(false);
+  const sittingAttemptIdRef = useRef<string>('');
+  const isStartingSetRef = useRef<boolean>(false);
+
+  const activeDraftKey = useMemo(
+    () => getScholarshipPracticeDraftKey(currentStudent?.id),
+    [currentStudent?.id]
+  );
 
   // Results calculation: Total marks & Section-wise marks
   const [totalMarksObtained, setTotalMarksObtained] = useState<number>(0);
@@ -126,40 +146,80 @@ export const ScholarshipChampionsView: React.FC<ScholarshipChampionsViewProps> =
     'Intelligence Test': { obtained: 0, max: 20, correct: 0, total: 10 }
   });
 
-  // Restore saved practice draft if available and authorized
+  // Idle preload selected practice set chunk so clicking Start Set opens immediately
   useEffect(() => {
+    if (examState !== 'idle') return;
+    const timer = window.setTimeout(() => {
+      void getDynamicScholarshipQuestionsAsync(
+        selectedClass,
+        selectedSetNum,
+        currentStudent?.attemptedScholarshipQuestionIds || []
+      ).catch(() => {});
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [examState, selectedClass, selectedSetNum, currentStudent?.attemptedScholarshipQuestionIds]);
+
+  // Restore saved practice draft ONLY if owned by the active student
+  useEffect(() => {
+    const activeStudentId = currentStudent?.id || 'guest';
     try {
-      const raw = localStorage.getItem(SCHOLARSHIP_PRACTICE_DRAFT_KEY);
+      const raw = localStorage.getItem(activeDraftKey);
       if (!raw) return;
       const parsed = JSON.parse(raw);
-      if (parsed && Array.isArray(parsed.questions) && parsed.questions.length > 0) {
+      if (
+        parsed &&
+        parsed.studentId === activeStudentId &&
+        Array.isArray(parsed.questions) &&
+        parsed.questions.length > 0
+      ) {
         const draftCls: ScholarshipClass = parsed.selectedClass || 'Std 4th (PSE)';
         const draftSetNum: number = parsed.selectedSetNum || 1;
         const draftCat = draftCls === 'Std 7th (UPS)' ? 'scholarship_7th' : 'scholarship_4th';
         if (draftSetNum > 1 && !hasCategoryAccess(currentStudent, draftCat)) {
           return;
         }
+        const restoredDeadline =
+          typeof parsed.deadlineMs === 'number' && parsed.deadlineMs > 0
+            ? parsed.deadlineMs
+            : Date.now() + Math.max(10, parsed.timeRemainingSeconds || SCHOLARSHIP_DURATION_SECONDS) * 1000;
+        const restoredStarted =
+          typeof parsed.startedAtMs === 'number' && parsed.startedAtMs > 0
+            ? parsed.startedAtMs
+            : Date.now() - (parsed.totalTimeSpent || 0) * 1000;
+        const secsLeft = Math.max(0, Math.ceil((restoredDeadline - Date.now()) / 1000));
+        sittingAttemptIdRef.current =
+          parsed.sittingAttemptId ||
+          buildDeterministicExamAttemptId(
+            'sch',
+            activeStudentId,
+            `${draftCls}_set${draftSetNum}_${restoredStarted}`
+          );
         setSelectedClass(draftCls);
         setSelectedLanguage(parsed.selectedLanguage || 'Marathi');
         setSelectedSetNum(draftSetNum);
         setQuestions(parsed.questions);
-        setCurrentQIndex(parsed.currentQIndex || 0);
+        setCurrentQIndex(Math.min(Math.max(0, parsed.currentQIndex || 0), parsed.questions.length - 1));
         setUserAnswers(parsed.userAnswers || {});
         setMarkedForReview(parsed.markedForReview || {});
-        setTimeRemainingSeconds(Math.max(10, parsed.timeRemainingSeconds || 2700));
-        setTotalTimeSpent(parsed.totalTimeSpent || 0);
+        setStartedAtMs(restoredStarted);
+        setDeadlineMs(restoredDeadline);
+        setTimeRemainingSeconds(secsLeft);
+        setTotalTimeSpent(Math.max(0, SCHOLARSHIP_DURATION_SECONDS - secsLeft));
         setExamState('taking');
       }
     } catch {}
-  }, [currentStudent?.id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeDraftKey, currentStudent?.id]);
 
-  // Persist in-progress practice answers cleanly
+  // Persist in-progress practice answers cleanly ONLY when answers/navigation/config change (never on 1s timer ticks)
   useEffect(() => {
-    if (examState !== 'taking' || questions.length === 0) return;
+    if (examState !== 'taking' || questions.length === 0 || !deadlineMs) return;
     try {
       localStorage.setItem(
-        SCHOLARSHIP_PRACTICE_DRAFT_KEY,
+        activeDraftKey,
         JSON.stringify({
+          studentId: currentStudent?.id || 'guest',
+          sittingAttemptId: sittingAttemptIdRef.current || undefined,
           selectedClass,
           selectedLanguage,
           selectedSetNum,
@@ -167,13 +227,15 @@ export const ScholarshipChampionsView: React.FC<ScholarshipChampionsViewProps> =
           currentQIndex,
           userAnswers,
           markedForReview,
-          timeRemainingSeconds,
-          totalTimeSpent,
+          startedAtMs,
+          deadlineMs,
         })
       );
     } catch {}
   }, [
     examState,
+    activeDraftKey,
+    currentStudent?.id,
     selectedClass,
     selectedLanguage,
     selectedSetNum,
@@ -181,26 +243,37 @@ export const ScholarshipChampionsView: React.FC<ScholarshipChampionsViewProps> =
     currentQIndex,
     userAnswers,
     markedForReview,
-    timeRemainingSeconds,
-    totalTimeSpent,
+    startedAtMs,
+    deadlineMs,
   ]);
 
-  // Countdown timer effect
+  const latestFinalSubmitRef = useRef<() => void>(() => {});
+
+  // Wall-clock deadlineMs countdown timer (stable single interval + Android visibilitychange sync)
   useEffect(() => {
-    if (examState !== 'taking') return;
+    if (examState !== 'taking' || !deadlineMs) return;
 
-    if (timeRemainingSeconds <= 0) {
-      handleFinalSubmit(); // Auto-submit when time expires
-      return;
-    }
+    const tick = () => {
+      const secs = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000));
+      setTimeRemainingSeconds(secs);
+      setTotalTimeSpent(Math.min(SCHOLARSHIP_DURATION_SECONDS, Math.max(0, SCHOLARSHIP_DURATION_SECONDS - secs)));
+      if (secs <= 0) {
+        latestFinalSubmitRef.current();
+      }
+    };
 
-    const timer = setInterval(() => {
-      setTimeRemainingSeconds(prev => prev - 1);
-      setTotalTimeSpent(prev => prev + 1);
-    }, 1000);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') tick();
+    };
 
-    return () => clearInterval(timer);
-  }, [examState, timeRemainingSeconds]);
+    tick();
+    const timer = setInterval(tick, 1000);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [examState, deadlineMs]);
 
   // Format seconds to mm:ss
   const formatTime = (secs: number) => {
@@ -217,88 +290,104 @@ export const ScholarshipChampionsView: React.FC<ScholarshipChampionsViewProps> =
       );
       return;
     }
-    setLockedSetNotice(null);
-    setSelectedSetNum(setNumber);
-    setActiveSectionFilter('All');
+    if (isStartingSetRef.current) return;
+    isStartingSetRef.current = true;
+    try {
+      setLockedSetNotice(null);
+      setSelectedSetNum(setNumber);
+      setActiveSectionFilter('All');
 
-    // Dynamically load ONLY the selected individual test chunk (~65 KB) for the selected class
-    const baseSetQuestions = await getDynamicScholarshipQuestionsAsync(
-      selectedClass,
-      setNumber,
-      currentStudent?.attemptedScholarshipQuestionIds || []
-    );
-
-    const matchingCustom = customScholarshipQuestions
-      .filter(cq => cq.stdLevel === selectedClass && cq.testNumber === setNumber && cq.published !== false)
-      .map(cq => ({
-        id: cq.id,
-        testNumber: cq.testNumber,
-        section: cq.section,
-        subject: cq.subject,
-        questionNumberInSet: cq.questionNumberInSet,
-        difficulty: cq.difficulty,
-        type: cq.type,
-        questionText: cq.questionText,
-        options: cq.options,
-        correctIndex: cq.correctIndex,
-        explanation: cq.explanation,
-        marks: cq.marks || 2,
-      } as ScholarshipQuestion));
-
-    // Inject admin-created custom questions into matching section slots (keeps set cleanly structured)
-    const rawSetQuestions = [...baseSetQuestions];
-    matchingCustom.forEach(customQ => {
-      const replaceIdx = rawSetQuestions.findIndex(
-        rq => rq.section === customQ.section && !rq.id.startsWith('msce-custom-')
+      // Dynamically load ONLY the selected individual test chunk (~65 KB) for the selected class
+      const baseSetQuestions = await getDynamicScholarshipQuestionsAsync(
+        selectedClass,
+        setNumber,
+        currentStudent?.attemptedScholarshipQuestionIds || []
       );
-      if (replaceIdx !== -1) {
-        rawSetQuestions[replaceIdx] = customQ;
-      } else {
-        rawSetQuestions.push(customQ);
-      }
-    });
 
-    // Format for independent option randomizer to strictly eliminate predictable ABCD patterns
-    const formatted = rawSetQuestions.map(q => ({
-      id: q.id,
-      classLevel: (selectedClass === 'Std 4th (PSE)' ? 'Class 4' : 'Class 7') as any,
-      subject: 'Mathematics' as any,
-      questionText: q.questionText[selectedLanguage] || q.questionText.English,
-      options: [...(q.options[selectedLanguage] || q.options.English)] as [string, string, string, string],
-      correctIndex: q.correctIndex,
-      explanation: q.explanation[selectedLanguage] || q.explanation.English,
-      normalizedHash: q.id,
-      difficulty: q.difficulty as any,
-      timesAttempted: 0,
-      timesCorrect: 0,
-      status: 'approved' as any,
-      author: 'system' as any,
-      createdAt: new Date().toISOString()
-    }));
+      const matchingCustom = customScholarshipQuestions
+        .filter(cq => cq.stdLevel === selectedClass && cq.testNumber === setNumber && cq.published !== false)
+        .map(cq => ({
+          id: cq.id,
+          testNumber: cq.testNumber,
+          section: cq.section,
+          subject: cq.subject,
+          questionNumberInSet: cq.questionNumberInSet,
+          difficulty: cq.difficulty,
+          type: cq.type,
+          questionText: cq.questionText,
+          options: cq.options,
+          correctIndex: cq.correctIndex,
+          explanation: cq.explanation,
+          marks: cq.marks || 2,
+        } as ScholarshipQuestion));
 
-    const randomized = randomizeQuizQuestions(formatted, true);
+      // Inject admin-created custom questions into matching section slots (keeps set cleanly structured)
+      const rawSetQuestions = [...baseSetQuestions];
+      matchingCustom.forEach(customQ => {
+        const replaceIdx = rawSetQuestions.findIndex(
+          rq => rq.section === customQ.section && !rq.id.startsWith('msce-custom-')
+        );
+        if (replaceIdx !== -1) {
+          rawSetQuestions[replaceIdx] = customQ;
+        } else {
+          rawSetQuestions.push(customQ);
+        }
+      });
 
-    const finalQuestions: ScholarshipQuestion[] = randomized.map((rq, idx) => {
-      const orig = rawSetQuestions[idx];
-      return {
-        ...orig,
-        options: {
-          ...orig.options,
-          [selectedLanguage]: rq.options
-        },
-        correctIndex: rq.correctIndex
-      };
-    });
+      // Format for independent option randomizer to strictly eliminate predictable ABCD patterns
+      const formatted = rawSetQuestions.map(q => ({
+        id: q.id,
+        classLevel: (selectedClass === 'Std 4th (PSE)' ? 'Class 4' : 'Class 7') as any,
+        subject: 'Mathematics' as any,
+        questionText: q.questionText[selectedLanguage] || q.questionText.English,
+        options: [...(q.options[selectedLanguage] || q.options.English)] as [string, string, string, string],
+        correctIndex: q.correctIndex,
+        explanation: q.explanation[selectedLanguage] || q.explanation.English,
+        normalizedHash: q.id,
+        difficulty: q.difficulty as any,
+        timesAttempted: 0,
+        timesCorrect: 0,
+        status: 'approved' as any,
+        author: 'system' as any,
+        createdAt: new Date().toISOString()
+      }));
 
-    setQuestions(finalQuestions);
-    setCurrentQIndex(0);
-    setUserAnswers({});
-    setMarkedForReview({});
-    setTimeRemainingSeconds(2700); // 45 minutes for 30 questions
-    setTotalTimeSpent(0);
-    setShowSubmitConfirm(false);
-    setExamState('taking');
-    void enterElementFullscreen();
+      const randomized = randomizeQuizQuestions(formatted, true);
+
+      const finalQuestions: ScholarshipQuestion[] = randomized.map((rq, idx) => {
+        const orig = rawSetQuestions[idx];
+        return {
+          ...orig,
+          options: {
+            ...orig.options,
+            [selectedLanguage]: rq.options
+          },
+          correctIndex: rq.correctIndex
+        };
+      });
+
+      const now = Date.now();
+      isSubmittingSetRef.current = false;
+      setIsSubmittingSet(false);
+      sittingAttemptIdRef.current = buildDeterministicExamAttemptId(
+        'sch',
+        currentStudent?.id || 'guest',
+        `${selectedClass}_set${setNumber}_${now}`
+      );
+      setQuestions(finalQuestions);
+      setCurrentQIndex(0);
+      setUserAnswers({});
+      setMarkedForReview({});
+      setStartedAtMs(now);
+      setDeadlineMs(now + SCHOLARSHIP_DURATION_SECONDS * 1000);
+      setTimeRemainingSeconds(SCHOLARSHIP_DURATION_SECONDS); // 45 minutes for 30 questions
+      setTotalTimeSpent(0);
+      setShowSubmitConfirm(false);
+      setExamState('taking');
+      void enterElementFullscreen();
+    } finally {
+      isStartingSetRef.current = false;
+    }
   };
 
   const handleSelectOption = (qId: string, optionIndex: number) => {
@@ -325,7 +414,47 @@ export const ScholarshipChampionsView: React.FC<ScholarshipChampionsViewProps> =
     }));
   };
 
+  const memoizedPaletteItems = useMemo<ExamPaletteItem[]>(() => {
+    return questions.map((q, idx) => {
+      const isAns = userAnswers[q.id] !== undefined;
+      const isRev = Boolean(markedForReview[q.id]);
+      let status: ExamPaletteStatus = 'not-visited';
+      if (isAns && isRev) status = 'answered-marked';
+      else if (isRev) status = 'marked';
+      else if (isAns) status = 'answered';
+      return {
+        index: idx,
+        label: idx + 1,
+        status,
+      };
+    });
+  }, [questions, userAnswers, markedForReview]);
+
+  const memoizedPaletteStats = useMemo(() => {
+    const totalQs = questions.length || 30;
+    const answered = Object.keys(userAnswers).length;
+    const marked = Object.values(markedForReview).filter(Boolean).length;
+    return {
+      answered,
+      unanswered: Math.max(0, totalQs - answered),
+      marked,
+    };
+  }, [questions.length, userAnswers, markedForReview]);
+
   const handleFinalSubmit = () => {
+    if (isSubmittingSetRef.current || examState === 'submitted') return;
+    isSubmittingSetRef.current = true;
+    setIsSubmittingSet(true);
+
+    const deterministicAttemptId =
+      sittingAttemptIdRef.current ||
+      buildDeterministicExamAttemptId(
+        'sch',
+        currentStudent?.id || 'guest',
+        `${selectedClass}_set${selectedSetNum}_${Date.now()}`
+      );
+    sittingAttemptIdRef.current = deterministicAttemptId;
+
     let obtainedTotal = 0;
     const scores: Record<ScholarshipSection, { obtained: number; max: number; correct: number; total: number }> = {
       'First Language': { obtained: 0, max: 10, correct: 0, total: 5 },
@@ -355,12 +484,12 @@ export const ScholarshipChampionsView: React.FC<ScholarshipChampionsViewProps> =
     setExamState('submitted');
     void exitElementFullscreen();
     try {
-      localStorage.removeItem(SCHOLARSHIP_PRACTICE_DRAFT_KEY);
+      localStorage.removeItem(activeDraftKey);
     } catch {}
 
-    // Persist attempt to Firebase Firestore only when logged in
+    // Persist attempt idempotently with offline sync queue when logged in
     if (currentStudent && recordScholarshipAttempt) {
-      recordScholarshipAttempt(
+      void recordScholarshipAttempt(
         selectedClass,
         selectedSetNum,
         selectedLanguage,
@@ -368,8 +497,13 @@ export const ScholarshipChampionsView: React.FC<ScholarshipChampionsViewProps> =
         userAnswers,
         obtainedTotal,
         questions.length * 2 || 60,
-        scores
-      );
+        scores,
+        deterministicAttemptId
+      ).finally(() => {
+        setIsSubmittingSet(false);
+      });
+    } else {
+      setIsSubmittingSet(false);
     }
 
     // Confetti celebration if passed (>= 60%)
@@ -381,6 +515,8 @@ export const ScholarshipChampionsView: React.FC<ScholarshipChampionsViewProps> =
       });
     }
   };
+
+  latestFinalSubmitRef.current = handleFinalSubmit;
 
   const activeQ = questions[currentQIndex];
 
@@ -590,23 +726,7 @@ export const ScholarshipChampionsView: React.FC<ScholarshipChampionsViewProps> =
       {/* ACTIVE EXAMINATION INTERFACE (FULL-SCREEN UNIVERSAL SHELL) */}
       {examState === 'taking' && activeQ && (() => {
         const totalQs = questions.length || 30;
-        const answeredCount = Object.keys(userAnswers).length;
-        const reviewCount = Object.values(markedForReview).filter(Boolean).length;
-        const unansweredCount = totalQs - answeredCount;
-
-        const paletteItems: ExamPaletteItem[] = questions.map((q, idx) => {
-          const isAns = userAnswers[q.id] !== undefined;
-          const isRev = Boolean(markedForReview[q.id]);
-          let status: ExamPaletteStatus = 'not-visited';
-          if (isAns && isRev) status = 'answered-marked';
-          else if (isRev) status = 'marked';
-          else if (isAns) status = 'answered';
-          return {
-            index: idx,
-            label: idx + 1,
-            status,
-          };
-        });
+        const { answered: answeredCount, unanswered: unansweredCount, marked: reviewCount } = memoizedPaletteStats;
 
         return (
           <UniversalExamShell
@@ -649,12 +769,8 @@ export const ScholarshipChampionsView: React.FC<ScholarshipChampionsViewProps> =
             selectedOptionIndex={userAnswers[activeQ.id]}
             optionBadgeType="alpha"
             onSelectOption={(optIdx) => handleSelectOption(activeQ.id, optIdx)}
-            paletteItems={paletteItems}
-            paletteStats={{
-              answered: answeredCount,
-              unanswered: unansweredCount,
-              marked: reviewCount,
-            }}
+            paletteItems={memoizedPaletteItems}
+            paletteStats={memoizedPaletteStats}
             currentIndex={currentQIndex}
             onJumpToQuestion={(idx) => setCurrentQIndex(idx)}
             onPrevious={() => setCurrentQIndex((prev) => Math.max(0, prev - 1))}
@@ -704,10 +820,11 @@ export const ScholarshipChampionsView: React.FC<ScholarshipChampionsViewProps> =
                       </button>
                       <button
                         type="button"
+                        disabled={isSubmittingSet}
                         onClick={handleFinalSubmit}
-                        className="min-h-[42px] px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs cursor-pointer shadow-sm"
+                        className="min-h-[42px] px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-black text-xs cursor-pointer shadow-sm"
                       >
-                        Yes, Submit Now
+                        {isSubmittingSet ? 'Saving Result...' : 'Yes, Submit Now'}
                       </button>
                     </div>
                   </div>

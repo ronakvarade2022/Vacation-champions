@@ -88,6 +88,15 @@
         { "fieldPath": "institutionId", "order": "ASCENDING" },
         { "fieldPath": "role", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "homework_assignments",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "board", "order": "ASCENDING" },
+        { "fieldPath": "classLevel", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

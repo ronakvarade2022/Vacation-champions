@@ -323,8 +323,9 @@ export function installGlobalSmartTvCompatibility(): void {
     true
   );
 
-  // 3. Upgrade clickable cards initially and on DOM mutations + auto-focus newly opened modals
-  upgradeInteractiveCardsForTvRemote();
+  // 3. Upgrade clickable cards & auto-focus newly opened modals ONLY on Smart TVs
+  // or once keyboard/remote navigation is actually activated (avoids costly full-DOM
+  // scans and forced layout reflows on every React update on mobile phones & tablets).
   let lastAutoFocusedModal: HTMLElement | null = null;
   const ensureModalInitialFocus = () => {
     try {
@@ -353,24 +354,51 @@ export function installGlobalSmartTvCompatibility(): void {
       // Ignore focus errors in sandboxed frames
     }
   };
+
+  let tvObserverInstalled = false;
   let upgradeTimer: ReturnType<typeof setTimeout> | null = null;
-  if (typeof MutationObserver !== 'undefined') {
-    const observer = new MutationObserver(() => {
+  const activateTvDomObserverIfNeeded = () => {
+    if (tvObserverInstalled) return;
+    tvObserverInstalled = true;
+    upgradeInteractiveCardsForTvRemote();
+    if (typeof MutationObserver === 'undefined') return;
+
+    const observer = new MutationObserver((mutations) => {
+      // Skip text-only / attribute-only mutations (e.g., 1s exam countdown ticks)
+      let hasElementAdditions = false;
+      for (let i = 0; i < mutations.length; i++) {
+        const added = mutations[i].addedNodes;
+        for (let j = 0; j < added.length; j++) {
+          if (added[j].nodeType === 1) {
+            hasElementAdditions = true;
+            break;
+          }
+        }
+        if (hasElementAdditions) break;
+      }
+      if (!hasElementAdditions) return;
+
       if (upgradeTimer) clearTimeout(upgradeTimer);
       upgradeTimer = setTimeout(() => {
         upgradeInteractiveCardsForTvRemote();
         ensureModalInitialFocus();
-      }, 180);
+      }, 450);
     });
+
+    const startObserving = () => {
+      if (document.body) {
+        observer.observe(document.body, { childList: true, subtree: true });
+      }
+    };
     if (document.body) {
-      observer.observe(document.body, { childList: true, subtree: true });
+      startObserving();
     } else {
-      window.addEventListener('DOMContentLoaded', () => {
-        if (document.body) {
-          observer.observe(document.body, { childList: true, subtree: true });
-        }
-      });
+      window.addEventListener('DOMContentLoaded', startObserving, { once: true });
     }
+  };
+
+  if (isSmartTvOrSingleWindowBrowser()) {
+    activateTvDomObserverIfNeeded();
   }
 
   // 4. TV Remote Control OK / Enter / DPAD_CENTER & 4-Way Arrow Key Spatial Navigation
@@ -404,6 +432,7 @@ export function installGlobalSmartTvCompatibility(): void {
 
       if (isArrowUp || isArrowDown || isArrowLeft || isArrowRight || isDpadOk || key === 'Tab') {
         document.documentElement.classList.add('tv-nav-active');
+        activateTvDomObserverIfNeeded();
       }
 
       const activeEl = document.activeElement as HTMLElement | null;

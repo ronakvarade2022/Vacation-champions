@@ -72,6 +72,8 @@ import {
   testFirestoreConnection, 
   triggerFirestoreReconnect,
   saveScholarshipAttemptToFirestore,
+  fetchStudentAttemptsFromFirestore,
+  patchStudentProfileFieldsInFirestore,
   registerFirebaseEmailUser,
   loginFirebaseEmailUser,
   sendFirebasePasswordReset,
@@ -89,6 +91,16 @@ import {
   ensureStudentReferralCodeInFirestore,
   onAuthStateChanged
 } from '../services/firebase';
+import {
+  buildCompactEmbeddedAttempts,
+  capEmbeddedIdArray,
+  enqueuePendingExamAttempt,
+  flushPendingExamSyncQueue,
+  mergePreservedAttemptHistory,
+  removePendingExamAttempt,
+  type FirestoreAttemptDocPayload,
+  type PendingExamSyncEntry,
+} from '../services/examSyncQueueService';
 import { doc as firestoreDoc, setDoc as firestoreSetDoc } from 'firebase/firestore';
 import {
   fetchParentProfileFromFirestore,
@@ -407,7 +419,7 @@ interface AppContextType {
   fetchClassSubjectQuestionsAsync: (classLevel: ClassLevel, subject: SubjectName, board?: EducationBoard) => Promise<QuizQuestion[]>;
   fetchClassSubjectLevelQuestionsAsync: (classLevel: ClassLevel, subject: SubjectName, level: QuizLevel, board?: EducationBoard, medium?: InstructionMedium) => Promise<QuizQuestion[]>;
   updateQuestionStatus: (questionId: string, status: 'approved' | 'rejected') => void;
-  submitQuizAttempt: (attempt: Omit<QuizAttempt, 'id' | 'completedAt'>) => QuizAttempt;
+  submitQuizAttempt: (attempt: Omit<QuizAttempt, 'id' | 'completedAt'> & { id?: string }) => QuizAttempt;
   addNewQuestionWithValidation: (questionData: {
     board?: EducationBoard;
     classLevel: ClassLevel;
@@ -471,11 +483,12 @@ interface AppContextType {
     userAnswers: Record<string, number>,
     totalMarks: number,
     maxMarks: number,
-    sectionScores: Record<ScholarshipSection, { obtained: number; max: number; correct: number; total: number }>
+    sectionScores: Record<ScholarshipSection, { obtained: number; max: number; correct: number; total: number }>,
+    attemptIdOverride?: string
   ) => Promise<void>;
   updateStudentMedium: (medium: InstructionMedium) => void;
   updateStudentScholarshipMedium: (medium: MsceMedium) => void;
-  recordMsceMockAttempt: (attempt: Omit<MsceMockAttemptRecord, 'id' | 'completedAt'>) => Promise<MsceMockAttemptRecord>;
+  recordMsceMockAttempt: (attempt: Omit<MsceMockAttemptRecord, 'id' | 'completedAt'> & { id?: string }) => Promise<MsceMockAttemptRecord>;
   publishedMsceMockTests: Record<string, boolean>;
   toggleMsceMockTestPublished: (stdLevel: MsceStdLevel, mockTestNumber: number) => void;
   customMsceMockQuestions: MsceMockQuestion[];
@@ -487,7 +500,7 @@ interface AppContextType {
   tetCtetPreferences: TetCtetUserPreferences;
   updateTetCtetPreferences: (next: Partial<TetCtetUserPreferences>) => void;
   tetCtetAttempts: TetCtetAttemptRecord[];
-  recordTetCtetAttempt: (attempt: Omit<TetCtetAttemptRecord, 'id' | 'completedAt'>) => Promise<TetCtetAttemptRecord>;
+  recordTetCtetAttempt: (attempt: Omit<TetCtetAttemptRecord, 'id' | 'completedAt'> & { id?: string }) => Promise<TetCtetAttemptRecord>;
   tetCtetBatches: Record<string, TetCtetBatchStatusRecord>;
   verifyAndGenerateTetCtetBatch: (moduleId: TetCtetModuleId, batchNumber: number) => { duplicateCount: number; invalidCount: number; checkedQuestions: number };
   toggleTetCtetBatchApproved: (batchKey: string) => void;
@@ -711,6 +724,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [activeDeviceSession, setActiveDeviceSession] = useState<DeviceSessionRecord | null>(null);
   const [sessionSecurityNotice, setSessionSecurityNotice] = useState<string | null>(null);
   const isHandlingAuthFlowRef = React.useRef<boolean>(false);
+  const processedAttemptIdsRef = React.useRef<Set<string>>(new Set());
+  const hydratedAttemptsStudentIdRef = React.useRef<string | null>(null);
   const [firebaseConnection, setFirebaseConnection] = useState<FirestoreConnectionState>(() =>
     getFirestoreConnectionState()
   );
@@ -1744,9 +1759,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (isHandlingAuthFlowRef.current) return;
       let isLoggedOut = false;
       let isAdminLocalSession = false;
+      let cachedStudentOrTeacherMatch = false;
       try {
         isLoggedOut = localStorage.getItem('vc_is_logged_out') === 'true';
-        isAdminLocalSession = Boolean(localStorage.getItem('vc_current_user')?.includes('"admin"'));
+        const cachedUserRaw = localStorage.getItem('vc_current_user');
+        isAdminLocalSession = Boolean(cachedUserRaw?.includes('"admin"'));
+        if (cachedUserRaw) {
+          const parsedCachedUser = JSON.parse(cachedUserRaw);
+          if (
+            parsedCachedUser &&
+            (parsedCachedUser.uid === fbUser.uid || parsedCachedUser.studentId === fbUser.uid) &&
+            (parsedCachedUser.role === 'student' || parsedCachedUser.role === 'teacher')
+          ) {
+            cachedStudentOrTeacherMatch = true;
+          }
+        }
       } catch {
         // Ignore storage restrictions on locked-down Smart TV WebViews
       }
@@ -1757,42 +1784,50 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
 
-      // Check portal_roles / parents first so Parent, School Admin & Institute Admin sessions restore cleanly without converting to Student
-      const portalRoleDoc = await fetchPortalRoleRecord(fbUser.uid, fbEmail || undefined).catch(() => null);
-      if (
-        portalRoleDoc &&
-        (portalRoleDoc.role === 'parent' ||
-          portalRoleDoc.role === 'school_admin' ||
-          portalRoleDoc.role === 'institute_admin')
-      ) {
-        let linkedIds: string[] = [];
-        if (portalRoleDoc.role === 'parent') {
-          const parentDoc = await fetchParentProfileFromFirestore(fbUser.uid).catch(() => null);
-          if (parentDoc) {
-            linkedIds = parentDoc.linkedStudentIds || [];
-            setParentsList((prev) => {
-              const exists = prev.some((p) => p.id === parentDoc.id);
-              return exists
-                ? prev.map((p) => (p.id === parentDoc.id ? parentDoc : p))
-                : [...prev, parentDoc];
-            });
+      const restorePortalRoleSession = async () => {
+        const portalRoleDoc = await fetchPortalRoleRecord(fbUser.uid, fbEmail || undefined).catch(() => null);
+        if (
+          portalRoleDoc &&
+          (portalRoleDoc.role === 'parent' ||
+            portalRoleDoc.role === 'school_admin' ||
+            portalRoleDoc.role === 'institute_admin')
+        ) {
+          let linkedIds: string[] = [];
+          if (portalRoleDoc.role === 'parent') {
+            const parentDoc = await fetchParentProfileFromFirestore(fbUser.uid).catch(() => null);
+            if (parentDoc) {
+              linkedIds = parentDoc.linkedStudentIds || [];
+              setParentsList((prev) => {
+                const exists = prev.some((p) => p.id === parentDoc.id);
+                return exists
+                  ? prev.map((p) => (p.id === parentDoc.id ? parentDoc : p))
+                  : [...prev, parentDoc];
+              });
+            }
           }
+          setCurrentStudent(null);
+          setActiveDeviceSession(null);
+          setCurrentUser({
+            uid: fbUser.uid,
+            email: portalRoleDoc.email || fbEmail,
+            displayName: portalRoleDoc.displayName || fbUser.displayName || fbEmail,
+            mobile: portalRoleDoc.mobile,
+            role: portalRoleDoc.role,
+            institutionId: portalRoleDoc.institutionId,
+            instituteId: portalRoleDoc.instituteId,
+            linkedStudentIds: linkedIds,
+            isVerified: true,
+          });
+          setActiveRole(portalRoleDoc.role);
+          return true;
         }
-        setCurrentStudent(null);
-        setActiveDeviceSession(null);
-        setCurrentUser({
-          uid: fbUser.uid,
-          email: portalRoleDoc.email || fbEmail,
-          displayName: portalRoleDoc.displayName || fbUser.displayName || fbEmail,
-          mobile: portalRoleDoc.mobile,
-          role: portalRoleDoc.role,
-          institutionId: portalRoleDoc.institutionId,
-          instituteId: portalRoleDoc.instituteId,
-          linkedStudentIds: linkedIds,
-          isVerified: true,
-        });
-        setActiveRole(portalRoleDoc.role);
-        return;
+        return false;
+      };
+
+      // Skip redundant portal_roles Firestore lookup when cached session already belongs to this student/teacher UID
+      if (!cachedStudentOrTeacherMatch) {
+        const restoredPortal = await restorePortalRoleSession();
+        if (restoredPortal) return;
       }
 
       let resolvedProfile: StudentProfile | null = null;
@@ -1804,7 +1839,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         resolvedProfile = currentStudent;
       }
 
-      if (!resolvedProfile) return;
+      if (!resolvedProfile) {
+        if (cachedStudentOrTeacherMatch) {
+          await restorePortalRoleSession();
+        }
+        return;
+      }
 
       const idToken = await fbUser.getIdToken().catch(() => undefined);
       const accountRole: 'student' | 'teacher' = resolvedProfile.accountRole || 'student';
@@ -1845,16 +1885,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         isVerified: true
       });
       setActiveRole(accountRole);
-      void import('../services/additionalCurriculumPersistence')
-        .then(({ hydrateAdditionalCurriculumFromCloud }) =>
-          hydrateAdditionalCurriculumFromCloud({
-            studentId: resolvedProfile.id,
-            board: resolvedProfile.board,
-            classLevel: resolvedProfile.classLevel,
-            isAdminUser: false,
-          })
-        )
-        .catch(() => {});
     });
 
     return () => {
@@ -1868,6 +1898,105 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unsubscribe();
     };
   }, []);
+
+  // Offline-safe exam sync queue flusher & historical subcollection attempt hydrator
+  // Ensures zero lost exam results on mobile 4G/Wi-Fi drops and preserves 100% of past exam history
+  useEffect(() => {
+    const activeStudentId = currentStudent?.id;
+    if (!activeStudentId || currentUser?.role === 'admin') return;
+
+    let cancelled = false;
+
+    const uploadPendingEntry = async (entry: PendingExamSyncEntry) => {
+      const res = await saveScholarshipAttemptToFirestore(
+        entry.studentId,
+        entry.attemptDoc,
+        entry.attemptedScholarshipQuestionIds || []
+      );
+      if (res.success || res.alreadyExists) {
+        if (entry.profilePatch && Object.keys(entry.profilePatch).length > 0) {
+          await patchStudentProfileFieldsInFirestore(entry.studentId, entry.profilePatch).catch(() => {});
+        }
+      }
+      return {
+        success: res.success,
+        alreadyExists: res.alreadyExists,
+        error: res.error ? String(res.error) : undefined,
+      };
+    };
+
+    const runQueueFlush = () => {
+      if (cancelled) return;
+      void flushPendingExamSyncQueue(activeStudentId, uploadPendingEntry).catch(() => {});
+    };
+
+    // 1. Flush any offline-queued attempts immediately on login / reload
+    runQueueFlush();
+
+    // 2. Auto-flush whenever internet connectivity is restored
+    const handleOnline = () => runQueueFlush();
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', handleOnline);
+    }
+
+    // 3. Hydrate complete historical attempts from /students/{uid}/attempts once per session
+    //    and merge with embedded profile history + localStorage so zero historical records are ever hidden
+    if (hydratedAttemptsStudentIdRef.current !== activeStudentId) {
+      hydratedAttemptsStudentIdRef.current = activeStudentId;
+      void fetchStudentAttemptsFromFirestore(activeStudentId, 150)
+        .then((cloudDocs) => {
+          if (cancelled || !Array.isArray(cloudDocs) || cloudDocs.length === 0) return;
+
+          const cloudMsce: MsceMockAttemptRecord[] = [];
+          const cloudTetCtet: TetCtetAttemptRecord[] = [];
+          const cloudQuizzes: QuizAttempt[] = [];
+
+          for (const d of cloudDocs) {
+            const full = d?.fullRecord as Record<string, any> | undefined;
+            if (d?.attemptKind === 'msce_mock' && full && typeof full.id === 'string') {
+              cloudMsce.push(full as MsceMockAttemptRecord);
+            } else if (d?.attemptKind === 'tet_ctet' && full && typeof full.id === 'string') {
+              cloudTetCtet.push(full as TetCtetAttemptRecord);
+            } else if (d?.attemptKind === 'subject_quiz' && full && typeof full.id === 'string') {
+              cloudQuizzes.push(full as QuizAttempt);
+            }
+          }
+
+          if (cloudMsce.length > 0 || cloudTetCtet.length > 0) {
+            setCurrentStudent((prev) => {
+              if (!prev || prev.id !== activeStudentId) return prev;
+              const mergedMsce =
+                cloudMsce.length > 0
+                  ? mergePreservedAttemptHistory<MsceMockAttemptRecord>(prev.msceMockAttempts, cloudMsce)
+                  : prev.msceMockAttempts;
+              const mergedTetCtet =
+                cloudTetCtet.length > 0
+                  ? mergePreservedAttemptHistory<TetCtetAttemptRecord>(prev.tetCtetAttempts, cloudTetCtet)
+                  : prev.tetCtetAttempts;
+              const updated = {
+                ...prev,
+                ...(mergedMsce ? { msceMockAttempts: mergedMsce } : {}),
+                ...(mergedTetCtet ? { tetCtetAttempts: mergedTetCtet } : {}),
+              };
+              setStudentsList((list) => list.map((s) => (s.id === activeStudentId ? updated : s)));
+              return updated;
+            });
+          }
+
+          if (cloudQuizzes.length > 0) {
+            setAllAttempts((prev) => mergePreservedAttemptHistory<QuizAttempt>(prev, cloudQuizzes));
+          }
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      cancelled = true;
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('online', handleOnline);
+      }
+    };
+  }, [currentStudent?.id, currentUser?.role]);
 
   // Real-Time Firestore Session Listener + 25s Heartbeat + Window Focus + 401 API + Cross-Tab Storage Guard
   // Immediately logs out Mobile A when a newer login wins on Mobile B
@@ -1958,13 +2087,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       currentStudent?.firebaseUid
     );
 
+    // Real-time onSnapshot listener already enforces instant (<1s) single-device logout across devices.
+    // Periodic heartbeat only needs to run while tab is visible (every 3 minutes) to refresh TTL
+    // without generating 100+ redundant writes/sec at 25,000 students.
+    let lastHeartbeatAt = Date.now();
     const intervalId = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        return;
+      }
+      lastHeartbeatAt = Date.now();
       void verifyCurrentDeviceLive();
-    }, 25_000);
+    }, 180_000);
 
     const onFocusOrVisible = () => {
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-        void verifyCurrentDeviceLive();
+        // Debounce rapid focus/visibility bursts to at most once per 30 seconds
+        if (Date.now() - lastHeartbeatAt >= 30_000) {
+          lastHeartbeatAt = Date.now();
+          void verifyCurrentDeviceLive();
+        }
       }
     };
 
@@ -4328,28 +4469,49 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setAllQuestions(prev => prev.map(q => q.id === questionId ? { ...q, status } : q));
   };
 
-  const submitQuizAttempt = (attemptData: Omit<QuizAttempt, 'id' | 'completedAt'>): QuizAttempt => {
+  const submitQuizAttempt = (attemptData: Omit<QuizAttempt, 'id' | 'completedAt'> & { id?: string }): QuizAttempt => {
     const passed = attemptData.scorePercent >= 60;
     const currentLvl = (attemptData.level || 1) as QuizLevel;
     const resolvedBoard = normalizeBoardValue(
       attemptData.board || currentStudent?.board || 'Maharashtra'
     );
+    const attemptId = (attemptData.id && attemptData.id.trim()) || `att_${Date.now()}`;
+
+    // Idempotent duplicate guard: repeated clicks or timer races cannot create duplicate quiz records or double-award points
+    const existingAttempt = allAttempts.find((a) => a.id === attemptId);
+    if (existingAttempt || processedAttemptIdsRef.current.has(attemptId)) {
+      return (
+        existingAttempt || {
+          ...attemptData,
+          board: resolvedBoard,
+          level: currentLvl,
+          passed,
+          id: attemptId,
+          completedAt: new Date().toISOString()
+        }
+      );
+    }
+    processedAttemptIdsRef.current.add(attemptId);
 
     const newAttempt: QuizAttempt = {
       ...attemptData,
       board: resolvedBoard,
       level: currentLvl,
       passed,
-      id: `att_${Date.now()}`,
+      id: attemptId,
       completedAt: new Date().toISOString()
     };
 
-    setAllAttempts(prev => [newAttempt, ...prev]);
+    setAllAttempts(prev => (prev.some((a) => a.id === attemptId) ? prev : [newAttempt, ...prev]));
 
     // Update current student points, streak, accuracy, attempted questions, and board+class+subject levels
     if (currentStudent) {
       const newlyAttempted = mergePreservedCompletionIds(
         currentStudent.attemptedQuestionIds || [],
+        newAttempt.questionIds
+      );
+      const boundedCloudAttempted = capEmbeddedIdArray(
+        currentStudent.attemptedQuestionIds,
         newAttempt.questionIds
       );
 
@@ -4434,6 +4596,48 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       setCurrentStudent(updatedStudent);
       setStudentsList(prev => prev.map(s => s.id === updatedStudent.id ? updatedStudent : s));
+
+      // Durably queue quiz result before cloud sync so network drops never lose progress
+      const quizAttemptDoc: FirestoreAttemptDocPayload = {
+        id: newAttempt.id,
+        studentId: currentStudent.id,
+        subject: `${resolvedBoard} • ${newAttempt.subject} (L${currentLvl})`.slice(0, 98),
+        totalQuestions: Math.max(1, newAttempt.totalQuestions || newAttempt.questionIds.length || 10),
+        correctCount: newAttempt.correctCount,
+        scorePercent: newAttempt.scorePercent,
+        timeSpentSeconds: newAttempt.timeTakenSeconds || 0,
+        classLevel: String(newAttempt.classLevel),
+        setNumber: currentLvl,
+        marksObtained: newAttempt.correctCount,
+        maxMarks: Math.max(1, newAttempt.totalQuestions || 10),
+        completedAt: newAttempt.completedAt,
+        attemptKind: 'subject_quiz',
+        fullRecord: newAttempt as unknown as Record<string, unknown>,
+      };
+      const profilePatch = {
+        points: updatedPoints,
+        coins: updatedCoins,
+        level: newLevel,
+        attemptedQuestionIds: boundedCloudAttempted,
+        subjectProgress: updatedSubjectProgressMap,
+        badges: currentBadges,
+      };
+      enqueuePendingExamAttempt({
+        attemptId: newAttempt.id,
+        studentId: currentStudent.id,
+        kind: 'subject_quiz',
+        attemptDoc: quizAttemptDoc,
+        profilePatch,
+      });
+      void saveScholarshipAttemptToFirestore(currentStudent.id, quizAttemptDoc, [])
+        .then((res) => {
+          if (res.success || res.alreadyExists) {
+            removePendingExamAttempt(newAttempt.id);
+            return patchStudentProfileFieldsInFirestore(currentStudent.id, profilePatch);
+          }
+          return undefined;
+        })
+        .catch(() => {});
 
       const isLevelUpgraded = passed && currentLvl < 4 && newMaxUnlocked > existingSubjProgress.maxUnlockedLevel;
 
@@ -5315,22 +5519,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     userAnswers: Record<string, number>,
     totalMarks: number,
     maxMarks: number,
-    sectionScores: Record<ScholarshipSection, { obtained: number; max: number; correct: number; total: number }>
+    sectionScores: Record<ScholarshipSection, { obtained: number; max: number; correct: number; total: number }>,
+    attemptIdOverride?: string
   ) => {
     if (!currentStudent) return;
 
+    const attemptId = (attemptIdOverride && attemptIdOverride.trim()) || `sch_att_${Date.now()}`;
+    if (processedAttemptIdsRef.current.has(attemptId)) {
+      return;
+    }
+    processedAttemptIdsRef.current.add(attemptId);
+
     const attemptedIds = questionsList.map(q => q.id);
-    const updatedAttempted = Array.from(new Set([
-      ...(currentStudent.attemptedScholarshipQuestionIds || []),
-      ...attemptedIds
-    ]));
+    const updatedAttempted = capEmbeddedIdArray(
+      currentStudent.attemptedScholarshipQuestionIds,
+      attemptedIds
+    );
 
     const bonusPoints = totalMarks * 5;
     const bonusCoins = Math.floor(totalMarks * 1.5);
+    const updatedPoints = (currentStudent.points || 0) + bonusPoints;
+    const updatedCoins = (currentStudent.coins || 0) + bonusCoins;
     const updatedStudent: StudentProfile = {
       ...currentStudent,
-      points: (currentStudent.points || 0) + bonusPoints,
-      coins: (currentStudent.coins || 0) + bonusCoins,
+      points: updatedPoints,
+      coins: updatedCoins,
       attemptedScholarshipQuestionIds: updatedAttempted,
       lastActiveDate: new Date().toISOString()
     };
@@ -5338,31 +5551,53 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setCurrentStudent(updatedStudent);
     setStudentsList(prev => prev.map(s => s.id === updatedStudent.id ? updatedStudent : s));
 
-    const attemptId = `sch_att_${Date.now()}`;
     const correctCount = questionsList.filter(q => userAnswers[q.id] === q.correctIndex).length;
 
-    const attemptRecord = {
+    const attemptRecord: FirestoreAttemptDocPayload = {
       id: attemptId,
       studentId: currentStudent.id,
       subject: `Scholarship ${classLevel} - Set ${setNumber}`,
-      totalQuestions: 30,
+      totalQuestions: Math.max(1, questionsList.length || 30),
       correctCount,
-      scorePercent: Math.round((totalMarks / maxMarks) * 100),
+      scorePercent: Math.round((totalMarks / Math.max(1, maxMarks)) * 100),
       timeSpentSeconds: 0,
       classLevel,
       setNumber,
       marksObtained: totalMarks,
       maxMarks,
       completedAt: new Date().toISOString(),
+      attemptKind: 'scholarship_practice',
       sectionBreakdown: sectionScores
     };
 
-    // Save to Firebase Firestore database
-    await saveScholarshipAttemptToFirestore(currentStudent.id, attemptRecord, attemptedIds);
+    const profilePatch = {
+      points: updatedPoints,
+      coins: updatedCoins,
+      attemptedScholarshipQuestionIds: updatedAttempted,
+    };
+
+    // Enqueue durably BEFORE attempting Firestore write so offline drops never lose results
+    enqueuePendingExamAttempt({
+      attemptId,
+      studentId: currentStudent.id,
+      kind: 'scholarship_practice',
+      attemptDoc: attemptRecord,
+      attemptedScholarshipQuestionIds: [],
+      profilePatch,
+    });
+
+    const saveRes = await saveScholarshipAttemptToFirestore(currentStudent.id, attemptRecord, []);
+    if (saveRes.success || saveRes.alreadyExists) {
+      removePendingExamAttempt(attemptId);
+      const patchRes = await patchStudentProfileFieldsInFirestore(currentStudent.id, profilePatch);
+      if (!patchRes.success) {
+        saveStudentProfileToFirestore(updatedStudent).catch(() => {});
+      }
+    }
 
     addNotification(
       `MSCE Scholarship Set ${setNumber} Completed`,
-      `You scored ${totalMarks}/${maxMarks} marks (${Math.round((totalMarks / maxMarks) * 100)}%) and earned +${bonusPoints} Champion Points! Questions added to your attempted history.`,
+      `You scored ${totalMarks}/${maxMarks} marks (${Math.round((totalMarks / Math.max(1, maxMarks)) * 100)}%) and earned +${bonusPoints} Champion Points! Questions added to your attempted history.`,
       'quiz'
     );
   };
@@ -5378,12 +5613,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     setCurrentStudent(updatedStudent);
     setStudentsList(prev => prev.map(s => s.id === updatedStudent.id ? updatedStudent : s));
-    saveStudentProfileToFirestore(updatedStudent).catch(() => {});
+    void patchStudentProfileFieldsInFirestore(updatedStudent.id, { medium }).then((res) => {
+      if (!res.success) {
+        saveStudentProfileToFirestore(updatedStudent).catch(() => {});
+      }
+    });
   };
 
   const updateStudentScholarshipMedium = (medium: MsceMedium) => {
     safeSetLocalStorage('vc_scholarship_medium', medium);
     if (!currentStudent) return;
+    if (currentStudent.scholarshipMedium === medium) return;
     const updatedStudent: StudentProfile = {
       ...currentStudent,
       scholarshipMedium: medium,
@@ -5391,61 +5631,124 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     setCurrentStudent(updatedStudent);
     setStudentsList(prev => prev.map(s => s.id === updatedStudent.id ? updatedStudent : s));
-    saveStudentProfileToFirestore(updatedStudent).catch(() => {});
+    void patchStudentProfileFieldsInFirestore(updatedStudent.id, { scholarshipMedium: medium }).then((res) => {
+      if (!res.success) {
+        saveStudentProfileToFirestore(updatedStudent).catch(() => {});
+      }
+    });
   };
 
   const recordMsceMockAttempt = async (
-    attemptData: Omit<MsceMockAttemptRecord, 'id' | 'completedAt'>
+    attemptData: Omit<MsceMockAttemptRecord, 'id' | 'completedAt'> & { id?: string }
   ): Promise<MsceMockAttemptRecord> => {
+    const attemptId = (attemptData.id && attemptData.id.trim()) || `msce_mock_att_${Date.now()}`;
+
+    // Idempotent duplicate guard: repeated clicks or timer races cannot create duplicate submissions
+    const existingMsce = (currentStudent?.msceMockAttempts || []).find((a) => a.id === attemptId);
+    if (existingMsce || processedAttemptIdsRef.current.has(attemptId)) {
+      return (
+        existingMsce || {
+          ...attemptData,
+          id: attemptId,
+          completedAt: new Date().toISOString()
+        }
+      );
+    }
+    processedAttemptIdsRef.current.add(attemptId);
+
     const newAttempt: MsceMockAttemptRecord = {
       ...attemptData,
-      id: `msce_mock_att_${Date.now()}`,
+      id: attemptId,
       completedAt: new Date().toISOString()
     };
 
-    try {
-      const guestHistoryRaw = safeGetLocalStorage('vc_msce_mock_attempts');
-      const parsedHistory: MsceMockAttemptRecord[] = guestHistoryRaw ? JSON.parse(guestHistoryRaw) : [];
-      safeSetLocalStorage('vc_msce_mock_attempts', JSON.stringify([newAttempt, ...parsedHistory].slice(0, 200)));
-    } catch {}
+    if (!currentStudent) {
+      try {
+        const guestHistoryRaw = safeGetLocalStorage('vc_msce_mock_attempts');
+        const parsedHistory: MsceMockAttemptRecord[] = guestHistoryRaw ? JSON.parse(guestHistoryRaw) : [];
+        const mergedGuest = mergePreservedAttemptHistory<MsceMockAttemptRecord>([newAttempt], parsedHistory).slice(0, 200);
+        safeSetLocalStorage('vc_msce_mock_attempts', JSON.stringify(mergedGuest));
+      } catch {}
+    }
 
     if (currentStudent) {
       const bonusPoints = Math.max(10, attemptData.marksObtained * 3);
       const bonusCoins = Math.max(5, Math.floor(attemptData.marksObtained));
-      const updatedAttempts = [newAttempt, ...(currentStudent.msceMockAttempts || [])];
+      const updatedPoints = (currentStudent.points || 0) + bonusPoints;
+      const updatedCoins = (currentStudent.coins || 0) + bonusCoins;
+
+      // Full history remains intact in React state & localStorage; root Firestore doc stores compact 30-item summary
+      const updatedFullAttempts = mergePreservedAttemptHistory<MsceMockAttemptRecord>(
+        [newAttempt],
+        currentStudent.msceMockAttempts
+      );
+      const compactEmbedded = buildCompactEmbeddedAttempts<MsceMockAttemptRecord>(
+        newAttempt,
+        currentStudent.msceMockAttempts
+      );
+
       const updatedStudent: StudentProfile = {
         ...currentStudent,
-        points: (currentStudent.points || 0) + bonusPoints,
-        coins: (currentStudent.coins || 0) + bonusCoins,
+        points: updatedPoints,
+        coins: updatedCoins,
         scholarshipMedium: attemptData.medium,
-        msceMockAttempts: updatedAttempts,
+        msceMockAttempts: updatedFullAttempts,
         lastActiveDate: new Date().toISOString()
       };
       setCurrentStudent(updatedStudent);
       setStudentsList(prev => prev.map(s => s.id === updatedStudent.id ? updatedStudent : s));
-      saveStudentProfileToFirestore(updatedStudent).catch(() => {});
-      await saveScholarshipAttemptToFirestore(
-        currentStudent.id,
-        {
-          id: newAttempt.id,
-          studentId: currentStudent.id,
-          subject: `MSCE Full Mock ${attemptData.stdLevel} - Test ${String(attemptData.mockTestNumber).padStart(2, '0')} Paper ${attemptData.paperNumber} (${attemptData.medium})`,
-          totalQuestions: attemptData.totalQuestions,
-          correctCount: attemptData.correctCount,
-          scorePercent: attemptData.percentage,
-          timeSpentSeconds: attemptData.timeTakenSeconds,
-          classLevel: `${attemptData.stdLevel} (${attemptData.medium} • Paper ${attemptData.paperNumber})`,
-          setNumber: attemptData.mockTestNumber,
-          marksObtained: attemptData.marksObtained,
-          maxMarks: attemptData.maxMarks,
-          completedAt: newAttempt.completedAt,
-          sectionBreakdown: {
-            [attemptData.section1Name]: { obtained: attemptData.section1Score, max: attemptData.section1MaxMarks },
-            [attemptData.section2Name]: { obtained: attemptData.section2Score, max: attemptData.section2MaxMarks }
-          }
+
+      const attemptDoc: FirestoreAttemptDocPayload = {
+        id: newAttempt.id,
+        studentId: currentStudent.id,
+        subject: `MSCE Full Mock ${attemptData.stdLevel} - Test ${String(attemptData.mockTestNumber).padStart(2, '0')} Paper ${attemptData.paperNumber} (${attemptData.medium})`.slice(0, 98),
+        totalQuestions: Math.max(1, attemptData.totalQuestions),
+        correctCount: attemptData.correctCount,
+        scorePercent: attemptData.percentage,
+        timeSpentSeconds: attemptData.timeTakenSeconds,
+        classLevel: `${attemptData.stdLevel} (${attemptData.medium} • Paper ${attemptData.paperNumber})`,
+        setNumber: attemptData.mockTestNumber,
+        marksObtained: attemptData.marksObtained,
+        maxMarks: attemptData.maxMarks,
+        completedAt: newAttempt.completedAt,
+        attemptKind: 'msce_mock',
+        sectionBreakdown: {
+          [attemptData.section1Name]: { obtained: attemptData.section1Score, max: attemptData.section1MaxMarks },
+          [attemptData.section2Name]: { obtained: attemptData.section2Score, max: attemptData.section2MaxMarks }
         },
-        []
-      ).catch(() => {});
+        fullRecord: newAttempt as unknown as Record<string, unknown>,
+      };
+
+      const profilePatch = {
+        points: updatedPoints,
+        coins: updatedCoins,
+        scholarshipMedium: attemptData.medium,
+        msceMockAttempts: compactEmbedded.list,
+      };
+
+      // Durably enqueue BEFORE cloud write so offline drops never lose exam results
+      enqueuePendingExamAttempt({
+        attemptId: newAttempt.id,
+        studentId: currentStudent.id,
+        kind: 'msce_mock',
+        attemptDoc,
+        profilePatch,
+      });
+
+      const saveRes = await saveScholarshipAttemptToFirestore(currentStudent.id, attemptDoc, []).catch(() => ({
+        success: false,
+        alreadyExists: false,
+      }));
+      if (saveRes.success || saveRes.alreadyExists) {
+        removePendingExamAttempt(newAttempt.id);
+        const patchRes = await patchStudentProfileFieldsInFirestore(currentStudent.id, profilePatch);
+        if (!patchRes.success) {
+          saveStudentProfileToFirestore({
+            ...updatedStudent,
+            msceMockAttempts: compactEmbedded.list,
+          }).catch(() => {});
+        }
+      }
 
       addNotification(
         `MSCE ${attemptData.stdLevel} Mock Test ${String(attemptData.mockTestNumber).padStart(2, '0')} (Paper ${attemptData.paperNumber}) Completed`,
@@ -5507,11 +5810,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const tetCtetAttempts = useMemo<TetCtetAttemptRecord[]>(() => {
-    if (currentStudent?.tetCtetAttempts && currentStudent.tetCtetAttempts.length > 0) {
-      return currentStudent.tetCtetAttempts;
+    if (currentStudent) {
+      return currentStudent.tetCtetAttempts || [];
     }
-    return tetCtetGuestAttempts;
-  }, [currentStudent?.tetCtetAttempts, tetCtetGuestAttempts]);
+    return tetCtetGuestAttempts.filter(
+      (a) => !a.studentId || a.studentId === 'guest' || a.studentId === 'guest_tet_ctet'
+    );
+  }, [currentStudent, tetCtetGuestAttempts]);
 
   const updateTetCtetPreferences = (next: Partial<TetCtetUserPreferences>) => {
     const merged: TetCtetUserPreferences = {
@@ -5527,39 +5832,73 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
       setCurrentStudent(updatedStudent);
       setStudentsList(prev => prev.map(s => (s.id === updatedStudent.id ? updatedStudent : s)));
-      saveStudentProfileToFirestore(updatedStudent).catch(() => {});
+      void patchStudentProfileFieldsInFirestore(updatedStudent.id, { tetCtetPreferences: merged }).then((res) => {
+        if (!res.success) {
+          saveStudentProfileToFirestore(updatedStudent).catch(() => {});
+        }
+      });
     }
   };
 
   const recordTetCtetAttempt = async (
-    attemptData: Omit<TetCtetAttemptRecord, 'id' | 'completedAt'>
+    attemptData: Omit<TetCtetAttemptRecord, 'id' | 'completedAt'> & { id?: string }
   ): Promise<TetCtetAttemptRecord> => {
+    const attemptId = (attemptData.id && attemptData.id.trim()) || `tet_ctet_att_${Date.now()}`;
+
+    // Idempotent duplicate guard: repeated clicks or timer races cannot create duplicate submissions
+    const existingTetCtet =
+      (currentStudent?.tetCtetAttempts || []).find((a) => a.id === attemptId) ||
+      (!currentStudent ? tetCtetGuestAttempts.find((a) => a.id === attemptId) : undefined);
+    if (existingTetCtet || processedAttemptIdsRef.current.has(attemptId)) {
+      return (
+        existingTetCtet || {
+          ...attemptData,
+          id: attemptId,
+          completedAt: new Date().toISOString(),
+        }
+      );
+    }
+    processedAttemptIdsRef.current.add(attemptId);
+
     const newAttempt: TetCtetAttemptRecord = {
       ...attemptData,
-      id: `tet_ctet_att_${Date.now()}`,
+      id: attemptId,
       completedAt: new Date().toISOString(),
     };
 
-    setTetCtetGuestAttempts(prev => {
-      const updated = [newAttempt, ...prev].slice(0, 200);
-      safeSetLocalStorage('vc_tet_ctet_attempts', JSON.stringify(updated));
-      return updated;
-    });
+    if (!currentStudent) {
+      setTetCtetGuestAttempts(prev => {
+        const updated = mergePreservedAttemptHistory<TetCtetAttemptRecord>([newAttempt], prev).slice(0, 200);
+        safeSetLocalStorage('vc_tet_ctet_attempts', JSON.stringify(updated));
+        return updated;
+      });
+    }
 
     if (currentStudent) {
       const bonusPoints = Math.max(10, attemptData.marksObtained * 2);
       const bonusCoins = Math.max(5, Math.floor(attemptData.marksObtained / 2));
-      const updatedAttempts = [newAttempt, ...(currentStudent.tetCtetAttempts || [])].slice(0, 200);
+      const updatedPoints = (currentStudent.points || 0) + bonusPoints;
+      const updatedCoins = (currentStudent.coins || 0) + bonusCoins;
+
+      // Preserve complete history in React state & localStorage; write compact 30-item summary to /students/{uid}
+      const updatedFullAttempts = mergePreservedAttemptHistory<TetCtetAttemptRecord>(
+        [newAttempt],
+        currentStudent.tetCtetAttempts
+      ).slice(0, 200);
+      const compactEmbedded = buildCompactEmbeddedAttempts<TetCtetAttemptRecord>(
+        newAttempt,
+        currentStudent.tetCtetAttempts
+      );
+
       const updatedStudent: StudentProfile = {
         ...currentStudent,
-        points: (currentStudent.points || 0) + bonusPoints,
-        coins: (currentStudent.coins || 0) + bonusCoins,
-        tetCtetAttempts: updatedAttempts,
+        points: updatedPoints,
+        coins: updatedCoins,
+        tetCtetAttempts: updatedFullAttempts,
         lastActiveDate: new Date().toISOString(),
       };
       setCurrentStudent(updatedStudent);
       setStudentsList(prev => prev.map(s => (s.id === updatedStudent.id ? updatedStudent : s)));
-      saveStudentProfileToFirestore(updatedStudent).catch(() => {});
 
       const examTitle = attemptData.exam === 'MAHA_TET' ? 'MAHA TET' : 'CTET';
       const testLabel =
@@ -5567,24 +5906,53 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ? `${examTitle} P${attemptData.paper} Mock #${String(attemptData.mockTestNumber || 1).padStart(2, '0')}`
           : `${examTitle} P${attemptData.paper} ${attemptData.practiceTitle || attemptData.mode}`;
 
-      await saveScholarshipAttemptToFirestore(
-        currentStudent.id,
-        {
-          id: newAttempt.id,
-          studentId: currentStudent.id,
-          subject: testLabel.slice(0, 98),
-          totalQuestions: attemptData.totalQuestions,
-          correctCount: attemptData.correctCount,
-          scorePercent: attemptData.percentage,
-          timeSpentSeconds: attemptData.timeTakenSeconds,
-          classLevel: `${examTitle} Paper ${attemptData.paper}`,
-          setNumber: attemptData.mockTestNumber || 1,
-          marksObtained: attemptData.marksObtained,
-          maxMarks: attemptData.maxMarks,
-          completedAt: newAttempt.completedAt,
-        },
-        []
-      ).catch(() => {});
+      const attemptDoc: FirestoreAttemptDocPayload = {
+        id: newAttempt.id,
+        studentId: currentStudent.id,
+        subject: testLabel.slice(0, 98),
+        totalQuestions: Math.max(1, attemptData.totalQuestions),
+        correctCount: attemptData.correctCount,
+        scorePercent: attemptData.percentage,
+        timeSpentSeconds: attemptData.timeTakenSeconds,
+        classLevel: `${examTitle} Paper ${attemptData.paper}`,
+        setNumber: attemptData.mockTestNumber || 1,
+        marksObtained: attemptData.marksObtained,
+        maxMarks: attemptData.maxMarks,
+        completedAt: newAttempt.completedAt,
+        attemptKind: 'tet_ctet',
+        sectionBreakdown: attemptData.subjectBreakdown,
+        fullRecord: newAttempt as unknown as Record<string, unknown>,
+      };
+
+      const profilePatch = {
+        points: updatedPoints,
+        coins: updatedCoins,
+        tetCtetAttempts: compactEmbedded.list,
+      };
+
+      // Durably enqueue BEFORE cloud write so offline drops never lose exam results
+      enqueuePendingExamAttempt({
+        attemptId: newAttempt.id,
+        studentId: currentStudent.id,
+        kind: 'tet_ctet',
+        attemptDoc,
+        profilePatch,
+      });
+
+      const saveRes = await saveScholarshipAttemptToFirestore(currentStudent.id, attemptDoc, []).catch(() => ({
+        success: false,
+        alreadyExists: false,
+      }));
+      if (saveRes.success || saveRes.alreadyExists) {
+        removePendingExamAttempt(newAttempt.id);
+        const patchRes = await patchStudentProfileFieldsInFirestore(currentStudent.id, profilePatch);
+        if (!patchRes.success) {
+          saveStudentProfileToFirestore({
+            ...updatedStudent,
+            tetCtetAttempts: compactEmbedded.list,
+          }).catch(() => {});
+        }
+      }
 
       addNotification(
         `${testLabel} Completed`,

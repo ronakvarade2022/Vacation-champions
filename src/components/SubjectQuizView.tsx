@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { buildDeterministicExamAttemptId } from '../services/examSyncQueueService';
 import { useApp } from '../context/AppContext';
 import { ClassLevel, EducationBoard, SubjectName, QuizQuestion, QuestionType, QuizLevel } from '../types';
 import { randomizeQuizQuestions } from '../services/answerRandomizerService';
@@ -223,6 +224,8 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
   const [timeLeft, setTimeLeft] = useState<number>(30);
   const [isLoadingSubject, setIsLoadingSubject] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const isFinalizingQuizRef = useRef<boolean>(false);
+  const sittingQuizAttemptIdRef = useRef<string>('');
 
   // Subject switch confirmation modal state
   const [pendingSubjectSwitch, setPendingSubjectSwitch] = useState<SubjectName | null>(null);
@@ -397,13 +400,20 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
       const randomizedQs = randomizeQuizQuestions(qList, true);
       
       if (requestId === activeRequestIdRef.current) {
+        const now = Date.now();
+        isFinalizingQuizRef.current = false;
+        sittingQuizAttemptIdRef.current = buildDeterministicExamAttemptId(
+          'quiz',
+          currentStudent?.id || 'guest',
+          `${effectiveBoard}_${effectiveClass}_${subj}_l${lvl}_${now}`
+        );
         setQuestions(randomizedQs);
         setCurrentIndex(0);
         setSelectedOption(null);
         setIsAnswerChecked(false);
         setTimeLeft(timerSeconds);
         setAnswersLog([]);
-        setStartTime(Date.now());
+        setStartTime(now);
         setIsLoadingSubject(false);
         setQuizState('playing');
         void enterElementFullscreen();
@@ -492,6 +502,8 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
   };
 
   const finalizeQuiz = () => {
+    if (isFinalizingQuizRef.current || quizState === 'completed') return;
+    isFinalizingQuizRef.current = true;
     void exitElementFullscreen();
     const elapsedSeconds = Math.round((Date.now() - startTime) / 1000);
     const correctCount = answersLog.filter(a => a.isCorrect).length;
@@ -500,8 +512,18 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
     const scorePercent = Math.round((correctCount / (questions.length || 10)) * 100);
     const pointsEarned = correctCount * platformSettings.pointsPerQuizCorrect + (scorePercent === 100 ? 50 : 0);
 
+    const deterministicId =
+      sittingQuizAttemptIdRef.current ||
+      buildDeterministicExamAttemptId(
+        'quiz',
+        currentStudent?.id || 'guest',
+        `${effectiveBoard}_${effectiveClass}_${selectedSubject}_l${selectedLevel}_${startTime || Date.now()}`
+      );
+    sittingQuizAttemptIdRef.current = deterministicId;
+
     if (currentStudent) {
       submitQuizAttempt({
+        id: deterministicId,
         studentId: currentStudent.id,
         studentName: currentStudent.name,
         board: effectiveBoard,
@@ -541,6 +563,24 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
       icon: getSubjectMeta(selectedSubject, effectiveBoard).icon,
       bgGradient: getSubjectMeta(selectedSubject, effectiveBoard).gradient
     };
+
+  const memoizedQuizPaletteItems = useMemo<ExamPaletteItem[]>(() => {
+    return questions.map((_q, idx) => {
+      const logged = answersLog[idx];
+      if (logged) {
+        return {
+          index: idx,
+          label: idx + 1,
+          status: logged.selectedIndex === -1 ? 'not-answered' : 'answered',
+        };
+      }
+      return {
+        index: idx,
+        label: idx + 1,
+        status: idx === currentIndex ? 'not-answered' : 'not-visited',
+      };
+    });
+  }, [questions, answersLog, currentIndex]);
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto pb-16">
@@ -1115,21 +1155,6 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
 
       {/* QUIZ PLAYING VIEW: Universal Full-Screen Examination Shell */}
       {!isLoadingSubject && !loadError && quizState === 'playing' && currentQ && (() => {
-        const paletteItems: ExamPaletteItem[] = questions.map((q, idx) => {
-          const logged = answersLog[idx];
-          if (logged) {
-            return {
-              index: idx,
-              label: idx + 1,
-              status: logged.selectedIndex === -1 ? 'not-answered' : 'answered',
-            };
-          }
-          return {
-            index: idx,
-            label: idx + 1,
-            status: idx === currentIndex ? 'not-answered' : 'not-visited',
-          };
-        });
 
         const progressBarSlot = (
           <div className="space-y-1">
@@ -1222,7 +1247,7 @@ export const SubjectQuizView: React.FC<SubjectQuizViewProps> = ({
             correctOptionIndex={currentQ.correctIndex}
             onSelectOption={handleSelectOption}
             instantFeedbackSlot={feedbackNode}
-            paletteItems={paletteItems}
+            paletteItems={memoizedQuizPaletteItems}
             currentIndex={currentIndex}
             onJumpToQuestion={() => {}}
             primaryActionOverride={

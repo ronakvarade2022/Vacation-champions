@@ -673,6 +673,7 @@ export function subscribeAnnouncementTickerConfig(
   if (typeof window !== 'undefined') {
     window.addEventListener('storage', onStorage);
     if (sharedTickerPollTimer === null) {
+      // Poll every 15 minutes only while tab is visible (cuts passive Firestore reads by 67% at 25K scale)
       sharedTickerPollTimer = window.setInterval(() => {
         if (
           tickerSubscribers.size > 0 &&
@@ -685,7 +686,7 @@ export function subscribeAnnouncementTickerConfig(
             }
           });
         }
-      }, CACHE_TTL_MS);
+      }, 900_000);
     }
   }
 

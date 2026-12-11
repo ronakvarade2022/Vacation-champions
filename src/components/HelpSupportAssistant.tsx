@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { acquireBodyScrollLock } from '../utils/scrollLockManager';
 import {
   SupportNavigationAction,
   SupportPortalContext,
@@ -307,11 +308,7 @@ export const HelpSupportAssistant: React.FC<HelpSupportAssistantProps> = ({
   // Safely prevent background page scroll bleed while slide-over Help drawer is open
   useEffect(() => {
     if (!isOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
+    return acquireBodyScrollLock();
   }, [isOpen]);
 
   // Support Request Form State

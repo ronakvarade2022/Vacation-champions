@@ -18,6 +18,7 @@ import {
   deleteDoc,
   doc,
   getDocs,
+  limit,
   query,
   setDoc,
   updateDoc,
@@ -817,8 +818,8 @@ export async function fetchCloudAdditionalSubjects(options?: {
   const includeUnpublished = Boolean(options?.includeUnpublished);
   try {
     const q = includeUnpublished
-      ? collection(db, path)
-      : query(collection(db, path), where('isPublished', '==', true));
+      ? query(collection(db, path), limit(200))
+      : query(collection(db, path), where('isPublished', '==', true), limit(200));
     const snap = await getDocs(q);
     return snap.docs.map((d) => d.data() as AdditionalSubjectDefinition);
   } catch (error) {
@@ -846,8 +847,8 @@ export async function fetchCloudAdditionalChapters(options?: {
   const includeUnpublished = Boolean(options?.includeUnpublished);
   try {
     const q = includeUnpublished
-      ? collection(db, path)
-      : query(collection(db, path), where('workflowStatus', '==', 'PUBLISHED'));
+      ? query(collection(db, path), limit(300))
+      : query(collection(db, path), where('workflowStatus', '==', 'PUBLISHED'), limit(300));
     const snap = await getDocs(q);
     return snap.docs.map((d) => d.data() as AdditionalChapterRecord);
   } catch (error) {
@@ -878,7 +879,8 @@ export async function fetchPublishedCloudAssignments(
       collection(db, path),
       where('board', '==', board),
       where('classLevel', '==', classLevel),
-      where('status', 'in', ['ACTIVE', 'COMPLETED'])
+      where('status', 'in', ['ACTIVE', 'COMPLETED']),
+      limit(150)
     );
     const snap = await getDocs(q);
     return snap.docs.map((d) => d.data() as AdditionalTeacherAssignment);
@@ -897,7 +899,10 @@ export async function fetchCloudStudentAdditionalProgress(
   const path = `students/${cleanId}/${ADDITIONAL_FIRESTORE_COLLECTIONS.studentProgressSubcollection}`;
   try {
     const snap = await getDocs(
-      collection(db, 'students', cleanId, ADDITIONAL_FIRESTORE_COLLECTIONS.studentProgressSubcollection)
+      query(
+        collection(db, 'students', cleanId, ADDITIONAL_FIRESTORE_COLLECTIONS.studentProgressSubcollection),
+        limit(300)
+      )
     );
     return snap.docs.map((d) => d.data() as AdditionalCurriculumProgressRecord);
   } catch (error) {

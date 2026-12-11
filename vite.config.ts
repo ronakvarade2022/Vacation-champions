@@ -680,6 +680,34 @@ export default defineConfig(() => {
               },
             },
             {
+              urlPattern: /^\/assets\/aistudio\/.*\.(?:webp|png|jpg|jpeg|svg)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'mystudyzone-static-images-cache',
+                expiration: {
+                  maxEntries: 60,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /^\/content\/syllabus\/.*\.json$/i,
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'mystudyzone-syllabus-json-cache',
+                expiration: {
+                  maxEntries: 50,
+                  maxAgeSeconds: 60 * 60 * 24 * 7,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
               urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
               handler: 'CacheFirst',
               options: {

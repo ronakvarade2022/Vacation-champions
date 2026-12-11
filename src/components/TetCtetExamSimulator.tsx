@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useState, useCallback, useRef } from 'react';
+import { buildDeterministicExamAttemptId } from '../services/examSyncQueueService';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -42,9 +43,17 @@ import {
   subscribeToQuestionErrorReports,
 } from '../services/questionErrorReportService';
 
-const STORAGE_KEY = 'vc_tet_ctet_active_exam_v1';
+export function getTetCtetActiveExamStorageKey(studentId?: string | null): string {
+  const cleanId = String(studentId || 'guest_tet_ctet')
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .slice(0, 64);
+  return `vc_tet_ctet_active_exam_v1_${cleanId || 'guest_tet_ctet'}`;
+}
 
-interface SavedExamState {
+export interface TetCtetSavedExamState {
+  studentId: string;
+  sittingAttemptId?: string;
   sessionKey: string;
   exam: TetCtetExamType;
   paper: TetCtetPaperNumber;
@@ -52,6 +61,9 @@ interface SavedExamState {
   mode: TetCtetPoolType;
   mockTestNumber?: number;
   practiceTitle?: string;
+  practiceSubjectId?: TetCtetSubjectId;
+  practiceTopicFilter?: string;
+  practiceSetIndex?: number;
   language1: TetCtetLanguage;
   language2: TetCtetLanguage;
   medium: TetCtetMedium;
@@ -66,6 +78,8 @@ interface SavedExamState {
   alertsShown: number[];
 }
 
+type SavedExamState = TetCtetSavedExamState;
+
 export interface TetCtetExamSimulatorProps {
   exam: TetCtetExamType;
   paper: TetCtetPaperNumber;
@@ -73,6 +87,9 @@ export interface TetCtetExamSimulatorProps {
   mode: TetCtetPoolType;
   mockTestNumber?: number;
   practiceTitle?: string;
+  practiceSubjectId?: TetCtetSubjectId;
+  practiceTopicFilter?: string;
+  practiceSetIndex?: number;
   questions: TetCtetQuestion[];
   language1: TetCtetLanguage;
   language2: TetCtetLanguage;
@@ -82,7 +99,7 @@ export interface TetCtetExamSimulatorProps {
   studentId: string;
   studentName?: string;
   autoStartSkipInstructions?: boolean;
-  onSaveAttempt: (attempt: Omit<TetCtetAttemptRecord, 'id' | 'completedAt'>) => Promise<TetCtetAttemptRecord>;
+  onSaveAttempt: (attempt: Omit<TetCtetAttemptRecord, 'id' | 'completedAt'> & { id?: string }) => Promise<TetCtetAttemptRecord>;
   onPractiseWeakTopic: (subjectId: TetCtetSubjectId) => void;
   onExit: () => void;
   onOpenPerformanceTab: () => void;
@@ -103,6 +120,9 @@ export const TetCtetExamSimulator: React.FC<TetCtetExamSimulatorProps> = ({
   mode,
   mockTestNumber,
   practiceTitle,
+  practiceSubjectId,
+  practiceTopicFilter,
+  practiceSetIndex,
   questions,
   language1,
   language2,
@@ -122,12 +142,19 @@ export const TetCtetExamSimulator: React.FC<TetCtetExamSimulatorProps> = ({
   const modMeta = TET_CTET_MODULES[moduleId];
   const sessionKey = `${moduleId}_${mode}_${mockTestNumber || practiceTitle || 'set'}_${language1}_${language2}_${medium}_${stream}`;
 
+  const activeStorageKey = useMemo(() => getTetCtetActiveExamStorageKey(studentId), [studentId]);
+
   const [phase, setPhase] = useState<'instructions' | 'taking' | 'result'>(() => {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(getTetCtetActiveExamStorageKey(studentId));
       if (raw) {
         const parsed: SavedExamState = JSON.parse(raw);
-        if (parsed.sessionKey === sessionKey && parsed.deadlineMs > Date.now()) {
+        if (
+          parsed &&
+          parsed.studentId === studentId &&
+          parsed.sessionKey === sessionKey &&
+          parsed.deadlineMs > Date.now()
+        ) {
           return 'taking';
         }
       }
@@ -138,6 +165,9 @@ export const TetCtetExamSimulator: React.FC<TetCtetExamSimulatorProps> = ({
   const [currentIdx, setCurrentIdx] = useState<number>(0);
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [visited, setVisited] = useState<Record<number, boolean>>({ 0: true });
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const isSubmittingRef = useRef<boolean>(false);
+  const sittingAttemptIdRef = useRef<string>('');
   const [marked, setMarked] = useState<Record<number, boolean>>({});
   const [startedAtMs, setStartedAtMs] = useState<number>(0);
   const [deadlineMs, setDeadlineMs] = useState<number>(0);
@@ -162,14 +192,28 @@ export const TetCtetExamSimulator: React.FC<TetCtetExamSimulatorProps> = ({
     });
   }, []);
 
-  // Hydrate active session on mount if valid
+  // Hydrate active session on mount if valid & owned by this studentId
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(activeStorageKey);
       if (raw) {
         const parsed: SavedExamState = JSON.parse(raw);
-        if (parsed.sessionKey === sessionKey && parsed.deadlineMs > Date.now()) {
-          setCurrentIdx(parsed.currentIdx || 0);
+        if (
+          parsed &&
+          parsed.studentId === studentId &&
+          parsed.sessionKey === sessionKey &&
+          parsed.deadlineMs > Date.now()
+        ) {
+          if (parsed.sittingAttemptId) {
+            sittingAttemptIdRef.current = parsed.sittingAttemptId;
+          } else {
+            sittingAttemptIdRef.current = buildDeterministicExamAttemptId(
+              'tet',
+              studentId,
+              `${moduleId}_${mockTestNumber || mode}_${parsed.startedAtMs}`
+            );
+          }
+          setCurrentIdx(Math.min(Math.max(0, parsed.currentIdx || 0), Math.max(0, questions.length - 1)));
           setAnswers(parsed.answers || {});
           setVisited(parsed.visited || { 0: true });
           setMarked(parsed.marked || {});
@@ -185,18 +229,25 @@ export const TetCtetExamSimulator: React.FC<TetCtetExamSimulatorProps> = ({
 
     if (autoStartSkipInstructions && phase === 'taking' && deadlineMs === 0) {
       const now = Date.now();
+      sittingAttemptIdRef.current = buildDeterministicExamAttemptId(
+        'tet',
+        studentId,
+        `${moduleId}_${mockTestNumber || mode}_${now}`
+      );
       setStartedAtMs(now);
       setDeadlineMs(now + durationSeconds * 1000);
       setRemainingSeconds(durationSeconds);
       setVisited({ 0: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionKey]);
+  }, [sessionKey, activeStorageKey]);
 
   // Persist exam progress immediately on any answer / mark / index change
   useEffect(() => {
     if (phase !== 'taking' || !deadlineMs) return;
     const payload: SavedExamState = {
+      studentId,
+      sittingAttemptId: sittingAttemptIdRef.current || undefined,
       sessionKey,
       exam,
       paper,
@@ -204,6 +255,9 @@ export const TetCtetExamSimulator: React.FC<TetCtetExamSimulatorProps> = ({
       mode,
       mockTestNumber,
       practiceTitle,
+      practiceSubjectId,
+      practiceTopicFilter,
+      practiceSetIndex,
       language1,
       language2,
       medium,
@@ -218,10 +272,12 @@ export const TetCtetExamSimulator: React.FC<TetCtetExamSimulatorProps> = ({
       alertsShown,
     };
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      localStorage.setItem(activeStorageKey, JSON.stringify(payload));
     } catch {}
   }, [
     phase,
+    studentId,
+    activeStorageKey,
     sessionKey,
     exam,
     paper,
@@ -229,6 +285,9 @@ export const TetCtetExamSimulator: React.FC<TetCtetExamSimulatorProps> = ({
     mode,
     mockTestNumber,
     practiceTitle,
+    practiceSubjectId,
+    practiceTopicFilter,
+    practiceSetIndex,
     language1,
     language2,
     medium,
@@ -244,11 +303,23 @@ export const TetCtetExamSimulator: React.FC<TetCtetExamSimulatorProps> = ({
   ]);
 
   const handleFinalSubmit = useCallback(async () => {
+    if (isSubmittingRef.current || phase === 'result') return;
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
     setShowSubmitModal(false);
     void exitElementFullscreen();
     try {
-      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(activeStorageKey);
     } catch {}
+
+    const deterministicAttemptId =
+      sittingAttemptIdRef.current ||
+      buildDeterministicExamAttemptId(
+        'tet',
+        studentId,
+        `${moduleId}_${mockTestNumber || mode}_${startedAtMs || Date.now()}`
+      );
+    sittingAttemptIdRef.current = deterministicAttemptId;
 
     const elapsedSeconds = startedAtMs
       ? Math.min(durationSeconds, Math.max(1, Math.round((Date.now() - startedAtMs) / 1000)))
@@ -310,45 +381,54 @@ export const TetCtetExamSimulator: React.FC<TetCtetExamSimulatorProps> = ({
     const accuracy = attemptedTotal > 0 ? Math.round((correctCount / attemptedTotal) * 100) : 0;
     const qualified = percentage >= 60;
 
-    const saved = await onSaveAttempt({
-      studentId,
-      moduleId,
-      exam,
-      paper,
-      mode,
-      mockTestNumber,
-      practiceTitle,
-      stream: paper === 2 ? stream : undefined,
-      language1,
-      language2,
-      medium,
-      totalQuestions: totalQ,
-      maxMarks,
-      marksObtained,
-      correctCount,
-      incorrectCount,
-      unattemptedCount,
-      percentage,
-      accuracy,
-      timeTakenSeconds: elapsedSeconds,
-      qualified,
-      subjectBreakdown: breakdownMap,
-      weakSubjects,
-      strongSubjects,
-      answers,
-      incorrectQuestionNumbers: incorrectNumbers,
-    });
+    try {
+      const saved = await onSaveAttempt({
+        id: deterministicAttemptId,
+        studentId,
+        moduleId,
+        exam,
+        paper,
+        mode,
+        mockTestNumber,
+        practiceTitle,
+        stream: paper === 2 ? stream : undefined,
+        language1,
+        language2,
+        medium,
+        totalQuestions: totalQ,
+        maxMarks,
+        marksObtained,
+        correctCount,
+        incorrectCount,
+        unattemptedCount,
+        percentage,
+        accuracy,
+        timeTakenSeconds: elapsedSeconds,
+        qualified,
+        subjectBreakdown: breakdownMap,
+        weakSubjects,
+        strongSubjects,
+        answers,
+        incorrectQuestionNumbers: incorrectNumbers,
+      });
 
-    setSubmittedAttempt(saved);
-    setPhase('result');
-    setResultViewTab('review');
+      setSubmittedAttempt(saved);
+      setPhase('result');
+      setResultViewTab('review');
 
-    if (percentage >= 60) {
-      try {
-        confetti({ particleCount: 70, spread: 60, origin: { y: 0.7 } });
-      } catch {}
+      if (percentage >= 60) {
+        try {
+          confetti({ particleCount: 70, spread: 60, origin: { y: 0.7 } });
+        } catch {}
+      }
+    } catch (err) {
+      isSubmittingRef.current = false;
+      throw err;
+    } finally {
+      setIsSubmitting(false);
     }
   }, [
+    phase,
     answers,
     durationSeconds,
     exam,
@@ -368,38 +448,66 @@ export const TetCtetExamSimulator: React.FC<TetCtetExamSimulatorProps> = ({
     mode,
   ]);
 
+  const alertsShownRef = useRef<number[]>(alertsShown);
+  alertsShownRef.current = alertsShown;
+  const latestFinalSubmitRef = useRef(handleFinalSubmit);
+  latestFinalSubmitRef.current = handleFinalSubmit;
+
   // Continuous Countdown Timer & Milestone Warnings (30m, 10m, 5m, 0s auto-submit)
+  // Uses stable refs + visibilitychange so interval never restarts on answer clicks or Android background wake
   useEffect(() => {
     if (phase !== 'taking' || !deadlineMs) return;
 
     const tick = () => {
       const secs = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000));
       setRemainingSeconds(secs);
+      const shown = alertsShownRef.current;
 
-      if (secs <= 1800 && secs > 600 && !alertsShown.includes(30)) {
-        setAlertsShown((prev) => [...prev, 30]);
+      if (secs <= 1800 && secs > 600 && !shown.includes(30)) {
+        const next = [...shown, 30];
+        alertsShownRef.current = next;
+        setAlertsShown(next);
         setTimeWarningBanner('Time Alert: 30 Minutes Remaining. Review pacing across remaining sections.');
-      } else if (secs <= 600 && secs > 300 && !alertsShown.includes(10)) {
-        setAlertsShown((prev) => [...prev, 10]);
+      } else if (secs <= 600 && secs > 300 && !shown.includes(10)) {
+        const next = [...shown, 10];
+        alertsShownRef.current = next;
+        setAlertsShown(next);
         setTimeWarningBanner('Time Alert: 10 Minutes Remaining! Please complete unattempted questions.');
-      } else if (secs <= 300 && secs > 0 && !alertsShown.includes(5)) {
-        setAlertsShown((prev) => [...prev, 5]);
+      } else if (secs <= 300 && secs > 0 && !shown.includes(5)) {
+        const next = [...shown, 5];
+        alertsShownRef.current = next;
+        setAlertsShown(next);
         setTimeWarningBanner('Final Warning: Only 5 Minutes Remaining! No negative marking — attempt every question.');
       }
 
       if (secs <= 0) {
-        void handleFinalSubmit();
+        void latestFinalSubmitRef.current();
       }
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') tick();
     };
 
     tick();
     const timerId = window.setInterval(tick, 1000);
-    return () => window.clearInterval(timerId);
-  }, [phase, deadlineMs, alertsShown, handleFinalSubmit]);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(timerId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [phase, deadlineMs]);
 
   const handleStartExamination = () => {
     const now = Date.now();
     const dl = now + durationSeconds * 1000;
+    isSubmittingRef.current = false;
+    setIsSubmitting(false);
+    sittingAttemptIdRef.current = buildDeterministicExamAttemptId(
+      'tet',
+      studentId,
+      `${moduleId}_${mockTestNumber || mode}_${now}`
+    );
     setStartedAtMs(now);
     setDeadlineMs(dl);
     setRemainingSeconds(durationSeconds);
@@ -482,6 +590,36 @@ export const TetCtetExamSimulator: React.FC<TetCtetExamSimulatorProps> = ({
     });
     return groups;
   }, [questions]);
+
+  const memoizedPaletteItems = useMemo<ExamPaletteItem[]>(() => {
+    return questions.map((q, idx) => {
+      const isVis = Boolean(visited[idx]);
+      const hasAns = answers[idx] !== undefined;
+      const isMk = Boolean(marked[idx]);
+      let status: ExamPaletteStatus = 'not-visited';
+      if (!isVis && !hasAns && !isMk) status = 'not-visited';
+      else if (hasAns && isMk) status = 'answered-marked';
+      else if (!hasAns && isMk) status = 'marked';
+      else if (hasAns) status = 'answered';
+      else status = 'not-answered';
+
+      return {
+        index: idx,
+        label: q.questionNumber,
+        status,
+      };
+    });
+  }, [questions, visited, answers, marked]);
+
+  const memoizedPaletteStats = useMemo(
+    () => ({
+      answered: paletteCounts.answered + paletteCounts.answeredAndMarked,
+      unanswered: paletteCounts.notAnswered,
+      marked: paletteCounts.markedOnly + paletteCounts.answeredAndMarked,
+      notVisited: paletteCounts.notVisited,
+    }),
+    [paletteCounts]
+  );
 
   const currentQuestion = questions[currentIdx];
 
@@ -644,24 +782,6 @@ export const TetCtetExamSimulator: React.FC<TetCtetExamSimulatorProps> = ({
     const selectedOpt = answers[currentIdx];
     const isMarked = Boolean(marked[currentIdx]);
 
-    const paletteItems: ExamPaletteItem[] = questions.map((q, idx) => {
-      const isVis = Boolean(visited[idx]);
-      const hasAns = answers[idx] !== undefined;
-      const isMk = Boolean(marked[idx]);
-      let status: ExamPaletteStatus = 'not-visited';
-      if (!isVis && !hasAns && !isMk) status = 'not-visited';
-      else if (hasAns && isMk) status = 'answered-marked';
-      else if (!hasAns && isMk) status = 'marked';
-      else if (hasAns) status = 'answered';
-      else status = 'not-answered';
-
-      return {
-        index: idx,
-        label: q.questionNumber,
-        status,
-      };
-    });
-
     const examSubtitle =
       mode === 'MOCK'
         ? `Mock Test ${String(mockTestNumber || 1).padStart(2, '0')} · Paper ${paper} · L1: ${language1} · L2: ${language2} · ${medium}`
@@ -743,10 +863,11 @@ export const TetCtetExamSimulator: React.FC<TetCtetExamSimulatorProps> = ({
             </button>
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={() => void handleFinalSubmit()}
-              className="min-h-[42px] px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-display font-black text-xs cursor-pointer"
+              className="min-h-[42px] px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-display font-black text-xs cursor-pointer"
             >
-              Confirm Final Submit
+              {isSubmitting ? 'Saving Result...' : 'Confirm Final Submit'}
             </button>
           </div>
         </div>
@@ -774,13 +895,8 @@ export const TetCtetExamSimulator: React.FC<TetCtetExamSimulatorProps> = ({
         optionBadgeType="alpha"
         optionsLayout="stack"
         onSelectOption={handleSelectOption}
-        paletteItems={paletteItems}
-        paletteStats={{
-          answered: paletteCounts.answered + paletteCounts.answeredAndMarked,
-          unanswered: paletteCounts.notAnswered,
-          marked: paletteCounts.markedOnly + paletteCounts.answeredAndMarked,
-          notVisited: paletteCounts.notVisited,
-        }}
+        paletteItems={memoizedPaletteItems}
+        paletteStats={memoizedPaletteStats}
         currentIndex={currentIdx}
         onJumpToQuestion={navigateToQuestion}
         onPrevious={() => navigateToQuestion(currentIdx - 1)}
