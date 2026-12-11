@@ -298,8 +298,8 @@ export const TetCtetModuleView: React.FC<TetCtetModuleViewProps> = ({
       return;
     }
     setLockedNotice(null);
-    const { buildTetCtetMockPaper } = await import('../data/tetCtetQuestionEngine');
-    const qs = buildTetCtetMockPaper({
+    const { buildTetCtetMockPaperAsync } = await import('../data/tetCtetQuestionEngine');
+    const qs = await buildTetCtetMockPaperAsync({
       exam: modMeta.exam,
       paper: modMeta.paper,
       testNumber,
@@ -326,8 +326,8 @@ export const TetCtetModuleView: React.FC<TetCtetModuleViewProps> = ({
       return;
     }
     setLockedNotice(null);
-    const { buildTetCtetPracticeSet } = await import('../data/tetCtetQuestionEngine');
-    const qs = buildTetCtetPracticeSet({
+    const { buildTetCtetPracticeSetAsync } = await import('../data/tetCtetQuestionEngine');
+    const qs = await buildTetCtetPracticeSetAsync({
       exam: modMeta.exam,
       paper: modMeta.paper,
       poolType: 'SUBJECT_PRACTICE',
@@ -355,8 +355,8 @@ export const TetCtetModuleView: React.FC<TetCtetModuleViewProps> = ({
       return;
     }
     setLockedNotice(null);
-    const { buildTetCtetPracticeSet } = await import('../data/tetCtetQuestionEngine');
-    const qs = buildTetCtetPracticeSet({
+    const { buildTetCtetPracticeSetAsync } = await import('../data/tetCtetQuestionEngine');
+    const qs = await buildTetCtetPracticeSetAsync({
       exam: modMeta.exam,
       paper: modMeta.paper,
       poolType: 'TOPIC_PRACTICE',
@@ -385,8 +385,8 @@ export const TetCtetModuleView: React.FC<TetCtetModuleViewProps> = ({
       return;
     }
     setLockedNotice(null);
-    const { buildTetCtetPracticeSet } = await import('../data/tetCtetQuestionEngine');
-    const qs = buildTetCtetPracticeSet({
+    const { buildTetCtetPracticeSetAsync } = await import('../data/tetCtetQuestionEngine');
+    const qs = await buildTetCtetPracticeSetAsync({
       exam: modMeta.exam,
       paper: modMeta.paper,
       poolType: 'REVISION',
@@ -416,8 +416,8 @@ export const TetCtetModuleView: React.FC<TetCtetModuleViewProps> = ({
       return;
     }
     setLockedNotice(null);
-    const { buildTetCtetPracticeSet } = await import('../data/tetCtetQuestionEngine');
-    const qs = buildTetCtetPracticeSet({
+    const { buildTetCtetPracticeSetAsync } = await import('../data/tetCtetQuestionEngine');
+    const qs = await buildTetCtetPracticeSetAsync({
       exam: modMeta.exam,
       paper: modMeta.paper,
       poolType: 'PYQ_PATTERN',
@@ -465,8 +465,8 @@ export const TetCtetModuleView: React.FC<TetCtetModuleViewProps> = ({
           autoStartSkipInstructions={activeSession.autoStartSkipInstructions}
           onSaveAttempt={recordTetCtetAttempt}
           onPractiseWeakTopic={(weakSubj) => {
-            void import('../data/tetCtetQuestionEngine').then(({ buildTetCtetPracticeSet }) => {
-              const qs = buildTetCtetPracticeSet({
+            void import('../data/tetCtetQuestionEngine').then(async ({ buildTetCtetPracticeSetAsync }) => {
+              const qs = await buildTetCtetPracticeSetAsync({
                 exam: modMeta.exam,
                 paper: modMeta.paper,
                 poolType: 'TOPIC_PRACTICE',

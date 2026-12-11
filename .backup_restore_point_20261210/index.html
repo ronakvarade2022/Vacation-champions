@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/pwa-512x512.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#d97706" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="MyStudyZone" />
+    <title>MyStudyZone (mystudyzone.in) – Nursery, LKG, UKG &amp; Classes 1 to 10 Online Learning Platform</title>
+    <meta name="description" content="MyStudyZone – Complete Online Learning Platform for Nursery, LKG, UKG &amp; Classes 1 to 10 (Maharashtra State Board, CBSE &amp; ICSE) with Kindergarten Rhymes &amp; Stories, verified board syllabi, interactive worksheets, MCQ practice, Teacher Lesson Planner, MSCE Scholarship, TET/CTET, Drawing Studio &amp; Story World." />
+    <meta name="keywords" content="MyStudyZone, mystudyzone.in, Nursery LKG UKG Kindergarten Learning, Classes 1 to 10 Online Learning Platform, Maharashtra State Board, CBSE, ICSE, MSCE Scholarship Exam Preparation, Interactive Quizzes, Worksheets, Teacher Lesson Planner, TET CTET" />
+    <meta property="og:title" content="MyStudyZone – Nursery to Class 10 Online Learning Platform" />
+    <meta property="og:description" content="Official Nursery, LKG, UKG &amp; Classes 1 to 10 Learning Platform for Maharashtra State Board, CBSE &amp; ICSE. Interactive KG Rhymes, Flashcards, Free Textbooks, Study Notes, Worksheets, MCQ Quizzes &amp; Scholarship Prep." />
+    <meta property="og:site_name" content="MyStudyZone (mystudyzone.in)" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://mystudyzone.in/" />
+    <meta property="og:image" content="https://mystudyzone.in/mystudyzone-share-card.jpg" />
+    <meta property="og:image:secure_url" content="https://mystudyzone.in/mystudyzone-share-card.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="MyStudyZone – Nursery to Class 10 Online Learning Platform (Maharashtra State Board, CBSE &amp; ICSE)" />
+    <meta property="og:image" content="https://mystudyzone.in/pwa-512x512.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="512" />
+    <meta property="og:image:height" content="512" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="MyStudyZone – Nursery to Class 10 Online Learning Platform" />
+    <meta name="twitter:description" content="Official Nursery, LKG, UKG &amp; Classes 1 to 10 Learning Platform for Maharashtra State Board, CBSE &amp; ICSE. KG Rhymes, Study Notes, Worksheets, MCQ Quizzes &amp; Scholarship Prep." />
+    <meta name="twitter:image" content="https://mystudyzone.in/mystudyzone-share-card.jpg" />
+    <link rel="canonical" href="https://mystudyzone.in/" />
+    <style>
+      html,body{margin:0;padding:0;background-color:#fffbeb;color:#0f172a;font-family:'Plus Jakarta Sans',system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;-webkit-text-size-adjust:100%}
+      @keyframes mszSpin{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}
+      .msz-boot-shell{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;background:#eff6ff;background-image:linear-gradient(180deg,#bae6fd 0%,#eff6ff 55%,#d9f99d 100%)}
+      .msz-boot-card{max-width:520px;width:100%;background:#ffffff;border:2px solid #bae6fd;border-radius:24px;padding:28px 24px;text-align:center;box-shadow:0 16px 40px rgba(15,23,42,0.12)}
+      .msz-boot-spinner{width:38px;height:38px;margin:0 auto 14px auto;border:4px solid #e0f2fe;border-top-color:#2563eb;border-radius:50%;animation:mszSpin 0.85s linear infinite}
+    </style>
+    <!-- Asynchronously load Google Fonts so they do not block initial paint -->
+    <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      />
+    </noscript>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "name": "MyStudyZone (mystudyzone.in)",
+            "url": "https://mystudyzone.in/",
+            "applicationCategory": "EducationalApplication",
+            "operatingSystem": "All",
+            "inLanguage": ["en", "mr", "hi"],
+            "slogan": "Learn Smarter, Practise Better and Achieve Higher Marks.",
+            "description": "MyStudyZone – Complete Online Learning Platform for Nursery, LKG, UKG and Classes 1 to 10 across Maharashtra State Board, CBSE, and ICSE."
+          },
+          {
+            "@type": "EducationalOrganization",
+            "name": "MyStudyZone",
+            "url": "https://mystudyzone.in/",
+            "logo": "https://mystudyzone.in/pwa-512x512.png",
+            "sameAs": ["https://mystudyzone.in/"]
+          }
+        ]
+      }
+    </script>
+    <script>
+      // Early ES5 compatibility shims & Smart TV runtime guards (Tizen, webOS, Android TV, Fire TV, Safari 12+, older Chromium)
+      (function() {
+        var w = window;
+        if (typeof globalThis === 'undefined') {
+          w.globalThis = w;
+        }
+
+        // Synchronous Smart TV detection before first paint so TV layout & SW bypass apply on frame 0
+        var ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
+        var isSmartTv = /Tizen|SMART-TV|SmartTV|Web0S|WebOS|NetCast|BRAVIA|AFT[A-Z0-9]|Silk|CrKey|Android TV|GoogleTV|MIBOX|MiTV|VIDAA|HbbTV|Opera TV|Viera|PlayStation|Xbox|Nintendo|ViewBoard|ifp|JioSTB|SetTopBox/i.test(ua);
+        w.__mszIsSmartTv = isSmartTv;
+        if (isSmartTv && document.documentElement) {
+          document.documentElement.className = (document.documentElement.className ? document.documentElement.className + ' ' : '') + 'tv-browser-detected';
+          // Proactively clear any stale Service Worker on Smart TV browsers so cached old bundles can never cause a blank screen
+          try {
+            if ('serviceWorker' in navigator && navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+              navigator.serviceWorker.getRegistrations().then(function(regs) {
+                for (var idx = 0; idx < regs.length; idx++) {
+                  regs[idx].unregister();
+                }
+              })['catch'](function() {});
+            }
+          } catch (e) {}
+        }
+
+        // Safe BigInt helper & fallback for Chrome < 67 / Samsung Tizen 4-5 / LG webOS 4 / Safari < 14
+        w.__mszBI = function(v) {
+          if (typeof w.BigInt === 'function' && !w.BigInt.__mszPolyfill) {
+            return w.BigInt(v);
+          }
+          return Number(v);
+        };
+        if (typeof w.BigInt !== 'function') {
+          var BigIntShim = function(v) {
+            return Number(v);
+          };
+          BigIntShim.__mszPolyfill = true;
+          BigIntShim.asUintN = function(bits, v) {
+            var n = Number(v) || 0;
+            if (bits <= 31) return (n >>> 0) & ((1 << bits) - 1);
+            return n < 0 ? 0 : n;
+          };
+          BigIntShim.asIntN = function(bits, v) {
+            var n = Number(v) || 0;
+            if (bits <= 32) return (n << (32 - bits)) >> (32 - bits);
+            return n;
+          };
+          w.BigInt = BigIntShim;
+        }
+
+        // queueMicrotask polyfill (CRITICAL: required by React 19 & Firebase SDK on Chrome < 71, Tizen 5.0/5.5, webOS 4.5, Safari < 12.1)
+        if (typeof w.queueMicrotask !== 'function') {
+          w.queueMicrotask = function(cb) {
+            if (typeof Promise === 'function') {
+              Promise.resolve().then(cb)['catch'](function(err) {
+                setTimeout(function() { throw err; }, 0);
+              });
+            } else {
+              setTimeout(cb, 0);
+            }
+          };
+        }
+
+        // AbortController & AbortSignal safe fallback (Chrome < 66 / Tizen 5.0 / Safari < 12.1)
+        if (typeof w.AbortController !== 'function') {
+          w.AbortSignal = function() {
+            this.aborted = false;
+            this.reason = undefined;
+            this.onabort = null;
+            this._listeners = [];
+          };
+          w.AbortSignal.prototype.addEventListener = function(type, fn) {
+            if (type === 'abort' && typeof fn === 'function') this._listeners.push(fn);
+          };
+          w.AbortSignal.prototype.removeEventListener = function(type, fn) {
+            if (type === 'abort') {
+              this._listeners = this._listeners.filter(function(f) { return f !== fn; });
+            }
+          };
+          w.AbortController = function() {
+            this.signal = new w.AbortSignal();
+          };
+          w.AbortController.prototype.abort = function(reason) {
+            if (this.signal.aborted) return;
+            this.signal.aborted = true;
+            this.signal.reason = reason;
+            var evt = { type: 'abort', target: this.signal };
+            if (typeof this.signal.onabort === 'function') {
+              try { this.signal.onabort(evt); } catch (e) {}
+            }
+            for (var j = 0; j < this.signal._listeners.length; j++) {
+              try { this.signal._listeners[j](evt); } catch (e) {}
+            }
+          };
+        }
+
+        // ResizeObserver & IntersectionObserver safe no-crash fallbacks (Chrome < 64 / Tizen 5.0 / Safari < 13.1)
+        if (typeof w.ResizeObserver !== 'function') {
+          w.ResizeObserver = function() {};
+          w.ResizeObserver.prototype.observe = function() {};
+          w.ResizeObserver.prototype.unobserve = function() {};
+          w.ResizeObserver.prototype.disconnect = function() {};
+        }
+        if (typeof w.IntersectionObserver !== 'function') {
+          w.IntersectionObserver = function() {};
+          w.IntersectionObserver.prototype.observe = function() {};
+          w.IntersectionObserver.prototype.unobserve = function() {};
+          w.IntersectionObserver.prototype.disconnect = function() {};
+        }
+
+        // BroadcastChannel safe fallback (Safari < 15.4 / restricted TV WebViews)
+        if (typeof w.BroadcastChannel !== 'function') {
+          w.BroadcastChannel = function(name) {
+            this.name = String(name || '');
+            this.onmessage = null;
+          };
+          w.BroadcastChannel.prototype.postMessage = function() {};
+          w.BroadcastChannel.prototype.close = function() {};
+          w.BroadcastChannel.prototype.addEventListener = function() {};
+          w.BroadcastChannel.prototype.removeEventListener = function() {};
+        }
+
+        // Minimal UTF-8 TextEncoder / TextDecoder fallback for legacy TV WebViews
+        if (typeof w.TextEncoder !== 'function') {
+          w.TextEncoder = function() {};
+          w.TextEncoder.prototype.encode = function(str) {
+            var utf8 = unescape(encodeURIComponent(String(str || '')));
+            var arr = new Uint8Array(utf8.length);
+            for (var k = 0; k < utf8.length; k++) arr[k] = utf8.charCodeAt(k);
+            return arr;
+          };
+        }
+        if (typeof w.TextDecoder !== 'function') {
+          w.TextDecoder = function() {};
+          w.TextDecoder.prototype.decode = function(bytes) {
+            if (!bytes) return '';
+            var u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+            var out = '';
+            for (var k = 0; k < u8.length; k++) out += String.fromCharCode(u8[k]);
+            try { return decodeURIComponent(escape(out)); } catch (e) { return out; }
+          };
+        }
+
+        // Object / Array / String / Promise / DOM ES5 polyfills
+        if (!Object.values) {
+          Object.values = function(obj) {
+            var keys = Object.keys(Object(obj));
+            var vals = [];
+            for (var k = 0; k < keys.length; k++) vals.push(obj[keys[k]]);
+            return vals;
+          };
+        }
+        if (!Object.entries) {
+          Object.entries = function(obj) {
+            var keys = Object.keys(Object(obj));
+            var out = [];
+            for (var k = 0; k < keys.length; k++) out.push([keys[k], obj[keys[k]]]);
+            return out;
+          };
+        }
+        if (!Object.hasOwn) {
+          Object.hasOwn = function(obj, prop) {
+            return Object.prototype.hasOwnProperty.call(Object(obj), prop);
+          };
+        }
+        if (!Object.fromEntries) {
+          Object.fromEntries = function(entries) {
+            var res = {};
+            if (!entries) return res;
+            for (var k = 0; k < entries.length; k++) {
+              if (entries[k] && entries[k].length >= 1) {
+                res[entries[k][0]] = entries[k][1];
+              }
+            }
+            return res;
+          };
+        }
+        if (!String.prototype.replaceAll) {
+          String.prototype.replaceAll = function(search, replacement) {
+            if (search instanceof RegExp) {
+              return this.replace(search, replacement);
+            }
+            return this.split(String(search)).join(String(replacement));
+          };
+        }
+        if (!String.prototype.padStart) {
+          String.prototype.padStart = function(targetLength, padString) {
+            targetLength = targetLength >> 0;
+            padString = String(typeof padString !== 'undefined' ? padString : ' ');
+            if (this.length >= targetLength || !padString.length) return String(this);
+            var padLen = targetLength - this.length;
+            var pad = '';
+            while (pad.length < padLen) pad += padString;
+            return pad.slice(0, padLen) + String(this);
+          };
+        }
+        if (!String.prototype.padEnd) {
+          String.prototype.padEnd = function(targetLength, padString) {
+            targetLength = targetLength >> 0;
+            padString = String(typeof padString !== 'undefined' ? padString : ' ');
+            if (this.length >= targetLength || !padString.length) return String(this);
+            var padLen = targetLength - this.length;
+            var pad = '';
+            while (pad.length < padLen) pad += padString;
+            return String(this) + pad.slice(0, padLen);
+          };
+        }
+        if (!Array.prototype.includes) {
+          Array.prototype.includes = function(el, fromIdx) {
+            return this.indexOf(el, fromIdx) !== -1;
+          };
+        }
+        if (!Array.prototype.at) {
+          Array.prototype.at = function(n) {
+            var idx = Math.trunc ? Math.trunc(n) : (n < 0 ? Math.ceil(n) : Math.floor(n));
+            idx = idx || 0;
+            if (idx < 0) idx += this.length;
+            if (idx < 0 || idx >= this.length) return undefined;
+            return this[idx];
+          };
+        }
+        if (!Array.prototype.flat) {
+          Array.prototype.flat = function(depth) {
+            var d = depth === undefined ? 1 : Number(depth);
+            var stack = [].slice.call(this);
+            var out = [];
+            while (stack.length) {
+              var next = stack.shift();
+              if (Array.isArray(next) && d > 0) {
+                out = out.concat(next.flat(d - 1));
+              } else {
+                out.push(next);
+              }
+            }
+            return out;
+          };
+        }
+        if (!Array.prototype.flatMap) {
+          Array.prototype.flatMap = function(cb, thisArg) {
+            return this.map(cb, thisArg).flat(1);
+          };
+        }
+        if (typeof Promise !== 'undefined' && !Promise.allSettled) {
+          Promise.allSettled = function(promises) {
+            return Promise.all(
+              Array.prototype.map.call(promises, function(p) {
+                return Promise.resolve(p).then(
+                  function(value) { return { status: 'fulfilled', value: value }; },
+                  function(reason) { return { status: 'rejected', reason: reason }; }
+                );
+              })
+            );
+          };
+        }
+        if (typeof w.structuredClone !== 'function') {
+          w.structuredClone = function(val) {
+            return val === undefined ? undefined : JSON.parse(JSON.stringify(val));
+          };
+        }
+        if (typeof w.crypto === 'undefined') {
+          w.crypto = {};
+        }
+        if (typeof w.crypto.randomUUID !== 'function') {
+          w.crypto.randomUUID = function() {
+            return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+              var r = Math.random() * 16 | 0;
+              var v = c === 'x' ? r : (r & 0x3 | 0x8);
+              return v.toString(16);
+            });
+          };
+        }
+        if (typeof w.matchMedia !== 'function') {
+          w.matchMedia = function(q) {
+            return {
+              matches: false,
+              media: String(q || ''),
+              onchange: null,
+              addListener: function() {},
+              removeListener: function() {},
+              addEventListener: function() {},
+              removeEventListener: function() {},
+              dispatchEvent: function() { return false; }
+            };
+          };
+        }
+        if (typeof NodeList !== 'undefined' && NodeList.prototype && !NodeList.prototype.forEach) {
+          NodeList.prototype.forEach = Array.prototype.forEach;
+        }
+        if (typeof Element !== 'undefined' && Element.prototype) {
+          if (!Element.prototype.matches) {
+            Element.prototype.matches =
+              Element.prototype.msMatchesSelector ||
+              Element.prototype.webkitMatchesSelector ||
+              function() { return false; };
+          }
+          if (!Element.prototype.closest) {
+            Element.prototype.closest = function(s) {
+              var el = this;
+              do {
+                if (el && el.matches && el.matches(s)) return el;
+                el = el ? (el.parentElement || el.parentNode) : null;
+              } while (el !== null && el.nodeType === 1);
+              return null;
+            };
+          }
+          if (!Element.prototype.remove) {
+            Element.prototype.remove = function() {
+              if (this.parentNode) this.parentNode.removeChild(this);
+            };
+          }
+        }
+        if (typeof w.CustomEvent !== 'function') {
+          var CustomEventShim = function(event, params) {
+            params = params || { bubbles: false, cancelable: false, detail: null };
+            var evt = document.createEvent('CustomEvent');
+            evt.initCustomEvent(event, params.bubbles, params.cancelable, params.detail);
+            return evt;
+          };
+          CustomEventShim.prototype = w.Event ? w.Event.prototype : {};
+          w.CustomEvent = CustomEventShim;
+        }
+      })();
+
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      // Gracefully handle Vite WebSocket / HMR disconnects in preview environments
+      window.addEventListener('unhandledrejection', function(event) {
+        if (event && event.reason) {
+          var msg = (event.reason.message || String(event.reason) || '');
+          if (msg.indexOf('WebSocket') !== -1 || msg.indexOf('vite-hmr') !== -1 || msg.indexOf('failed to connect to websocket') !== -1) {
+            event.preventDefault();
+            return;
+          }
+          if (!window.__mszBooted && msg) {
+            window.setTimeout(function() {
+              if (!window.__mszBooted) {
+                window.__mszShowBootRecovery('Startup error detected (' + String(msg).slice(0, 110) + ').');
+              }
+            }, 1500);
+          }
+        }
+      });
+      window.addEventListener('vite:preloadError', function() {
+        console.warn('[MyStudyZone Preload Notice]: Handled preload error gracefully.');
+      });
+      // Boot Watchdog: prevents permanent blank screen on legacy TVs or failed stale-cache loads
+      window.__mszBooted = false;
+      window.__mszShowBootRecovery = function(reasonText) {
+        if (window.__mszBooted) return;
+        var rootEl = document.getElementById('root');
+        if (!rootEl) return;
+        var safeReason = String(reasonText || 'A slow network or cached app update interrupted startup. Tap Reload or Clear Cache below.')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+        rootEl.innerHTML =
+          '<div class="msz-boot-shell">' +
+            '<div class="msz-boot-card">' +
+              '<div style="font-size:26px;font-weight:900;color:#1e3a8a;margin-bottom:6px">MyStudy<span style="color:#c026d3">Zone</span></div>' +
+              '<p style="font-size:16px;font-weight:800;color:#0f172a;margin:8px 0">Unable to finish loading on this browser right now.</p>' +
+              '<p style="font-size:14px;color:#475569;line-height:1.55;margin:0 0 18px 0">' + safeReason + '</p>' +
+              '<div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center">' +
+                '<button type="button" id="msz-boot-reload-btn" style="padding:12px 22px;border-radius:12px;border:none;background:#2563eb;color:#ffffff;font-weight:800;font-size:15px;cursor:pointer">Reload App</button>' +
+                '<button type="button" id="msz-boot-clear-btn" style="padding:12px 22px;border-radius:12px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-weight:800;font-size:15px;cursor:pointer">Clear Cache &amp; Retry</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+        var rBtn = document.getElementById('msz-boot-reload-btn');
+        var cBtn = document.getElementById('msz-boot-clear-btn');
+        if (rBtn) {
+          rBtn.onclick = function() { window.location.reload(); };
+          try { rBtn.focus(); } catch (e) {}
+        }
+        if (cBtn) {
+          cBtn.onclick = function() {
+            var finish = function() {
+              try {
+                window.location.href = window.location.pathname + '?v=' + Date.now();
+              } catch (e) {
+                window.location.reload();
+              }
+            };
+            try {
+              if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+                navigator.serviceWorker.getRegistrations().then(function(regs) {
+                  for (var idx = 0; idx < regs.length; idx++) regs[idx].unregister();
+                })['catch'](function(){});
+              }
+              if ('caches' in window && caches.keys) {
+                caches.keys().then(function(keys) {
+                  return Promise.all(keys.map(function(k) { return caches.delete(k); }));
+                }).then(finish, finish);
+                return;
+              }
+            } catch (e) {}
+            finish();
+          };
+        }
+      };
+      var __mszBootTimer = window.setTimeout(function() {
+        if (!window.__mszBooted) {
+          window.__mszShowBootRecovery('Loading took longer than expected on this connection or browser. Please press Reload App or Clear Cache & Retry.');
+        }
+      }, 14000);
+      window.__mszClearBootWatchdog = function() {
+        window.__mszBooted = true;
+        if (__mszBootTimer) {
+          window.clearTimeout(__mszBootTimer);
+          __mszBootTimer = 0;
+        }
+      };
+      // Capture both runtime errors and failed script/stylesheet resource loads before boot
+      window.addEventListener('error', function(evt) {
+        if (window.__mszBooted) return;
+        if (evt && evt.message && evt.message.indexOf('ResizeObserver') === -1) {
+          window.setTimeout(function() {
+            if (!window.__mszBooted) {
+              window.__mszShowBootRecovery('Startup script error detected (' + String(evt.message).slice(0, 100) + ').');
+            }
+          }, 1200);
+        } else if (evt && evt.target && evt.target.tagName === 'SCRIPT' && evt.target.src) {
+          window.setTimeout(function() {
+            if (!window.__mszBooted) {
+              window.__mszShowBootRecovery('A required application script failed to download. Please check your internet connection and tap Clear Cache & Retry.');
+            }
+          }, 1200);
+        }
+      }, true);
+      // Capture PWA beforeinstallprompt early so late-mounted components can always trigger native install
+      window.__mszDeferredInstallPrompt = null;
+      window.__mszAppInstalled = false;
+      window.addEventListener('beforeinstallprompt', function(e) {
+        e.preventDefault();
+        window.__mszDeferredInstallPrompt = e;
+        window.dispatchEvent(new CustomEvent('msz-pwa-prompt-ready'));
+      });
+      window.addEventListener('appinstalled', function() {
+        window.__mszDeferredInstallPrompt = null;
+        window.__mszAppInstalled = true;
+        window.dispatchEvent(new CustomEvent('msz-pwa-installed'));
+      });
+    </script>
+  </head>
+  <body class="bg-amber-50/40 text-slate-900 font-sans antialiased selection:bg-amber-200 selection:text-amber-900 min-h-screen">
+    <div id="root">
+      <div class="msz-boot-shell" aria-busy="true" aria-label="Loading MyStudyZone">
+        <div class="msz-boot-card">
+          <div class="msz-boot-spinner"></div>
+          <div style="font-size:24px;font-weight:900;color:#1e3a8a;letter-spacing:-0.02em">
+            MyStudy<span style="color:#c026d3">Zone</span>
+          </div>
+          <p style="font-size:13px;font-weight:700;color:#475569;margin:6px 0 0 0">
+            Preparing Nursery to Class 10 learning workspace...
+          </p>
+        </div>
+      </div>
+    </div>
+    <noscript>
+      <div class="msz-boot-shell">
+        <div class="msz-boot-card">
+          <div style="font-size:24px;font-weight:900;color:#1e3a8a;margin-bottom:8px">MyStudy<span style="color:#c026d3">Zone</span></div>
+          <p style="font-size:15px;font-weight:700;color:#0f172a;margin:0 0 8px 0">JavaScript is required to run MyStudyZone.</p>
+          <p style="font-size:13px;color:#475569;margin:0">Please enable JavaScript in your browser or TV settings and reload https://mystudyzone.in.</p>
+        </div>
+      </div>
+    </noscript>
+    <script nomodule>
+      if (typeof window.__mszShowBootRecovery === 'function') {
+        window.__mszShowBootRecovery('This older Smart TV or browser engine does not support modern JavaScript modules (ES Modules). Please update your TV software / WebView, or open https://mystudyzone.in using a newer TV browser, Chrome, Edge, Firefox, or Safari.');
+      }
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

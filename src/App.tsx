@@ -6,8 +6,7 @@ import { PWAOfflineIndicator } from './components/PWAInstallButton';
 import { WhatsAppChannelButton } from './components/WhatsAppChannelButton';
 import { SectionLoadingFallback } from './components/SectionLoadingFallback';
 import { EXAM_RETURN_TO_DASHBOARD_EVENT } from './hooks/useExamFullscreen';
-import { speechService } from './services/speechService';
-import { globalAudioCoordinator } from './services/globalAudioCoordinator';
+import { stopPlatformAudioIfLoaded } from './services/lazyAudioBridge';
 import { lazyWithRetry, sanitizeDiagnosticErrorMessage } from './utils/lazyWithRetry';
 import {
   useSmartTvNavigation,
@@ -666,7 +665,7 @@ const AppContent: React.FC = () => {
   useEffect(() => {
     const handleForceLoginRedirect = (ev: Event) => {
       const detail = (ev as CustomEvent<{ role?: string }>).detail;
-      speechService.stop();
+      stopPlatformAudioIfLoaded();
       setIsResetModalOpen(false);
       setIsMembershipOpen(false);
       setIsHelpDrawerOpen(false);
@@ -896,13 +895,9 @@ const AppContent: React.FC = () => {
     isAuthModalOpen ||
     isHelpDrawerOpen;
 
-  // Install global user-gesture audio unlock once and stop all active audio cleanly on tab navigation
+  // Stop any loaded audio cleanly on tab navigation without eagerly bundling the 134 KB audio engine
   useEffect(() => {
-    globalAudioCoordinator.installGlobalAudioUnlock();
-  }, []);
-
-  useEffect(() => {
-    globalAudioCoordinator.stopAllPlatformAudio();
+    stopPlatformAudioIfLoaded();
   }, [currentTab]);
 
   useSmartTvNavigation({
@@ -1032,7 +1027,7 @@ const AppContent: React.FC = () => {
       return;
     }
 
-    speechService.stop();
+    stopPlatformAudioIfLoaded();
 
     if (tab === 'demo-mock-tests') {
       openDemoWithTab('demo-mock-tests');
@@ -1839,7 +1834,7 @@ const AppContent: React.FC = () => {
   };
 
   const handlePortalLogout = async () => {
-    speechService.stop();
+    stopPlatformAudioIfLoaded();
     if (currentStudent || currentUser) {
       await logout();
     } else if (activeRole !== 'student') {
@@ -1855,7 +1850,7 @@ const AppContent: React.FC = () => {
   };
 
   const handlePortalSidebarSelect = (menuId: string) => {
-    speechService.stop();
+    stopPlatformAudioIfLoaded();
     if (activePortalWorkspace === 'student') {
       setStudentSidebarId(menuId);
       if (menuId === 'worksheets') {
@@ -2693,7 +2688,7 @@ const AppContent: React.FC = () => {
                 setStudyInitialPortalView(undefined);
               }}
               onBackToDashboard={() => {
-                speechService.stop();
+                stopPlatformAudioIfLoaded();
                 setStudyOpenMasterTemplate(false);
                 setStudyInitialPortalView(undefined);
                 returnToOriginTab();
@@ -3481,7 +3476,7 @@ const AppContent: React.FC = () => {
                   onOpenMembership={openAllSubscriptionPlans}
                   onOpenHelpSupport={() => handlePortalSidebarSelect('help-support')}
                   onGoPublicHome={() => {
-                    speechService.stop();
+                    stopPlatformAudioIfLoaded();
                     setCurrentTab('public-home');
                     safeScrollToTop();
                   }}

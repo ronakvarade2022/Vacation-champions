@@ -134,10 +134,10 @@ export const AdminTetCtetSection: React.FC = () => {
   useEffect(() => {
     if (activeTab !== 'inspector') return;
     let cancelled = false;
-    void import('../../data/tetCtetQuestionEngine').then(({ buildTetCtetMockPaper }) => {
+    void import('../../data/tetCtetQuestionEngine').then(async ({ buildTetCtetMockPaperAsync }) => {
       if (cancelled) return;
       const mod = TET_CTET_MODULES[inspectModule];
-      const paperQs = buildTetCtetMockPaper({
+      const paperQs = await buildTetCtetMockPaperAsync({
         exam: mod.exam,
         paper: mod.paper,
         testNumber: inspectTestNum,
@@ -148,7 +148,9 @@ export const AdminTetCtetSection: React.FC = () => {
         customOverrides: customTetCtetQuestions,
         rejectedIds: rejectedTetCtetIds,
       });
-      setRawInspectedPaper(paperQs);
+      if (!cancelled) {
+        setRawInspectedPaper(paperQs);
+      }
     });
     return () => {
       cancelled = true;
@@ -183,8 +185,8 @@ export const AdminTetCtetSection: React.FC = () => {
   }, [studentsList, tetCtetAttempts]);
 
   const handleRunFullAudit = async (mode: 'incremental' | 'full' = 'incremental') => {
-    const { runCentralizedTetCtetAudit } = await import('../../data/tetCtetCentralAuditEngine');
-    const rep = runCentralizedTetCtetAudit({
+    const { runCentralizedTetCtetAuditAsync } = await import('../../data/tetCtetCentralAuditEngine');
+    const rep = await runCentralizedTetCtetAuditAsync({
       auditMode: mode,
       customOverrides: customTetCtetQuestions,
       rejectedIds: rejectedTetCtetIds,

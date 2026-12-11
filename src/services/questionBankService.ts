@@ -1,13 +1,12 @@
 import { ClassLevel, EducationBoard, SubjectName, QuizQuestion, QuestionType, QuizLevel } from '../types';
 import type { InstructionMedium } from '../types/lessonPlanner';
-import { CLASS_2_QUESTIONS } from '../data/questions/class2';
-import { CLASS_3_QUESTIONS } from '../data/questions/class3';
-import { CLASS_4_QUESTIONS } from '../data/questions/class4';
-import { CLASS_5_QUESTIONS } from '../data/questions/class5';
-import { CLASS_6_QUESTIONS } from '../data/questions/class6';
-import { CLASS_7_QUESTIONS } from '../data/questions/class7';
-import { CLASS_8_QUESTIONS } from '../data/questions/class8';
-import { generateEntireCurriculumMasterBank, getCurriculumQuestionsForLevel } from './curriculumQuestionBank';
+import {
+  generateEntireCurriculumMasterBank,
+  generateEntireCurriculumMasterBankAsync,
+  getCurriculumQuestionsForLevel,
+  getCurriculumQuestionsForLevelAsync,
+} from './curriculumQuestionBank';
+import { preloadQuizBankSlice } from './quizDynamicBankRegistry';
 import { normalizeBoardValue } from '../utils/subscriptionAccess';
 import { canGenerateRuntimeQuizQuestions } from '../data/contentPublicationFreeze';
 import { isVerifiedSyllabusPipelineEnabled } from '../data/verifiedSyllabus/syllabusFeatureFlags';
@@ -95,26 +94,13 @@ export function checkQuestionDuplicate(
   return { isDuplicate: false, similarityScore: 0 };
 }
 
-// Master Partitioned Store by Class
-const CLASS_PARTITIONS: Record<ClassLevel, QuizQuestion[]> = {
-  'Nursery': [],
-  'LKG': [],
-  'UKG': [],
-  'Class 1': [],
-  'Class 2': [...CLASS_2_QUESTIONS],
-  'Class 3': [...CLASS_3_QUESTIONS],
-  'Class 4': [...CLASS_4_QUESTIONS],
-  'Class 5': [...CLASS_5_QUESTIONS],
-  'Class 6': [...CLASS_6_QUESTIONS],
-  'Class 7': [...CLASS_7_QUESTIONS],
-  'Class 8': [...CLASS_8_QUESTIONS],
-  'Class 9': [],
-  'Class 10': []
-};
-
-// Returns initial unified question list across all boards & classes with 4 levels x 10 unique questions per subject
+// Returns initial unified question list across all boards & classes (requires banks preloaded via getInitialSeedQuestionsAsync)
 export function getInitialSeedQuestions(): QuizQuestion[] {
   return generateEntireCurriculumMasterBank(['Maharashtra', 'CBSE', 'ICSE']);
+}
+
+export async function getInitialSeedQuestionsAsync(): Promise<QuizQuestion[]> {
+  return generateEntireCurriculumMasterBankAsync(['Maharashtra', 'CBSE', 'ICSE']);
 }
 
 // Dynamic Curriculum Generator that respects Class-Specific topics, progression, and 15 question types
@@ -376,19 +362,34 @@ export async function getStrictClassSubjectQuestions(
   masterDatabase: QuizQuestion[],
   board: EducationBoard = 'Maharashtra'
 ): Promise<QuizQuestion[]> {
-  await new Promise(resolve => setTimeout(resolve, 150));
   const targetBoard = normalizeBoardValue(board);
+  await preloadQuizBankSlice(targetBoard, classLevel, subject);
 
-  const candidates = masterDatabase.filter(
+  // Pull canonical questions for this single (board, classLevel, subject) across levels 1..4 without loading unrelated banks
+  const canonicalForSubject: QuizQuestion[] = [
+    ...getCurriculumQuestionsForLevel(classLevel, subject, 1, targetBoard),
+    ...getCurriculumQuestionsForLevel(classLevel, subject, 2, targetBoard),
+    ...getCurriculumQuestionsForLevel(classLevel, subject, 3, targetBoard),
+    ...getCurriculumQuestionsForLevel(classLevel, subject, 4, targetBoard),
+  ];
+
+  const customMatching = masterDatabase.filter(
     q => normalizeBoardValue(q.board || 'Maharashtra') === targetBoard &&
          q.classLevel === classLevel &&
          q.subject === subject &&
          q.status === 'approved' &&
-         !attemptedQuestionIds.includes(q.id)
+         !canonicalForSubject.some(c => c.id === q.id)
+  );
+
+  const candidates = [...canonicalForSubject, ...customMatching].filter(
+    q => !attemptedQuestionIds.includes(q.id)
   );
 
   if (candidates.length >= 10) {
     return candidates.slice(0, 10);
+  }
+  if (canonicalForSubject.length >= 10) {
+    return canonicalForSubject.slice(0, 10);
   }
 
   if (!canGenerateRuntimeQuizQuestions(targetBoard, classLevel, subject)) {
@@ -434,11 +435,10 @@ export async function getStrictClassSubjectLevelQuestions(
   medium?: InstructionMedium,
   useVerifiedPipelineOverride?: boolean
 ): Promise<QuizQuestion[]> {
-  await new Promise(resolve => setTimeout(resolve, 60));
   const targetBoard = normalizeBoardValue(board);
 
-  // Always obtain the canonical 10 verified questions for this exact (board, classLevel, subject, level)
-  const canonicalQs = getCurriculumQuestionsForLevel(
+  // Dynamically load ONLY the required subject/board slice (~140-240 KB) instead of the entire 2 MB bank
+  const canonicalQs = await getCurriculumQuestionsForLevelAsync(
     classLevel,
     subject,
     level,

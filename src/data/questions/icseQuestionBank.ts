@@ -1,10 +1,13 @@
 import { ClassLevel, QuizLevel, SubjectName } from '../../types';
 import { ICSE_CURRICULUM_BY_CLASS } from '../boards/icseCurriculumConfig';
 import { analyzeClass1To8ChapterTopic } from '../notes/icseClass1To8StudyMaterialEngine';
-import { getPart1SubjectQuestions, RawQuizSpec } from './subject40BankPart1';
-import { getPart2SubjectQuestions } from './subject40BankPart2';
-import { getPart3SubjectQuestions } from './subject40BankPart3';
-import { getPart4SubjectQuestions } from './subject40BankPart4';
+import type { RawQuizSpec } from './subject40BankPart1';
+import {
+  getLoadedPart1Getter,
+  getLoadedPart2Getter,
+  getLoadedPart3Getter,
+  getLoadedPart4Getter,
+} from '../../services/quizBankCacheStore';
 
 const CISCE_STAGE_TAG: Record<number, string> = {
   1: 'CISCE Primary Grade 1',
@@ -29,14 +32,19 @@ function lookupMasterSubjectSpecs(
   level: QuizLevel
 ): RawQuizSpec[] {
   const c = clsNum(classLevel);
+  const p1 = getLoadedPart1Getter();
+  const p2 = getLoadedPart2Getter();
+  const p3 = getLoadedPart3Getter();
+  const p4 = getLoadedPart4Getter();
+
   if ((subject === 'Computer Studies' || subject === 'Computer Knowledge') && c <= 5) {
-    return getPart4SubjectQuestions(classLevel, 'Computer Studies', level) || [];
+    return p4?.(classLevel, 'Computer Studies', level) || [];
   }
   return (
-    getPart1SubjectQuestions(classLevel, subject, level) ||
-    getPart2SubjectQuestions(classLevel, subject, level) ||
-    getPart3SubjectQuestions(classLevel, subject, level) ||
-    getPart4SubjectQuestions(classLevel, subject, level) ||
+    p1?.(classLevel, subject, level) ||
+    p2?.(classLevel, subject, level) ||
+    p3?.(classLevel, subject, level) ||
+    p4?.(classLevel, subject, level) ||
     []
   );
 }

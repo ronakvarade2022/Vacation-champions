@@ -25,7 +25,10 @@ import {
   getSubjectMeta,
   getSubjectsForClass,
 } from '../data/classCurriculumConfig';
-import { getAllWorksheetsForClass } from '../data/worksheetsData';
+import {
+  getAllWorksheetsForClass,
+  preloadWorksheetsForClassAndSubject,
+} from '../data/worksheetsData';
 import { ALL_BADGES, calculateLevel } from '../data/badgesData';
 import { EDUCATION_ILLUSTRATIONS } from '../data/educationIllustrations';
 import {
@@ -156,6 +159,21 @@ export const PublicZoneExplorerView: React.FC<PublicZoneExplorerViewProps> = ({
   const [previewSubject, setPreviewSubject] = useState<SubjectName>(subjects[0] || 'English');
   const [activeMaterialCategory, setActiveMaterialCategory] = useState<string>('sm-notes');
   const [visualError, setVisualError] = useState(false);
+  const [wsRev, setWsRev] = useState(0);
+
+  React.useEffect(() => {
+    if (zone !== 'study-material' && zone !== 'practice-zone' && zone !== 'performance') return;
+    let cancelled = false;
+    const targetCls =
+      zone === 'performance' && currentStudent ? currentStudent.classLevel : selectedClass;
+    void preloadWorksheetsForClassAndSubject(targetCls, selectedBoard).then(() => {
+      if (!cancelled) setWsRev((r) => r + 1);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [zone, selectedClass, selectedBoard, currentStudent]);
+  void wsRev;
 
   const effectiveSubject = subjects.includes(previewSubject)
     ? previewSubject

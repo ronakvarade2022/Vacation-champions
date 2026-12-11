@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { globalAudioCoordinator } from '../services/globalAudioCoordinator';
+import { stopPlatformAudioIfLoaded, unlockPlatformAudioIfLoaded } from '../services/lazyAudioBridge';
 
 /**
  * ViewSonic Smart TV / ViewBoard IFP & Android TV Browser Compatibility Engine
@@ -260,8 +260,8 @@ export function installGlobalSmartTvCompatibility(): void {
     document.documentElement.classList.add('tv-browser-detected');
   }
 
-  // Install global user-gesture audio unlocker (click, touch, pointer, Smart TV remote OK/Enter)
-  globalAudioCoordinator.installGlobalAudioUnlock();
+  // Global audio unlock installs automatically when the lazy audio engine initializes on first playback
+  unlockPlatformAudioIfLoaded();
 
   // 1. Safe window.open wrapper for single-window Smart TV WebViews
   try {
@@ -418,7 +418,7 @@ export function installGlobalSmartTvCompatibility(): void {
 
       // Support Smart TV remote hardware Stop button (MediaStop / keyCode 413)
       if (key === 'MediaStop' || keyCode === 413) {
-        globalAudioCoordinator.stopAllPlatformAudio();
+        stopPlatformAudioIfLoaded();
         return;
       }
 
@@ -426,7 +426,7 @@ export function installGlobalSmartTvCompatibility(): void {
       if (isDpadOk || isEnterOrSpace) {
         // Synchronously unlock Web Audio / SpeechSynthesis inside the genuine remote keydown gesture
         // BEFORE dispatching any synthetic or native click so Smart TVs never block sound.
-        globalAudioCoordinator.unlockFromUserGesture();
+        unlockPlatformAudioIfLoaded();
 
         if (!activeEl || activeEl === document.body) return;
 
@@ -606,7 +606,7 @@ export function useSmartTvNavigation({
 
     const stopSpeechOnBack = () => {
       try {
-        globalAudioCoordinator.stopAllPlatformAudio();
+        stopPlatformAudioIfLoaded();
       } catch {}
     };
 

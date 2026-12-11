@@ -6,9 +6,10 @@ import {
 } from './tetCtetQuestionEngine';
 import { getPaperSubjectDistribution, TET_CTET_MODULE_LIST } from './tetCtetSyllabi';
 import {
-  VERIFIED_TET_CTET_BATCH_MANIFEST,
-  VerifiedBatchManifestEntry,
+  loadAllTetCtetVerifiedManifest,
+  type VerifiedBatchManifestEntry,
 } from './tetCtetVerifiedBatchManifest';
+import { preloadAllTetCtetAuditBatches } from './tetCtetDynamicBankRegistry';
 import {
   TetCtetExamType,
   TetCtetModuleId,
@@ -159,6 +160,7 @@ export interface CentralAuditOptions {
   auditMode?: CentralAuditExecutionMode;
   preserveVerifiedBatchIds?: string[];
   preloadedPapers?: Map<string, TetCtetQuestion[]>;
+  preloadedManifest?: VerifiedBatchManifestEntry[];
   customOverrides?: TetCtetQuestion[];
   rejectedIds?: string[];
   includePaper2SocialStudies?: boolean;
@@ -268,12 +270,35 @@ export function runCentralizedTetCtetAudit(
   return report;
 }
 
+export async function runCentralizedTetCtetAuditAsync(
+  options: CentralAuditOptions = {}
+): Promise<ConsolidatedTetCtetAuditReport> {
+  const [, manifest] = await Promise.all([
+    preloadAllTetCtetAuditBatches(),
+    options.preloadedManifest
+      ? Promise.resolve(options.preloadedManifest)
+      : loadAllTetCtetVerifiedManifest(),
+  ]);
+  const { report } = executeCentralizedAuditWithManifest({
+    ...options,
+    preloadedManifest: manifest,
+  });
+  return report;
+}
+
 export async function executeParallelCentralizedAudit(
   options: CentralAuditOptions & { concurrency?: number } = {}
 ): Promise<{
   report: ConsolidatedTetCtetAuditReport;
   manifestEntries: VerifiedBatchManifestEntry[];
 }> {
+  const [, manifest] = await Promise.all([
+    preloadAllTetCtetAuditBatches(),
+    options.preloadedManifest
+      ? Promise.resolve(options.preloadedManifest)
+      : loadAllTetCtetVerifiedManifest(),
+  ]);
+
   const {
     concurrency = 6,
     preserveVerifiedBatchIds = [
@@ -317,6 +342,7 @@ export async function executeParallelCentralizedAudit(
     ...options,
     preserveVerifiedBatchIds,
     preloadedPapers,
+    preloadedManifest: manifest,
   });
 }
 
@@ -375,12 +401,13 @@ export function executeCentralizedAuditWithManifest(
     }
   }
 
+  const activeManifest = options.preloadedManifest || [];
   const manifestByModuleTestRange = new Map<string, VerifiedBatchManifestEntry>();
   if (
     (auditMode === 'incremental' || preservedBatchSet.size > 0) &&
-    VERIFIED_TET_CTET_BATCH_MANIFEST.length > 0
+    activeManifest.length > 0
   ) {
-    for (const entry of VERIFIED_TET_CTET_BATCH_MANIFEST) {
+    for (const entry of activeManifest) {
       manifestByModuleTestRange.set(entry.batchId, entry);
     }
   }

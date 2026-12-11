@@ -7,7 +7,7 @@ import {
   ScholarshipSection,
   MSCE_LANGUAGES,
   SCHOLARSHIP_SECTION_BREAKDOWN,
-  getDynamicScholarshipQuestions,
+  getDynamicScholarshipQuestionsAsync,
 } from '../data/scholarshipData';
 import { PlanSkuId } from '../types';
 import { randomizeQuizQuestions } from '../services/answerRandomizerService';
@@ -210,7 +210,7 @@ export const ScholarshipChampionsView: React.FC<ScholarshipChampionsViewProps> =
   };
 
   // Start exam / practice set (Guaranteed 30 questions + merges admin custom questions for this class & set)
-  const startScholarshipSet = (setNumber: number) => {
+  const startScholarshipSet = async (setNumber: number) => {
     if (!hasFullAccess && setNumber > 1) {
       setLockedSetNotice(
         `Practice Set #1 is open as a Free Preview for ${selectedClass}. Sets #2 to #10 unlock with the ${selectedClass} Scholarship Plan (₹99 / 365 Days)!`
@@ -221,10 +221,10 @@ export const ScholarshipChampionsView: React.FC<ScholarshipChampionsViewProps> =
     setSelectedSetNum(setNumber);
     setActiveSectionFilter('All');
 
-    // Retrieve 30 unique questions for this class and set number, prioritizing unattempted questions
-    const baseSetQuestions = getDynamicScholarshipQuestions(
-      selectedClass, 
-      setNumber, 
+    // Dynamically load ONLY the selected individual test chunk (~65 KB) for the selected class
+    const baseSetQuestions = await getDynamicScholarshipQuestionsAsync(
+      selectedClass,
+      setNumber,
       currentStudent?.attemptedScholarshipQuestionIds || []
     );
 

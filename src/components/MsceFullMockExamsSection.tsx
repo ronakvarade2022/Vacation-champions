@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useApp } from '../context/AppContext';
 import {
-  buildMsceMockPaper,
+  buildMsceMockPaperAsync,
+  getDefaultVerifiedMockTestStatusMap,
   getMscePaperConfigForMedium,
   getMsceTenBatches,
-  getVerifiedMockTestStatusMap,
   MsceMedium,
   MsceMockAttemptRecord,
   MsceMockQuestion,
@@ -188,40 +188,48 @@ export const MsceFullMockExamsSection: React.FC<MsceFullMockExamsSectionProps> =
 
   // Restore active exam session from localStorage if authorized
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(ACTIVE_SESSION_STORAGE_KEY);
-      if (!raw) return;
-      const savedSession: ActiveExamSessionStorage = JSON.parse(raw);
-      if (!savedSession || !savedSession.deadlineMs) return;
-      const draftCat = savedSession.stdLevel === 'Std 7th' ? 'scholarship_7th' : 'scholarship_4th';
-      if (savedSession.mockTestNumber > 1 && !hasCategoryAccess(currentStudent, draftCat)) {
-        return;
+    let cancelled = false;
+    const restoreSession = async () => {
+      try {
+        const raw = localStorage.getItem(ACTIVE_SESSION_STORAGE_KEY);
+        if (!raw) return;
+        const savedSession: ActiveExamSessionStorage = JSON.parse(raw);
+        if (!savedSession || !savedSession.deadlineMs) return;
+        const draftCat = savedSession.stdLevel === 'Std 7th' ? 'scholarship_7th' : 'scholarship_4th';
+        if (savedSession.mockTestNumber > 1 && !hasCategoryAccess(currentStudent, draftCat)) {
+          return;
+        }
+        const now = Date.now();
+        const secsLeft = Math.max(0, Math.floor((savedSession.deadlineMs - now) / 1000));
+        const builtQs = await buildMsceMockPaperAsync(
+          savedSession.stdLevel,
+          savedSession.mockTestNumber,
+          savedSession.paperNumber,
+          savedSession.medium,
+          customMsceMockQuestions
+        );
+        if (cancelled) return;
+        setSelectedStd(savedSession.stdLevel);
+        setActiveTestNum(savedSession.mockTestNumber);
+        setActivePaperNum(savedSession.paperNumber);
+        setIsFullExamMode(Boolean(savedSession.isFullExamMode));
+        setSavedMedium(savedSession.medium);
+        setPaperQuestions(builtQs);
+        setAnswers(savedSession.answers || {});
+        setMarkedForReview(savedSession.markedForReview || {});
+        setCurrentIdx(savedSession.currentIdx || 0);
+        setStartedAtMs(savedSession.startedAtMs);
+        setDeadlineMs(savedSession.deadlineMs);
+        setRemainingSeconds(secsLeft);
+        setFlowState('taking');
+      } catch {
+        // Ignore corrupt session
       }
-      const now = Date.now();
-      const secsLeft = Math.max(0, Math.floor((savedSession.deadlineMs - now) / 1000));
-      const builtQs = buildMsceMockPaper(
-        savedSession.stdLevel,
-        savedSession.mockTestNumber,
-        savedSession.paperNumber,
-        savedSession.medium,
-        customMsceMockQuestions
-      );
-      setSelectedStd(savedSession.stdLevel);
-      setActiveTestNum(savedSession.mockTestNumber);
-      setActivePaperNum(savedSession.paperNumber);
-      setIsFullExamMode(Boolean(savedSession.isFullExamMode));
-      setSavedMedium(savedSession.medium);
-      setPaperQuestions(builtQs);
-      setAnswers(savedSession.answers || {});
-      setMarkedForReview(savedSession.markedForReview || {});
-      setCurrentIdx(savedSession.currentIdx || 0);
-      setStartedAtMs(savedSession.startedAtMs);
-      setDeadlineMs(savedSession.deadlineMs);
-      setRemainingSeconds(secsLeft);
-      setFlowState('taking');
-    } catch {
-      // Ignore corrupt session
-    }
+    };
+    void restoreSession();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentStudent?.id]);
 
@@ -283,8 +291,8 @@ export const MsceFullMockExamsSection: React.FC<MsceFullMockExamsSectionProps> =
   );
 
   const verifiedTestStatusMap = useMemo(
-    () => getVerifiedMockTestStatusMap(selectedStd, effectiveMedium, customMsceMockQuestions),
-    [selectedStd, effectiveMedium, customMsceMockQuestions]
+    () => getDefaultVerifiedMockTestStatusMap(),
+    []
   );
 
   // Format seconds as MM:SS or HH:MM:SS
@@ -350,9 +358,9 @@ export const MsceFullMockExamsSection: React.FC<MsceFullMockExamsSectionProps> =
   };
 
   // Start the actual 75-Question Paper with a fresh 90-Minute timer ONLY when clicking START TEST
-  const handleStartTestNow = () => {
+  const handleStartTestNow = async () => {
     const med = savedMedium || 'Marathi';
-    const builtQs = buildMsceMockPaper(
+    const builtQs = await buildMsceMockPaperAsync(
       selectedStd,
       activeTestNum,
       activePaperNum,

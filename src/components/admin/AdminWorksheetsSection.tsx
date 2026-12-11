@@ -4,6 +4,7 @@ import type { ClassLevel, EducationBoard } from '../../types';
 import {
   getAllWorksheetsForClass,
   getVisitorDemoWorksheetsForClass,
+  preloadWorksheetsForClassAndSubject,
   type OnlineWorksheet,
   type WorksheetCollectionType,
 } from '../../data/worksheetsData';
@@ -51,10 +52,22 @@ export const AdminWorksheetsSection: React.FC<AdminWorksheetsSectionProps> = Rea
       return () => clearTimeout(t);
     }, [searchInput]);
 
-    // Memoize worksheets strictly for active (board, class) — avoids building all 3*10*N worksheets on switch
-    const classWorksheets: OnlineWorksheet[] = useMemo(() => {
-      return getAllWorksheetsForClass(activeClass, activeBoard);
+    const [wsChunkRev, setWsChunkRev] = useState(0);
+    useEffect(() => {
+      let cancelled = false;
+      void preloadWorksheetsForClassAndSubject(activeClass, activeBoard).then(() => {
+        if (!cancelled) setWsChunkRev((r) => r + 1);
+      });
+      return () => {
+        cancelled = true;
+      };
     }, [activeClass, activeBoard]);
+
+    // Memoize worksheets strictly for active (board, class) — dynamically loaded per board/class
+    const classWorksheets: OnlineWorksheet[] = useMemo(() => {
+      void wsChunkRev;
+      return getAllWorksheetsForClass(activeClass, activeBoard);
+    }, [activeClass, activeBoard, wsChunkRev]);
 
     const visitorDemoCount = useMemo(
       () => getVisitorDemoWorksheetsForClass(activeClass, activeBoard).length,

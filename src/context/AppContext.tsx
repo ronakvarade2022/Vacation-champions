@@ -60,8 +60,7 @@ import {
   validateActiveDeviceSession,
   verifyLocalSessionNotCopied
 } from '../services/deviceSessionService';
-import { speechService } from '../services/speechService';
-import { validateAdminResetEmail } from '../utils/adminPasswordAuth';
+import { stopPlatformAudioIfLoaded } from '../services/lazyAudioBridge';
 import type { ShivajiStory } from '../data/shivajiStoriesData';
 import { 
   auth,
@@ -109,10 +108,7 @@ import {
   saveSpecialContentItemToFirestore,
   deleteSpecialContentItemFromFirestore,
 } from '../services/specialContentFirestoreService';
-import {
-  checkExistingAccountApi,
-  switchStudentActiveClassApi,
-} from '../services/paymentService';
+// paymentService APIs are dynamically imported on demand inside auth/class-switch async flows
 import {
   generateUniqueStudentReferralCode,
   buildStudentReferralLink,
@@ -138,17 +134,34 @@ import {
   TetCtetQuestion,
   TetCtetUserPreferences,
 } from '../types/tetCtet';
-import {
-  DEFAULT_TET_CTET_PREFERENCES,
-  TET_CTET_BATCHES_PER_MODULE,
-  TET_CTET_BATCH_SIZE,
-  TET_CTET_MODULE_LIST,
-} from '../data/tetCtetSyllabi';
+const DEFAULT_TET_CTET_PREFERENCES: TetCtetUserPreferences = {
+  mahaTetL1: 'Marathi',
+  mahaTetL2: 'English',
+  mahaTetMedium: 'Marathi',
+  ctetL1: 'English',
+  ctetL2: 'Hindi',
+  ctetMedium: 'English',
+  paper2Stream: 'MATH_SCIENCE',
+};
+
+const LIGHTWEIGHT_TET_CTET_MODULES: ReadonlyArray<{
+  moduleId: TetCtetModuleId;
+  exam: 'MAHA_TET' | 'CTET';
+  paper: 1 | 2;
+}> = [
+  { moduleId: 'MAHA_TET_P1', exam: 'MAHA_TET', paper: 1 },
+  { moduleId: 'MAHA_TET_P2', exam: 'MAHA_TET', paper: 2 },
+  { moduleId: 'CTET_P1', exam: 'CTET', paper: 1 },
+  { moduleId: 'CTET_P2', exam: 'CTET', paper: 2 },
+];
+
+const TET_CTET_BATCHES_PER_MODULE = 10;
+const TET_CTET_BATCH_SIZE = 5;
 
 function buildInitialTetCtetBatchesMetadata(): Record<string, TetCtetBatchStatusRecord> {
   const map: Record<string, TetCtetBatchStatusRecord> = {};
   const nowIso = new Date().toISOString();
-  for (const mod of TET_CTET_MODULE_LIST) {
+  for (const mod of LIGHTWEIGHT_TET_CTET_MODULES) {
     for (let b = 1; b <= TET_CTET_BATCHES_PER_MODULE; b++) {
       const startTest = (b - 1) * TET_CTET_BATCH_SIZE + 1;
       const endTest = startTest + TET_CTET_BATCH_SIZE - 1;
@@ -1116,6 +1129,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const seedQuestionsPromiseRef = React.useRef<Promise<QuizQuestion[]> | null>(null);
   const bankHydrationPromisesRef = React.useRef<Record<string, Promise<void> | undefined>>({});
 
+  const customQuestionsHydratedRef = React.useRef<boolean>(false);
+
+  const ensureQuestionBankService = useCallback(async (): Promise<{
+    svc: typeof import('../services/questionBankService');
+    customQuestions: QuizQuestion[];
+  }> => {
+    if (!questionBankSvcRef.current) {
+      questionBankSvcRef.current = await import('../services/questionBankService');
+    }
+    let customQuestions: QuizQuestion[] = [];
+    if (!customQuestionsHydratedRef.current) {
+      customQuestionsHydratedRef.current = true;
+      try {
+        const savedCustom = safeGetLocalStorage('vc_custom_questions_v3');
+        if (savedCustom) {
+          customQuestions = JSON.parse(savedCustom) as QuizQuestion[];
+          if (customQuestions.length > 0) {
+            setAllQuestions((prev) => {
+              const map = new Map<string, QuizQuestion>(prev.map((q) => [q.id, q]));
+              customQuestions.forEach((q) => map.set(q.id, q));
+              return Array.from(map.values());
+            });
+          }
+        }
+      } catch {
+        customQuestions = [];
+      }
+    }
+    return { svc: questionBankSvcRef.current, customQuestions };
+  }, []);
+
   const ensureQuestionBankLoaded = useCallback(async (): Promise<{
     svc: typeof import('../services/questionBankService');
     mergedQuestions: QuizQuestion[];
@@ -1127,7 +1171,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       seedQuestionsPromiseRef.current = (async () => {
         const svc = await import('../services/questionBankService');
         questionBankSvcRef.current = svc;
-        const seed = svc.getInitialSeedQuestions();
+        const seed = await svc.getInitialSeedQuestionsAsync();
         let merged: QuizQuestion[] = seed;
         try {
           const savedCustom = safeGetLocalStorage('vc_custom_questions_v3');
@@ -1499,7 +1543,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ? 'teacher'
         : 'student';
     try {
-      speechService.stop();
+      stopPlatformAudioIfLoaded();
     } catch {
       // Ignore audio stop errors
     }
@@ -2191,6 +2235,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     // 2. Check Firestore/Backend across devices
+    const { checkExistingAccountApi } = await import('../services/paymentService');
     const serverRes = await checkExistingAccountApi(cleanEmail, cleanMobile);
     if (serverRes.exists) {
       const serverPrimaryBoard = normalizeBoardValue(serverRes.primaryBoard || 'Maharashtra');
@@ -2829,6 +2874,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     }
 
+    const { checkExistingAccountApi } = await import('../services/paymentService');
     const serverDup = await checkExistingAccountApi(cleanEmail, cleanMobile).catch(() => ({
       exists: false,
       matchedPair: false,
@@ -3252,6 +3298,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     email: string
   ): Promise<{ success: boolean; message: string; email?: string }> => {
     const cleanEmail = email.trim().toLowerCase();
+    const { validateAdminResetEmail } = await import('../utils/adminPasswordAuth');
     const validation = validateAdminResetEmail(cleanEmail);
     if (!validation.valid) {
       return {
@@ -3905,6 +3952,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       try {
         token = await auth.currentUser?.getIdToken();
       } catch {}
+      const { switchStudentActiveClassApi } = await import('../services/paymentService');
       await switchStudentActiveClassApi(updatedStudent.id, normalizedTarget, token, resolvedBoard, {
         studentActivatedClassKeys: updatedStudent.studentActivatedClassKeys,
       });
@@ -4020,6 +4068,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       try {
         token = await auth.currentUser?.getIdToken();
       } catch {}
+      const { switchStudentActiveClassApi } = await import('../services/paymentService');
       await switchStudentActiveClassApi(updatedStudent.id, nextActiveClass, token, nextActiveBoard, {
         studentActivatedClassKeys: mergedStudentKeys,
         activateAdditionalBoardClass: true,
@@ -4225,8 +4274,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   ): Promise<QuizQuestion[]> => {
     const resolvedBoard = normalizeBoardValue(board || currentStudent?.board || 'Maharashtra');
     const studentAttempted = currentStudent ? currentStudent.attemptedQuestionIds : [];
-    const { svc, mergedQuestions } = await ensureQuestionBankLoaded();
-    const basePool = allQuestions.length >= mergedQuestions.length ? allQuestions : mergedQuestions;
+    const { svc, customQuestions } = await ensureQuestionBankService();
+    const basePool = customQuestions.length > 0 ? [...allQuestions, ...customQuestions] : [...allQuestions];
     const questions = await svc.getStrictClassSubjectQuestions(
       classLevel,
       subject,
@@ -4235,7 +4284,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       resolvedBoard
     );
 
-    const existingIds = new Set(basePool.map(q => q.id));
+    const existingIds = new Set(allQuestions.map(q => q.id));
     const newQuestions = questions.filter(q => !existingIds.has(q.id));
     if (newQuestions.length > 0) {
       setAllQuestions(prev => [...prev, ...newQuestions]);
@@ -4254,8 +4303,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const resolvedBoard = normalizeBoardValue(board || currentStudent?.board || 'Maharashtra');
     const resolvedMedium = medium || currentStudent?.medium;
     const studentAttempted = currentStudent ? currentStudent.attemptedQuestionIds : [];
-    const { svc, mergedQuestions } = await ensureQuestionBankLoaded();
-    const basePool = allQuestions.length >= mergedQuestions.length ? allQuestions : mergedQuestions;
+    const { svc, customQuestions } = await ensureQuestionBankService();
+    const basePool = customQuestions.length > 0 ? [...allQuestions, ...customQuestions] : [...allQuestions];
     const questions = await svc.getStrictClassSubjectLevelQuestions(
       classLevel,
       subject,
@@ -4266,7 +4315,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       resolvedMedium
     );
 
-    const existingIds = new Set(basePool.map(q => q.id));
+    const existingIds = new Set(allQuestions.map(q => q.id));
     const newQuestions = questions.filter(q => !existingIds.has(q.id));
     if (newQuestions.length > 0) {
       setAllQuestions(prev => [...prev, ...newQuestions]);

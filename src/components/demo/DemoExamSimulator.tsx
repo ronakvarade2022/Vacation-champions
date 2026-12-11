@@ -59,13 +59,26 @@ export const DemoExamSimulator: React.FC<DemoExamSimulatorProps> = ({
     demoExamService.getQuestionsForStudentAttempt(testId, studentId, initialStream)
   );
 
-  // Refresh preview questions when stream changes on instructions screen
+  // Refresh preview questions and dynamically preload the selected Paper 1 / Paper 2 demo bank slice
   useEffect(() => {
-    if (stage === 'instructions') {
-      setActiveQuestions(
-        demoExamService.getQuestionsForStudentAttempt(testId, studentId, selectedStream)
-      );
-    }
+    let cancelled = false;
+    const syncAndPreload = async () => {
+      try {
+        const { preloadDemoExamBank } = await import('../../data/demoExamEngine');
+        await preloadDemoExamBank(testId, { stream: selectedStream, testSetNumber: 1 });
+      } catch {
+        // Fallback synchronously if preload fails
+      }
+      if (!cancelled && stage === 'instructions') {
+        setActiveQuestions(
+          demoExamService.getQuestionsForStudentAttempt(testId, studentId, selectedStream)
+        );
+      }
+    };
+    void syncAndPreload();
+    return () => {
+      cancelled = true;
+    };
   }, [testId, studentId, selectedStream, stage]);
 
   const questions = activeQuestions;

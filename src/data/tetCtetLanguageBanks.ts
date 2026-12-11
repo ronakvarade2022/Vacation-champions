@@ -6,12 +6,10 @@ import {
   TetCtetQuestion,
 } from '../types/tetCtet';
 import { getModuleId } from './tetCtetSyllabi';
-import { getMahaTetP1B1MarathiL1Question } from './tetCtetAuditBatches/mahaTetP1B1MrAll';
-import { getMahaTetP1B1EnglishL2Question } from './tetCtetAuditBatches/mahaTetP1B1EnAll';
-import { getMahaTetP1B2MarathiL1Question } from './tetCtetAuditBatches/mahaTetP1B2MrAll';
-import { getMahaTetP1B2EnglishL2Question } from './tetCtetAuditBatches/mahaTetP1B2EnAll';
-import { getMahaTetP1B3MarathiL1Question } from './tetCtetAuditBatches/mahaTetP1B3MrAll';
-import { getMahaTetP1B3EnglishL2Question } from './tetCtetAuditBatches/mahaTetP1B3EnAll';
+import {
+  getLoadedMarathiL1Getter,
+  getLoadedEnglishL2Getter,
+} from './tetCtetDynamicBankRegistry';
 import {
   computeBijectiveSlotIndex,
   composeVariedLanguageStem,
@@ -750,19 +748,13 @@ export function generateTetCtetLanguageQuestion(params: {
       (isLanguage1 ? 0 : 4);
     const effectiveLangTestNum = ((testNumber - 1 + examPaperOffset) % 30) + 1;
 
+    const langBucket: 1 | 2 | 3 =
+      effectiveLangTestNum <= 10 ? 1 : effectiveLangTestNum <= 20 ? 2 : 3;
     const curatedLang =
       language === 'Marathi'
-        ? effectiveLangTestNum <= 10
-          ? getMahaTetP1B1MarathiL1Question(effectiveLangTestNum, slotIndex)
-          : effectiveLangTestNum <= 20
-          ? getMahaTetP1B2MarathiL1Question(effectiveLangTestNum, slotIndex)
-          : getMahaTetP1B3MarathiL1Question(effectiveLangTestNum, slotIndex)
+        ? getLoadedMarathiL1Getter(langBucket)?.(effectiveLangTestNum, slotIndex) ?? null
         : language === 'English'
-        ? effectiveLangTestNum <= 10
-          ? getMahaTetP1B1EnglishL2Question(effectiveLangTestNum, slotIndex)
-          : effectiveLangTestNum <= 20
-          ? getMahaTetP1B2EnglishL2Question(effectiveLangTestNum, slotIndex)
-          : getMahaTetP1B3EnglishL2Question(effectiveLangTestNum, slotIndex)
+        ? getLoadedEnglishL2Getter(langBucket)?.(effectiveLangTestNum, slotIndex) ?? null
         : null;
 
     if (curatedLang) {

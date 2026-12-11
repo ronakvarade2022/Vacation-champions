@@ -22,9 +22,17 @@ import {
 } from './worksheets/types';
 import {
   getAllNew690Worksheets,
+  getAllNew690WorksheetsAsync,
   getNew23WorksheetsForClass,
-  getNew23WorksheetsForClassAndSubject
+  getNew23WorksheetsForClassAndSubject,
+  preloadAllWorksheetsSeeds,
+  preloadWorksheetsSeedForClass,
 } from './worksheets/index';
+import {
+  preloadAllQuizBanks,
+  preloadQuizBankForBoardClass,
+  preloadQuizBankSlice,
+} from '../services/quizDynamicBankRegistry';
 
 export type {
   WorksheetItemFormat,
@@ -39,9 +47,35 @@ export type {
 export {
   WORKSHEET_FORMAT_LABELS,
   getAllNew690Worksheets,
+  getAllNew690WorksheetsAsync,
   getNew23WorksheetsForClass,
-  getNew23WorksheetsForClassAndSubject
+  getNew23WorksheetsForClassAndSubject,
+  preloadWorksheetsSeedForClass,
+  preloadAllWorksheetsSeeds,
 };
+
+/**
+ * Dynamically loads ONLY the worksheet seed chunk + quiz bank slice needed for the selected
+ * (board, classLevel, subject). Never downloads unrelated boards or classes.
+ */
+export async function preloadWorksheetsForClassAndSubject(
+  classLevel: ClassLevel,
+  board: EducationBoard = 'Maharashtra',
+  subject?: SubjectName | 'ALL'
+): Promise<void> {
+  const normalizedBoard: EducationBoard =
+    board === 'CBSE' ? 'CBSE' : board === 'ICSE' ? 'ICSE' : 'Maharashtra';
+  await Promise.all([
+    preloadWorksheetsSeedForClass(classLevel, normalizedBoard),
+    subject && subject !== 'ALL'
+      ? preloadQuizBankSlice(normalizedBoard, classLevel, subject)
+      : preloadQuizBankForBoardClass(normalizedBoard, classLevel),
+  ]);
+}
+
+export async function preloadAllWorksheetsAndBanks(): Promise<void> {
+  await Promise.all([preloadAllWorksheetsSeeds(), preloadAllQuizBanks()]);
+}
 
 export function getFreeDemoWorksheetIdsForClass(
   classLevel: ClassLevel = 'Class 1',

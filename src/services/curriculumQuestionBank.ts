@@ -4,12 +4,17 @@ import { normalizeQuestionText } from './questionBankService';
 import { randomizeQuizQuestions } from './answerRandomizerService';
 import { isVerifiedSyllabusPipelineEnabled } from '../data/verifiedSyllabus/syllabusFeatureFlags';
 import { getEffectiveSyllabusForConsumer } from './centralSyllabusService';
-import { getPart1SubjectQuestions, RawQuizSpec } from '../data/questions/subject40BankPart1';
-import { getPart2SubjectQuestions } from '../data/questions/subject40BankPart2';
-import { getPart3SubjectQuestions } from '../data/questions/subject40BankPart3';
-import { getPart4SubjectQuestions } from '../data/questions/subject40BankPart4';
-import { getCbseSubjectQuestions } from '../data/questions/cbseQuestionBank';
-import { getIcseSubjectQuestions } from '../data/questions/icseQuestionBank';
+import type { RawQuizSpec } from '../data/questions/subject40BankPart1';
+import {
+  getLoadedCbseGetter,
+  getLoadedIcseGetter,
+  getLoadedPart1Getter,
+  getLoadedPart2Getter,
+  getLoadedPart3Getter,
+  getLoadedPart4Getter,
+  preloadAllQuizBanks,
+  preloadQuizBankSlice,
+} from './quizDynamicBankRegistry';
 import { ALL_10_CLASSES, getSubjectsForClass } from '../data/classCurriculumConfig';
 
 export interface CurriculumBlueprint {
@@ -105,14 +110,19 @@ function fetchRawSpecsForLevel(
   level: QuizLevel
 ): RawQuizSpec[] {
   const cNum = parseInt(classLevel.replace('Class ', ''), 10) || 4;
+  const p1 = getLoadedPart1Getter();
+  const p2 = getLoadedPart2Getter();
+  const p3 = getLoadedPart3Getter();
+  const p4 = getLoadedPart4Getter();
+
   if (subject === 'Computer Knowledge' && cNum <= 5) {
-    return getPart4SubjectQuestions(classLevel, 'Computer Studies', level) || [];
+    return p4?.(classLevel, 'Computer Studies', level) || [];
   }
   return (
-    getPart1SubjectQuestions(classLevel, subject, level) ||
-    getPart2SubjectQuestions(classLevel, subject, level) ||
-    getPart3SubjectQuestions(classLevel, subject, level) ||
-    getPart4SubjectQuestions(classLevel, subject, level) ||
+    p1?.(classLevel, subject, level) ||
+    p2?.(classLevel, subject, level) ||
+    p3?.(classLevel, subject, level) ||
+    p4?.(classLevel, subject, level) ||
     []
   );
 }
@@ -210,9 +220,9 @@ export function getCurriculumQuestionsForLevel(
 
   const specs: RawQuizSpec[] =
     normalizedBoard === 'CBSE'
-      ? getCbseSubjectQuestions(classLevel, subject, level)
+      ? getLoadedCbseGetter()?.(classLevel, subject, level) || []
       : normalizedBoard === 'ICSE'
-        ? getIcseSubjectQuestions(classLevel, subject, level)
+        ? getLoadedIcseGetter()?.(classLevel, subject, level) || []
         : ensureStrict40UniqueQuestionsForClassSubject(classLevel, subject, level);
 
   const slicedSpecs = specs.slice(0, 10);
@@ -255,6 +265,31 @@ export function getCurriculumQuestionsForLevel(
   return randomizeQuizQuestions(questions, true);
 }
 
+/**
+ * Dynamically preloads ONLY the single required quiz bank slice for (board, classLevel, subject)
+ * before generating the 10 verified questions for that level.
+ */
+export async function getCurriculumQuestionsForLevelAsync(
+  classLevel: ClassLevel,
+  subject: SubjectName,
+  level: QuizLevel,
+  board: EducationBoard = 'Maharashtra',
+  medium?: InstructionMedium,
+  useVerifiedPipelineOverride?: boolean
+): Promise<QuizQuestion[]> {
+  const normalizedBoard: EducationBoard =
+    board === 'CBSE' ? 'CBSE' : board === 'ICSE' ? 'ICSE' : 'Maharashtra';
+  await preloadQuizBankSlice(normalizedBoard, classLevel, subject);
+  return getCurriculumQuestionsForLevel(
+    classLevel,
+    subject,
+    level,
+    normalizedBoard,
+    medium,
+    useVerifiedPipelineOverride
+  );
+}
+
 // Generates the entire full bank of questions across specified boards (default all 3), all 10 classes, subjects, and 4 levels
 export function generateEntireCurriculumMasterBank(
   boards: EducationBoard[] = ['Maharashtra', 'CBSE', 'ICSE']
@@ -275,4 +310,11 @@ export function generateEntireCurriculumMasterBank(
   }
 
   return masterList;
+}
+
+export async function generateEntireCurriculumMasterBankAsync(
+  boards: EducationBoard[] = ['Maharashtra', 'CBSE', 'ICSE']
+): Promise<QuizQuestion[]> {
+  await preloadAllQuizBanks();
+  return generateEntireCurriculumMasterBank(boards);
 }

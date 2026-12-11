@@ -1220,6 +1220,49 @@ function ensureBalancedCdp30Questions(
 const memoizedDefaultQuestions: Record<string, DemoExamQuestion[]> = {};
 
 /**
+ * Dynamically preloads ONLY the required Paper 1 or Paper 2 TET/CTET bank slice
+ * for a demo exam before building questions, avoiding eager download of all 20 MB.
+ */
+export async function preloadDemoExamBank(
+  testId: DemoExamTypeId,
+  options?: {
+    stream?: DemoPaper2Stream;
+    testSetNumber?: number;
+  }
+): Promise<void> {
+  if (
+    testId !== 'demo_tet' &&
+    testId !== 'demo_ctet' &&
+    testId !== 'demo_tet_p2' &&
+    testId !== 'demo_ctet_p2'
+  ) {
+    return;
+  }
+  const { preloadTetCtetBankSlice } = await import('./tetCtetQuestionEngine');
+  const isCtet = testId === 'demo_ctet' || testId === 'demo_ctet_p2';
+  const isPaper2 = testId === 'demo_tet_p2' || testId === 'demo_ctet_p2';
+  const examType = isCtet ? 'CTET' : 'MAHA_TET';
+  const paperNum: 1 | 2 = isPaper2 ? 2 : 1;
+  const setNum = Math.max(1, Math.min(10, options?.testSetNumber || 1));
+
+  await preloadTetCtetBankSlice({
+    exam: examType,
+    paper: paperNum,
+    testNumber: setNum,
+    language1: 'English',
+    language2: 'English',
+    stream: isPaper2 ? options?.stream || 'MATH_SCIENCE' : undefined,
+  });
+
+  // Invalidate any fallback cache generated before the dynamic chunk arrived
+  for (const key of Object.keys(memoizedDefaultQuestions)) {
+    if (key.startsWith(`${testId}__`)) {
+      delete memoizedDefaultQuestions[key];
+    }
+  }
+}
+
+/**
  * Builds the official validated 150-question or 75-question English-medium question bank for a demo exam.
  * Supports optional Paper 2 stream ('MATH_SCIENCE' | 'SOCIAL_STUDIES') and attemptSetNumber (1..5) for fresh student attempts.
  */

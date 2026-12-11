@@ -669,4 +669,19 @@ class GlobalAudioCoordinator {
   }
 }
 
+import { registerLoadedAudioStopHandler, registerLoadedAudioUnlockHandler } from './lazyAudioBridge';
+
 export const globalAudioCoordinator = new GlobalAudioCoordinator();
+
+registerLoadedAudioStopHandler(() => {
+  globalAudioCoordinator.stopAllPlatformAudio();
+});
+
+registerLoadedAudioUnlockHandler(() => {
+  globalAudioCoordinator.unlockFromUserGesture();
+});
+
+if (typeof window !== 'undefined') {
+  globalAudioCoordinator.installGlobalAudioUnlock();
+}
+

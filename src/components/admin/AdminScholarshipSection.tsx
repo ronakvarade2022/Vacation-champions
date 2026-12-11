@@ -1,19 +1,21 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
-  STD_4_SCHOLARSHIP_BANK,
-  STD_7_SCHOLARSHIP_BANK,
+  SCHOLARSHIP_CLASS_BANK_COUNTS,
   MSCE_LANGUAGES,
+  ScholarshipQuestion,
   ScholarshipSection,
+  loadAllScholarshipClassTests,
+  loadScholarshipTestSet,
 } from '../../data/scholarshipData';
 import {
-  buildMsceMockPaper,
+  buildMsceMockPaperAsync,
   getMsceTenBatches,
   MsceAuditReport,
   MsceMedium,
   MsceMockQuestion,
   MscePaperNumber,
   MsceStdLevel,
-  runCompleteMsceDuplicateAndSyllabusAudit,
+  runCompleteMsceDuplicateAndSyllabusAuditAsync,
   validateMockPaperBeforePublish,
 } from '../../data/msceMockExamEngine';
 import { useApp } from '../../context/AppContext';
@@ -134,11 +136,27 @@ export const AdminScholarshipSection: React.FC<AdminScholarshipSectionProps> = R
       [customQuestions]
     );
 
+    const [loadedPracticeBase, setLoadedPracticeBase] = useState<ScholarshipQuestion[]>([]);
+    useEffect(() => {
+      if (adminTab !== 'existing20') return;
+      let cancelled = false;
+      const cls = selectedStd === 'Std 4' ? 'Std 4th (PSE)' : 'Std 7th (UPS)';
+      const loader =
+        testFilter === 'all'
+          ? loadAllScholarshipClassTests(cls)
+          : loadScholarshipTestSet(cls, Number(testFilter));
+      void loader.then((qs) => {
+        if (!cancelled) setLoadedPracticeBase(qs);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [adminTab, selectedStd, testFilter]);
+
     const activeBank = useMemo(() => {
-      const base = selectedStd === 'Std 4' ? STD_4_SCHOLARSHIP_BANK : STD_7_SCHOLARSHIP_BANK;
       const custom = selectedStd === 'Std 4' ? std4Custom : std7Custom;
-      return [...custom, ...base];
-    }, [selectedStd, std4Custom, std7Custom]);
+      return [...custom, ...loadedPracticeBase];
+    }, [selectedStd, std4Custom, std7Custom, loadedPracticeBase]);
 
     const filteredQuestions = useMemo(() => {
       if (testFilter === 'all') return activeBank;
@@ -158,24 +176,29 @@ export const AdminScholarshipSection: React.FC<AdminScholarshipSectionProps> = R
       return filteredQuestions.slice(start, start + pageSize);
     }, [filteredQuestions, safePage, pageSize]);
 
-    // Build active 75-Question Mock Paper for Admin Inspection / Answer Key & Translation Verification
-    const inspectedPaperQuestions = useMemo(
-      () =>
-        buildMsceMockPaper(
-          mockStdFilter,
-          mockTestNumberFilter,
-          mockPaperFilter,
-          mockMediumPreview,
-          customMsceMockQuestions
-        ),
-      [
+    // Build active 75-Question Mock Paper dynamically for Admin Inspection / Answer Key & Translation Verification
+    const [inspectedPaperQuestions, setInspectedPaperQuestions] = useState<MsceMockQuestion[]>([]);
+    useEffect(() => {
+      let cancelled = false;
+      void buildMsceMockPaperAsync(
         mockStdFilter,
         mockTestNumberFilter,
         mockPaperFilter,
         mockMediumPreview,
-        customMsceMockQuestions,
-      ]
-    );
+        customMsceMockQuestions
+      ).then((qs) => {
+        if (!cancelled) setInspectedPaperQuestions(qs);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [
+      mockStdFilter,
+      mockTestNumberFilter,
+      mockPaperFilter,
+      mockMediumPreview,
+      customMsceMockQuestions,
+    ]);
 
     const paperValidation = useMemo(
       () => validateMockPaperBeforePublish(inspectedPaperQuestions),
@@ -606,9 +629,12 @@ export const AdminScholarshipSection: React.FC<AdminScholarshipSectionProps> = R
               </div>
               <button
                 type="button"
-                onClick={() =>
-                  setAuditReport(runCompleteMsceDuplicateAndSyllabusAudit(customMsceMockQuestions))
-                }
+                onClick={async () => {
+                  const rep = await runCompleteMsceDuplicateAndSyllabusAuditAsync(
+                    customMsceMockQuestions
+                  );
+                  setAuditReport(rep);
+                }}
                 className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs cursor-pointer shrink-0 shadow-md"
               >
                 Run Full 70-Test Audit Now
@@ -807,7 +833,7 @@ export const AdminScholarshipSection: React.FC<AdminScholarshipSectionProps> = R
                       : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-amber-50'
                   }`}
                 >
-                  Std 4th – Primary ({STD_4_SCHOLARSHIP_BANK.length + std4Custom.length} Qs)
+                  Std 4th – Primary ({SCHOLARSHIP_CLASS_BANK_COUNTS['Std 4th (PSE)'] + std4Custom.length} Qs)
                 </button>
                 <button
                   type="button"
@@ -818,7 +844,7 @@ export const AdminScholarshipSection: React.FC<AdminScholarshipSectionProps> = R
                       : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-amber-50'
                   }`}
                 >
-                  Std 7th – Upper Primary ({STD_7_SCHOLARSHIP_BANK.length + std7Custom.length} Qs)
+                  Std 7th – Upper Primary ({SCHOLARSHIP_CLASS_BANK_COUNTS['Std 7th (UPS)'] + std7Custom.length} Qs)
                 </button>
               </div>
 

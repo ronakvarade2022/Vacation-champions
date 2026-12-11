@@ -24,6 +24,9 @@ import {
 import { generateTetCtetLanguageQuestion, normalizeTetText } from './tetCtetLanguageBanks';
 import { generateTetCtetNonLangSubjectQuestion } from './tetCtetSubjectBanks';
 import { pickVerifiedReplacementQuestion } from './tetCtetAutoReplacementBank';
+import { preloadTetCtetBankSlice } from './tetCtetDynamicBankRegistry';
+
+export { preloadTetCtetBankSlice };
 
 export function buildInitialTetCtetBatches(): Record<string, TetCtetBatchStatusRecord> {
   const map: Record<string, TetCtetBatchStatusRecord> = {};
@@ -187,6 +190,38 @@ export function buildTetCtetMockPaper(params: {
   }
 
   return questions;
+}
+
+export async function buildTetCtetMockPaperAsync(
+  params: Parameters<typeof buildTetCtetMockPaper>[0]
+): Promise<TetCtetQuestion[]> {
+  const pair = getOfficialLanguagePairs(params.exam, params.language1, params.language2);
+  await preloadTetCtetBankSlice({
+    exam: params.exam,
+    paper: params.paper,
+    poolType: 'MOCK',
+    testNumber: params.testNumber,
+    language1: pair.language1,
+    language2: pair.language2,
+    stream: params.stream,
+  });
+  return buildTetCtetMockPaper(params);
+}
+
+export async function buildTetCtetPracticeSetAsync(
+  params: Parameters<typeof buildTetCtetPracticeSet>[0]
+): Promise<TetCtetQuestion[]> {
+  const pair = getOfficialLanguagePairs(params.exam, params.language1, params.language2);
+  await preloadTetCtetBankSlice({
+    exam: params.exam,
+    paper: params.paper,
+    poolType: params.poolType,
+    subjectId: params.subjectId,
+    language1: pair.language1,
+    language2: pair.language2,
+    stream: params.stream,
+  });
+  return buildTetCtetPracticeSet(params);
 }
 
 export function buildTetCtetPracticeSet(params: {

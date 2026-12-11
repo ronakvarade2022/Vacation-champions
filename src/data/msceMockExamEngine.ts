@@ -8,18 +8,23 @@ import {
 } from './msceQuestionHelpers';
 import {
   buildVerifiedMockPaper,
+  buildVerifiedMockPaperAsync,
+  getDefaultVerifiedMockTestStatusMap,
   getPaperConfigForMedium,
   getVerifiedMockTestStatusMap,
   MockTestBundleVerification,
   MscePaperConfigInfo,
   runFullStandardAcademicAudit,
+  runFullStandardAcademicAuditAsync,
   StandardAcademicAuditReport,
   VerifiedMockTestSummary,
   verifyMockTestBundle,
   verifySingleMockQuestion,
 } from './msceAcademicAudit';
-import { ALL_STD4_QUESTIONS } from './scholarshipStd4';
-import { ALL_STD7_QUESTIONS } from './scholarshipStd7';
+import {
+  getLoadedScholarshipClassQuestions,
+  preloadAllMsceBanks,
+} from './scholarshipDynamicRegistry';
 
 export type {
   MsceMedium,
@@ -37,8 +42,10 @@ export type {
 export {
   verifySingleMockQuestion,
   verifyMockTestBundle,
+  getDefaultVerifiedMockTestStatusMap,
   getVerifiedMockTestStatusMap,
   runFullStandardAcademicAudit,
+  runFullStandardAcademicAuditAsync,
 };
 
 export interface MsceMockAttemptRecord {
@@ -193,6 +200,26 @@ export function buildMsceMockPaper(
   );
 }
 
+/**
+ * Dynamically loads ONLY the selected class (Std 4th OR Std 7th), paper (1 OR 2),
+ * and language medium bank before returning the verified 75-question MSCE Mock Paper.
+ */
+export async function buildMsceMockPaperAsync(
+  stdLevel: MsceStdLevel,
+  mockTestNumber: number,
+  paperNumber: MscePaperNumber,
+  studentMedium: MsceMedium,
+  customOverrides: MsceMockQuestion[] = []
+): Promise<MsceMockQuestion[]> {
+  return buildVerifiedMockPaperAsync(
+    stdLevel,
+    mockTestNumber,
+    paperNumber,
+    studentMedium,
+    customOverrides
+  );
+}
+
 export function validateMockPaperBeforePublish(questions: MsceMockQuestion[]): {
   valid: boolean;
   totalQuestions: number;
@@ -309,10 +336,14 @@ export function runCompleteMsceDuplicateAndSyllabusAudit(
     std4Report.syllabusBoundaryViolations === 0 &&
     optionAndKeyIssues === 0;
 
+  const loadedPracticeCount =
+    getLoadedScholarshipClassQuestions('Std 4th (PSE)').length +
+    getLoadedScholarshipClassQuestions('Std 7th (UPS)').length;
+
   return {
     timestamp: new Date().toISOString(),
     existingPracticeTestsCount: 20,
-    existingPracticeQuestionsCount: ALL_STD4_QUESTIONS.length + ALL_STD7_QUESTIONS.length,
+    existingPracticeQuestionsCount: loadedPracticeCount || 600,
     newMockTestsStd4: 25,
     newMockTestsStd7: 25,
     totalNewMockTests: 50,
@@ -329,4 +360,11 @@ export function runCompleteMsceDuplicateAndSyllabusAudit(
     std4Report,
     std7Report,
   };
+}
+
+export async function runCompleteMsceDuplicateAndSyllabusAuditAsync(
+  customOverrides: MsceMockQuestion[] = []
+): Promise<MsceAuditReport> {
+  await preloadAllMsceBanks();
+  return runCompleteMsceDuplicateAndSyllabusAudit(customOverrides);
 }

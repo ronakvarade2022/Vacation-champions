@@ -1,66 +1,11 @@
 import { ScholarshipClass, ScholarshipLanguage } from './scholarshipData';
+import type { LangItemTuple, ComprehensionPassageItem } from './msceEnglishBank';
 import {
-  LangItemTuple,
-  ComprehensionPassageItem,
-  EN_SYNONYMS_STD4,
-  EN_ANTONYMS_STD4,
-  EN_IDIOMS_STD4,
-  EN_ONE_WORD_STD4,
-  EN_ARTICLES_STD4,
-  EN_PREPOSITIONS_STD4,
-  EN_TENSES_STD4,
-  EN_POS_STD4,
-  EN_SPELLING_STD4,
-  EN_CORRECTION_STD4,
-  EN_PASSAGES_STD4,
-  EN_SYNONYMS_STD7,
-  EN_ANTONYMS_STD7,
-  EN_IDIOMS_STD7,
-  EN_ONE_WORD_STD7,
-  EN_ARTICLES_STD7,
-  EN_PREPOSITIONS_STD7,
-  EN_TENSES_STD7,
-  EN_POS_STD7,
-  EN_SPELLING_STD7,
-  EN_CORRECTION_STD7,
-  EN_PASSAGES_STD7,
-} from './msceEnglishBank';
-import {
-  MR_SYNONYMS_STD4,
-  MR_ANTONYMS_STD4,
-  MR_IDIOMS_STD4,
-  MR_GRAMMAR_STD4,
-  MR_MORPHOLOGY_STD4,
-  MR_SPELLING_WORDSUB_STD4,
-  MR_PASSAGES_STD4,
-} from './msceMarathiBankPart1';
-import {
-  MR_SYNONYMS_STD7,
-  MR_ANTONYMS_STD7,
-  MR_IDIOMS_STD7,
-  MR_SPELLING_WORDSUB_STD7,
-} from './msceMarathiStd7Vocab';
-import {
-  MR_GRAMMAR_STD7,
-  MR_MORPHOLOGY_STD7,
-  MR_PASSAGES_STD7,
-} from './msceMarathiStd7Grammar';
-import {
-  HI_SYNONYMS_STD4,
-  HI_ANTONYMS_STD4,
-  HI_IDIOMS_STD4,
-} from './msceHindiStd4Vocab';
-import { HI_GRAMMAR_STD4 } from './msceHindiStd4Grammar';
-import { HI_VOCAB_STD4 } from './msceHindiStd4Vocab2';
-import { HI_PASSAGES_STD4 } from './msceHindiStd4Passages';
-import {
-  HI_SYNONYMS_STD7,
-  HI_ANTONYMS_STD7,
-  HI_IDIOMS_STD7,
-} from './msceHindiStd7Vocab';
-import { HI_GRAMMAR_STD7 } from './msceHindiStd7Grammar';
-import { HI_VOCAB_STD7 } from './msceHindiStd7Vocab2';
-import { HI_PASSAGES_STD7 } from './msceHindiStd7Passages';
+  getLoadedMsceEnglishBank,
+  getLoadedMsceHindiBank,
+  getLoadedMsceMarathiStd4Bank,
+  getLoadedMsceMarathiStd7Bank,
+} from './scholarshipDynamicRegistry';
 
 export interface MsceLanguageQuestionItem {
   id: string;
@@ -154,17 +99,21 @@ export function generateMsceLanguageSectionQuestions(
     let explanationHi = '';
 
     if (languageSubject === 'English') {
-      const synList = isStd4 ? EN_SYNONYMS_STD4 : EN_SYNONYMS_STD7;
-      const antList = isStd4 ? EN_ANTONYMS_STD4 : EN_ANTONYMS_STD7;
-      const idiomList = isStd4 ? EN_IDIOMS_STD4 : EN_IDIOMS_STD7;
-      const oneWordList = isStd4 ? EN_ONE_WORD_STD4 : EN_ONE_WORD_STD7;
-      const articleList = isStd4 ? EN_ARTICLES_STD4 : EN_ARTICLES_STD7;
-      const prepList = isStd4 ? EN_PREPOSITIONS_STD4 : EN_PREPOSITIONS_STD7;
-      const tenseList = isStd4 ? EN_TENSES_STD4 : EN_TENSES_STD7;
-      const posList = isStd4 ? EN_POS_STD4 : EN_POS_STD7;
-      const spellList = isStd4 ? EN_SPELLING_STD4 : EN_SPELLING_STD7;
-      const corrList = isStd4 ? EN_CORRECTION_STD4 : EN_CORRECTION_STD7;
-      const passageList: ComprehensionPassageItem[] = isStd4 ? EN_PASSAGES_STD4 : EN_PASSAGES_STD7;
+      const enBank = getLoadedMsceEnglishBank();
+      if (!enBank) {
+        throw new Error('MSCE English bank not preloaded. Call preloadMsceMockPaperBank() first.');
+      }
+      const synList = isStd4 ? enBank.EN_SYNONYMS_STD4 : enBank.EN_SYNONYMS_STD7;
+      const antList = isStd4 ? enBank.EN_ANTONYMS_STD4 : enBank.EN_ANTONYMS_STD7;
+      const idiomList = isStd4 ? enBank.EN_IDIOMS_STD4 : enBank.EN_IDIOMS_STD7;
+      const oneWordList = isStd4 ? enBank.EN_ONE_WORD_STD4 : enBank.EN_ONE_WORD_STD7;
+      const articleList = isStd4 ? enBank.EN_ARTICLES_STD4 : enBank.EN_ARTICLES_STD7;
+      const prepList = isStd4 ? enBank.EN_PREPOSITIONS_STD4 : enBank.EN_PREPOSITIONS_STD7;
+      const tenseList = isStd4 ? enBank.EN_TENSES_STD4 : enBank.EN_TENSES_STD7;
+      const posList = isStd4 ? enBank.EN_POS_STD4 : enBank.EN_POS_STD7;
+      const spellList = isStd4 ? enBank.EN_SPELLING_STD4 : enBank.EN_SPELLING_STD7;
+      const corrList = isStd4 ? enBank.EN_CORRECTION_STD4 : enBank.EN_CORRECTION_STD7;
+      const passageList: ComprehensionPassageItem[] = isStd4 ? enBank.EN_PASSAGES_STD4 : enBank.EN_PASSAGES_STD7;
 
       if (qNum <= 2) {
         const entry = unpackEntry(synList[tIdx * 2 + (qNum - 1)]);
@@ -257,13 +206,21 @@ export function generateMsceLanguageSectionQuestions(
         explanationHi = `गद्यांश के अनुसार उत्तर: ${pq.exp}`;
       }
     } else if (languageSubject === 'Marathi') {
-      const synList = isStd4 ? MR_SYNONYMS_STD4 : MR_SYNONYMS_STD7;
-      const antList = isStd4 ? MR_ANTONYMS_STD4 : MR_ANTONYMS_STD7;
-      const idiomList = isStd4 ? MR_IDIOMS_STD4 : MR_IDIOMS_STD7;
-      const grammarList = isStd4 ? MR_GRAMMAR_STD4 : MR_GRAMMAR_STD7;
-      const morphList = isStd4 ? MR_MORPHOLOGY_STD4 : MR_MORPHOLOGY_STD7;
-      const spellWordList = isStd4 ? MR_SPELLING_WORDSUB_STD4 : MR_SPELLING_WORDSUB_STD7;
-      const passageList = isStd4 ? MR_PASSAGES_STD4 : MR_PASSAGES_STD7;
+      const mrStd4 = isStd4 ? getLoadedMsceMarathiStd4Bank() : undefined;
+      const mrStd7 = !isStd4 ? getLoadedMsceMarathiStd7Bank() : undefined;
+      if (isStd4 && !mrStd4) {
+        throw new Error('MSCE Marathi Std 4 bank not preloaded. Call preloadMsceMockPaperBank() first.');
+      }
+      if (!isStd4 && !mrStd7) {
+        throw new Error('MSCE Marathi Std 7 bank not preloaded. Call preloadMsceMockPaperBank() first.');
+      }
+      const synList = isStd4 ? mrStd4!.MR_SYNONYMS_STD4 : mrStd7!.MR_SYNONYMS_STD7;
+      const antList = isStd4 ? mrStd4!.MR_ANTONYMS_STD4 : mrStd7!.MR_ANTONYMS_STD7;
+      const idiomList = isStd4 ? mrStd4!.MR_IDIOMS_STD4 : mrStd7!.MR_IDIOMS_STD7;
+      const grammarList = isStd4 ? mrStd4!.MR_GRAMMAR_STD4 : mrStd7!.MR_GRAMMAR_STD7;
+      const morphList = isStd4 ? mrStd4!.MR_MORPHOLOGY_STD4 : mrStd7!.MR_MORPHOLOGY_STD7;
+      const spellWordList = isStd4 ? mrStd4!.MR_SPELLING_WORDSUB_STD4 : mrStd7!.MR_SPELLING_WORDSUB_STD7;
+      const passageList = isStd4 ? mrStd4!.MR_PASSAGES_STD4 : mrStd7!.MR_PASSAGES_STD7;
 
       if (qNum <= 3) {
         const entry = unpackEntry(synList[tIdx * 3 + (qNum - 1)]);
@@ -325,12 +282,16 @@ export function generateMsceLanguageSectionQuestions(
       }
     } else {
       // Hindi (First Language for Hindi Medium)
-      const synList = isStd4 ? HI_SYNONYMS_STD4 : HI_SYNONYMS_STD7;
-      const antList = isStd4 ? HI_ANTONYMS_STD4 : HI_ANTONYMS_STD7;
-      const idiomList = isStd4 ? HI_IDIOMS_STD4 : HI_IDIOMS_STD7;
-      const grammarList = isStd4 ? HI_GRAMMAR_STD4 : HI_GRAMMAR_STD7;
-      const vocabList = isStd4 ? HI_VOCAB_STD4 : HI_VOCAB_STD7;
-      const passageList = isStd4 ? HI_PASSAGES_STD4 : HI_PASSAGES_STD7;
+      const hiBank = getLoadedMsceHindiBank(isStd4);
+      if (!hiBank) {
+        throw new Error(`MSCE Hindi ${isStd4 ? 'Std 4' : 'Std 7'} bank not preloaded. Call preloadMsceMockPaperBank() first.`);
+      }
+      const synList = hiBank.SYNONYMS;
+      const antList = hiBank.ANTONYMS;
+      const idiomList = hiBank.IDIOMS;
+      const grammarList = hiBank.GRAMMAR;
+      const vocabList = hiBank.VOCAB;
+      const passageList = hiBank.PASSAGES;
 
       if (qNum <= 3) {
         const entry = unpackEntry(synList[tIdx * 3 + (qNum - 1)]);

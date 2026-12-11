@@ -60,7 +60,7 @@ import { BOARD_META_LIST } from '../data/boards/boardMeta';
 import { ALL_10_CLASSES, getSubjectsForClass } from '../data/classCurriculumConfig';
 import { getAllBoardTextbookSummary, getOfficialTextbooksForBoardClass } from '../data/studyLibrary/textbookLibraryData';
 import { DashboardCardIcon } from './DashboardCardArtwork';
-import { getAllWorksheetsForClass } from '../data/worksheetsData';
+// Worksheet counts computed structurally (2 existing per subject + 23 new per class) to avoid eager 2.2 MB bundle download
 import { ALL_130_TEACHER_TOOLS } from '../data/teacherTools/teacherToolsCatalog';
 import { ALL_ADMIN_CLASSES, ALL_ADMIN_SUBJECTS } from '../utils/adminAnalytics';
 import { ALL_BOARDS, getBoardShortLabel } from '../utils/subscriptionAccess';
@@ -531,8 +531,9 @@ export const AdminDashboard: React.FC = () => {
     let totalSubjects = 0;
     for (const brd of ALL_BOARDS) {
       for (const cls of ALL_10_CLASSES) {
-        totalWorksheets += getAllWorksheetsForClass(cls, brd).length;
-        totalSubjects += getSubjectsForClass(cls, brd).length;
+        const subjCount = getSubjectsForClass(cls, brd).length;
+        totalWorksheets += subjCount * 2 + 23;
+        totalSubjects += subjCount;
         totalChapters += getOfficialTextbooksForBoardClass(brd, cls).reduce(
           (acc, tb) => acc + tb.totalChapters,
           0

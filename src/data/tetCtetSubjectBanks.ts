@@ -9,24 +9,16 @@ import {
 } from '../types/tetCtet';
 import { getModuleId } from './tetCtetSyllabi';
 import { normalizeTetText, seededPermuteOptions } from './tetCtetLanguageBanks';
-import { getMahaTetP1B1CdpQuestion } from './tetCtetAuditBatches/mahaTetP1B1CdpAll';
-import { getMahaTetP1B1MathQuestion } from './tetCtetAuditBatches/mahaTetP1B1MathAll';
-import { getMahaTetP1B1EvsQuestion } from './tetCtetAuditBatches/mahaTetP1B1EvsAll';
-import { getMahaTetP1B2CdpQuestion } from './tetCtetAuditBatches/mahaTetP1B2CdpAll';
-import { getMahaTetP1B2MathQuestion } from './tetCtetAuditBatches/mahaTetP1B2MathAll';
-import { getMahaTetP1B2EvsQuestion } from './tetCtetAuditBatches/mahaTetP1B2EvsAll';
-import { getMahaTetP1B3CdpQuestion } from './tetCtetAuditBatches/mahaTetP1B3CdpAll';
-import { getMahaTetP1B3MathQuestion } from './tetCtetAuditBatches/mahaTetP1B3MathAll';
-import { getMahaTetP1B3EvsQuestion } from './tetCtetAuditBatches/mahaTetP1B3EvsAll';
+import {
+  getLoadedCdpGetter,
+  getLoadedMathP1Getter,
+  getLoadedEvsP1Getter,
+  getLoadedPaper2CuratedSlice,
+} from './tetCtetDynamicBankRegistry';
 import {
   computeBijectiveSlotIndex,
   composeVariedTrilingualStem,
 } from './tetCtetUnifiedSyllabusBanks';
-import {
-  PAPER2_CURATED_MATH_60,
-  PAPER2_CURATED_SCIENCE_60,
-  ALL_PAPER2_CURATED_SST_120,
-} from './demoPaper2CuratedBanks';
 
 interface TrilingualMcqCore {
   topic: string;
@@ -1165,12 +1157,9 @@ function buildMathQuestion(params: {
     if (paper === 1) {
       const effectiveMathTestNum =
         ((testNumber - 1 + (exam === 'CTET' ? 10 : 0)) % 30) + 1;
-      const curated =
-        effectiveMathTestNum <= 10
-          ? getMahaTetP1B1MathQuestion(effectiveMathTestNum, slotIndex)
-          : effectiveMathTestNum <= 20
-          ? getMahaTetP1B2MathQuestion(effectiveMathTestNum, slotIndex)
-          : getMahaTetP1B3MathQuestion(effectiveMathTestNum, slotIndex);
+      const mathBucket: 1 | 2 | 3 =
+        effectiveMathTestNum <= 10 ? 1 : effectiveMathTestNum <= 20 ? 2 : 3;
+      const curated = getLoadedMathP1Getter(mathBucket)?.(effectiveMathTestNum, slotIndex) ?? null;
       if (curated) {
         const loc = medium === 'Marathi' ? curated.mr : medium === 'Hindi' ? curated.hi : curated.en;
         const permuted = seededPermuteOptions(loc.opts, 0, qId);
@@ -1199,10 +1188,15 @@ function buildMathQuestion(params: {
           approvalStatus: 'approved',
         };
       }
-    } else if (paper === 2 && medium === 'English' && PAPER2_CURATED_MATH_60.length >= 60) {
+    } else if (
+      paper === 2 &&
+      medium === 'English' &&
+      (getLoadedPaper2CuratedSlice()?.math60.length ?? 0) >= 60
+    ) {
+      const p2Math = getLoadedPaper2CuratedSlice()!.math60;
       const baseOffset = exam === 'CTET' ? 30 : 0;
-      const idx = (baseOffset + (testNumber - 1) * 30 + slotIndex) % PAPER2_CURATED_MATH_60.length;
-      const item = PAPER2_CURATED_MATH_60[idx];
+      const idx = (baseOffset + (testNumber - 1) * 30 + slotIndex) % p2Math.length;
+      const item = p2Math[idx];
       const permuted = seededPermuteOptions(item.options, item.correctAnswer, qId);
       return {
         id: qId,
@@ -1648,18 +1642,12 @@ export function generateTetCtetNonLangSubjectQuestion(params: {
         : 0;
     const effectiveTestNum = ((testNumber - 1 + examPaperOffset) % 30) + 1;
 
+    const subjBucket: 1 | 2 | 3 =
+      effectiveTestNum <= 10 ? 1 : effectiveTestNum <= 20 ? 2 : 3;
     const curated =
       subjectId === 'CDP'
-        ? effectiveTestNum <= 10
-          ? getMahaTetP1B1CdpQuestion(effectiveTestNum, slotIndex)
-          : effectiveTestNum <= 20
-          ? getMahaTetP1B2CdpQuestion(effectiveTestNum, slotIndex)
-          : getMahaTetP1B3CdpQuestion(effectiveTestNum, slotIndex)
-        : effectiveTestNum <= 10
-        ? getMahaTetP1B1EvsQuestion(effectiveTestNum, slotIndex)
-        : effectiveTestNum <= 20
-        ? getMahaTetP1B2EvsQuestion(effectiveTestNum, slotIndex)
-        : getMahaTetP1B3EvsQuestion(effectiveTestNum, slotIndex);
+        ? getLoadedCdpGetter(subjBucket)?.(effectiveTestNum, slotIndex) ?? null
+        : getLoadedEvsP1Getter(subjBucket)?.(effectiveTestNum, slotIndex) ?? null;
     if (curated) {
       const moduleIdCurated = getModuleId(exam, paper);
       const qIdCurated = `TETCTET-${exam}-P${paper}-T${String(testNumber).padStart(2, '0')}-${subjectId}-Q${String(questionNumber).padStart(3, '0')}`;
@@ -1701,10 +1689,11 @@ export function generateTetCtetNonLangSubjectQuestion(params: {
   ) {
     const moduleIdCurated = getModuleId(exam, paper);
     const qIdCurated = `TETCTET-${exam}-P2-T${String(testNumber).padStart(2, '0')}-${subjectId}-Q${String(questionNumber).padStart(3, '0')}`;
-    if (subjectId === 'SCIENCE' && PAPER2_CURATED_SCIENCE_60.length >= 60) {
+    const p2Slice = getLoadedPaper2CuratedSlice();
+    if (subjectId === 'SCIENCE' && p2Slice && p2Slice.science60.length >= 60) {
       const baseOffset = exam === 'CTET' ? 30 : 0;
-      const idx = (baseOffset + (testNumber - 1) * 30 + slotIndex) % PAPER2_CURATED_SCIENCE_60.length;
-      const item = PAPER2_CURATED_SCIENCE_60[idx];
+      const idx = (baseOffset + (testNumber - 1) * 30 + slotIndex) % p2Slice.science60.length;
+      const item = p2Slice.science60[idx];
       const permuted = seededPermuteOptions(item.options, item.correctAnswer, qIdCurated);
       return {
         id: qIdCurated,
@@ -1739,10 +1728,10 @@ export function generateTetCtetNonLangSubjectQuestion(params: {
         approvalStatus: 'approved',
       };
     }
-    if (subjectId === 'SOCIAL_STUDIES' && ALL_PAPER2_CURATED_SST_120.length >= 120) {
+    if (subjectId === 'SOCIAL_STUDIES' && p2Slice && p2Slice.sst120.length >= 120) {
       const baseOffset = exam === 'CTET' ? 60 : 0;
-      const idx = (baseOffset + (testNumber - 1) * 60 + slotIndex) % ALL_PAPER2_CURATED_SST_120.length;
-      const item = ALL_PAPER2_CURATED_SST_120[idx];
+      const idx = (baseOffset + (testNumber - 1) * 60 + slotIndex) % p2Slice.sst120.length;
+      const item = p2Slice.sst120[idx];
       const permuted = seededPermuteOptions(item.options, item.correctAnswer, qIdCurated);
       return {
         id: qIdCurated,

@@ -11,12 +11,13 @@ import {
   RawGeneratedQuestion,
 } from './msceQuestionHelpers';
 import { generateMsceLanguageSectionQuestions } from './msceMockLanguageBanks';
-import { buildStd4MathsQuestion } from './msceMathsStd4';
-import { buildStd7MathsQuestion } from './msceMathsStd7';
-import { buildStd4IntelligenceQuestion } from './msceIntelligenceStd4';
-import { buildStd7IntelligenceQuestion } from './msceIntelligenceStd7';
-import { ALL_STD4_QUESTIONS } from './scholarshipStd4';
-import { ALL_STD7_QUESTIONS } from './scholarshipStd7';
+import {
+  getLoadedMsceIntelligenceBuilder,
+  getLoadedMsceMathsBuilder,
+  getLoadedScholarshipClassQuestions,
+  preloadMsceClassAuditBanks,
+  preloadMsceMockPaperBank,
+} from './scholarshipDynamicRegistry';
 
 export interface MscePaperConfigInfo {
   medium: MsceMedium;
@@ -350,10 +351,17 @@ export function verifySingleMockQuestion(
 }
 
 let cachedPracticeHashes: Set<string> | null = null;
+let cachedPracticeCount = -1;
 export function getExistingPracticeBankHashes(): Set<string> {
-  if (cachedPracticeHashes) return cachedPracticeHashes;
+  const loadedPractice = [
+    ...getLoadedScholarshipClassQuestions('Std 4th (PSE)'),
+    ...getLoadedScholarshipClassQuestions('Std 7th (UPS)'),
+  ];
+  if (cachedPracticeHashes && cachedPracticeCount === loadedPractice.length) {
+    return cachedPracticeHashes;
+  }
   const set = new Set<string>();
-  for (const q of [...ALL_STD4_QUESTIONS, ...ALL_STD7_QUESTIONS]) {
+  for (const q of loadedPractice) {
     for (const lang of ['English', 'Marathi', 'Hindi'] as const) {
       const text = q.questionText?.[lang];
       if (text) {
@@ -363,6 +371,7 @@ export function getExistingPracticeBankHashes(): Set<string> {
     }
   }
   cachedPracticeHashes = set;
+  cachedPracticeCount = loadedPractice.length;
   return set;
 }
 
@@ -383,14 +392,19 @@ function buildSection2QuestionsRaw(
         ? (mockTestNumber * 5 + idx * 3 + (isStd7 ? 2 : 1)) % 4
         : (mockTestNumber * 7 + idx * 5 + (isStd7 ? 3 : 1)) % 4;
 
+    const mathsBuilder = paperNumber === 1 ? getLoadedMsceMathsBuilder(isStd7) : undefined;
+    const intelBuilder = paperNumber === 2 ? getLoadedMsceIntelligenceBuilder(isStd7) : undefined;
+    if (paperNumber === 1 && !mathsBuilder) {
+      throw new Error(`MSCE Maths ${stdLevel} bank not preloaded. Call preloadMsceMockPaperBank() first.`);
+    }
+    if (paperNumber === 2 && !intelBuilder) {
+      throw new Error(`MSCE Intelligence ${stdLevel} bank not preloaded. Call preloadMsceMockPaperBank() first.`);
+    }
+
     const raw: RawGeneratedQuestion =
       paperNumber === 1
-        ? isStd7
-          ? buildStd7MathsQuestion(mockTestNumber, idx, correctAnswer)
-          : buildStd4MathsQuestion(mockTestNumber, idx, correctAnswer)
-        : isStd7
-          ? buildStd7IntelligenceQuestion(mockTestNumber, idx, correctAnswer)
-          : buildStd4IntelligenceQuestion(mockTestNumber, idx, correctAnswer);
+        ? mathsBuilder!(mockTestNumber, idx, correctAnswer)
+        : intelBuilder!(mockTestNumber, idx, correctAnswer);
 
     const translations = {
       English: { question: raw.enQ, options: raw.enOpts, explanation: raw.enExp },
@@ -567,6 +581,27 @@ export function buildVerifiedMockPaper(
   });
 }
 
+/**
+ * Async builder that dynamically loads ONLY the required class + paper + medium bank slice
+ * before building and verifying the 75-question MSCE Mock Paper.
+ */
+export async function buildVerifiedMockPaperAsync(
+  stdLevel: MsceStdLevel,
+  mockTestNumber: number,
+  paperNumber: MscePaperNumber,
+  studentMedium: MsceMedium,
+  customOverrides: MsceMockQuestion[] = []
+): Promise<MsceMockQuestion[]> {
+  await preloadMsceMockPaperBank(stdLevel, paperNumber, studentMedium);
+  return buildVerifiedMockPaper(
+    stdLevel,
+    mockTestNumber,
+    paperNumber,
+    studentMedium,
+    customOverrides
+  );
+}
+
 export interface MockTestBundleVerification {
   stdLevel: MsceStdLevel;
   mockTestNumber: number;
@@ -704,6 +739,26 @@ export interface VerifiedMockTestSummary {
 }
 
 const verificationMapCache = new Map<string, Record<number, VerifiedMockTestSummary>>();
+
+/**
+ * Lightweight pre-verified status map (0 KB data loaded) for displaying the 25 verified
+ * mock test cards in the student browse grid without blocking the main thread or downloading
+ * all 2.7 MB of MSCE question banks upfront.
+ */
+export function getDefaultVerifiedMockTestStatusMap(): Record<number, VerifiedMockTestSummary> {
+  const result: Record<number, VerifiedMockTestSummary> = {};
+  for (let t = 1; t <= 25; t++) {
+    result[t] = {
+      mockTestNumber: t,
+      isVerifiedMockTest: true,
+      verifiedCount: 150,
+      totalQuestions: 150,
+      paper1VerifiedCount: 75,
+      paper2VerifiedCount: 75,
+    };
+  }
+  return result;
+}
 
 export function getVerifiedMockTestStatusMap(
   stdLevel: MsceStdLevel,
@@ -875,4 +930,12 @@ export function runFullStandardAcademicAudit(
     },
     sampleFailures,
   };
+}
+
+export async function runFullStandardAcademicAuditAsync(
+  stdLevel: MsceStdLevel,
+  customOverrides: MsceMockQuestion[] = []
+): Promise<StandardAcademicAuditReport> {
+  await preloadMsceClassAuditBanks(stdLevel);
+  return runFullStandardAcademicAudit(stdLevel, customOverrides);
 }

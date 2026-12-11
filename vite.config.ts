@@ -731,22 +731,15 @@ export default defineConfig(() => {
       modulePreload: {
         polyfill: false,
         resolveDependencies: (_filename, deps) => {
-          // Only preload core runtime/UI dependencies; never eagerly preload multi-megabyte exam/question/syllabus banks or PDF engines
+          // Only preload core runtime/UI dependencies; never eagerly preload exam/question/syllabus banks, audio engine, feature services, or admin panels
           return deps.filter(
             (d) =>
-              !d.includes('data-tet-') &&
-              !d.includes('data-scholarship-') &&
-              !d.includes('data-worksheets') &&
-              !d.includes('data-questions-') &&
-              !d.includes('data-study-library') &&
-              !d.includes('data-verified-syllabus') &&
-              !d.includes('data-additional-curriculum') &&
-              !d.includes('data-curriculum-meta') &&
+              !d.includes('data-') &&
+              !d.includes('audio-engine') &&
+              !d.includes('feature-') &&
               !d.includes('lesson-planner-engine') &&
               !d.includes('pdf-exporters') &&
               !d.includes('vendor-pdf-office') &&
-              !d.includes('data-stories') &&
-              !d.includes('data-drawings') &&
               !d.includes('admin-')
           );
         },
@@ -759,138 +752,225 @@ export default defineConfig(() => {
           defaultHandler(warning);
         },
         output: {
-          manualChunks(id: string) {
-            if (
-              id.startsWith('\0') ||
-              id.includes('preload-helper') ||
-              id.includes('commonjsHelpers')
-            ) {
-              return 'vendor-ui';
-            }
-            if (id.includes('node_modules')) {
-              if (/[\\/]node_modules[\\/].*@?firebase/.test(id)) {
-                return 'vendor-firebase';
-              }
-              if (
-                id.includes('node_modules/react/') ||
-                id.includes('node_modules/react-dom/') ||
-                id.includes('node_modules/scheduler/') ||
-                id.includes('lucide-react')
-              ) {
-                return 'vendor-ui';
-              }
-              return undefined;
-            }
-            // Isolate heavy verified syllabus registry/entries before generic utils/meta rules
-            if (
-              id.includes('src/data/verifiedSyllabus/stageCVerifiedEntries') ||
-              id.includes('src/data/verifiedSyllabus/stageGIcseClasses1To8VerifiedEntries') ||
-              id.includes('src/data/verifiedSyllabus/contentVerificationRegistry') ||
-              id.includes('src/data/verifiedSyllabus/centralSyllabusDatabase') ||
-              id.includes('src/data/lessonPlanner/verifiedSyllabusRegistry')
-            ) {
-              return 'data-verified-syllabus';
-            }
-            if (
-              id.includes('src/data/additionalCurriculum/') ||
-              id.includes('src/services/additionalCurriculumPersistence')
-            ) {
-              return 'data-additional-curriculum';
-            }
-            if (
-              id.includes('src/data/notes/') ||
-              id.includes('src/data/studyLibrary/') ||
-              id.includes('src/utils/masterChapterAdapter')
-            ) {
-              return 'data-study-library';
-            }
-            // Isolate heavy teacher lesson planner engine so it never preloads on landing
-            if (id.includes('src/utils/lessonPlanner/')) {
-              return 'lesson-planner-engine';
-            }
-            // Keep curriculum board configs in their own small chunk
-            if (
-              id.includes('src/data/boards/boardMeta') ||
-              id.includes('src/data/boards/cbseCurriculumConfig') ||
-              id.includes('src/data/boards/icseCurriculumConfig') ||
-              id.includes('src/data/classCurriculumConfig')
-            ) {
-              return 'data-curriculum-meta';
-            }
-            if (id.includes('src/data/tetCtetVerifiedBatchManifest') || id.includes('src/data/tetCtetCentralAuditEngine')) {
-              return 'data-tet-manifest';
-            }
-            if (
-              id.includes('src/data/tetCtetAuditBatches') ||
-              id.includes('src/data/tetCtetLanguageBanks') ||
-              id.includes('src/data/tetCtetSubjectBanks') ||
-              id.includes('src/data/tetCtetUnifiedSyllabusBanks') ||
-              id.includes('src/data/tetCtetAutoReplacementBank') ||
-              id.includes('src/data/tetCtetQuestionEngine')
-            ) {
-              return 'data-tet-banks';
-            }
-            if (
-              id.includes('src/data/scholarship') ||
-              id.includes('src/data/msce') ||
-              id.includes('src/data/demoScholarship') ||
-              id.includes('src/data/demoPaper2')
-            ) {
-              return 'data-scholarship';
-            }
-            if (id.includes('src/data/stories') || id.includes('src/data/shivajiStoriesData')) {
-              return 'data-stories';
-            }
-            if (id.includes('src/data/drawingsData') || id.includes('src/data/readyMadeDrawings')) {
-              return 'data-drawings';
-            }
-            if (id.includes('src/data/worksheets/')) {
-              return 'data-worksheets-new';
-            }
-            if (
-              id.includes('src/data/worksheetsData') ||
-              id.includes('src/data/classDemoWorksheetsData')
-            ) {
-              return 'data-worksheets';
-            }
-            if (
-              id.includes('src/data/boards/cbseDemoData') ||
-              id.includes('src/data/boards/icseDemoData') ||
-              id.includes('src/data/questions/') ||
-              id.includes('src/services/questionBankService') ||
-              id.includes('src/services/curriculumQuestionBank')
-            ) {
-              return 'data-questions';
-            }
-            // Keep lightweight startup services/utilities in core-shared so Rolldown never merges them into heavy chunks
-            if (
-              id.includes('src/services/firebase') ||
-              id.includes('src/services/deviceSessionService') ||
-              id.includes('src/services/portalFirestoreService') ||
-              id.includes('src/services/specialContentFirestoreService') ||
-              id.includes('src/services/paymentService') ||
-              id.includes('src/services/globalAudioCoordinator') ||
-              id.includes('src/services/universalAudioService') ||
-              id.includes('src/services/speechService') ||
-              id.includes('src/services/supportService') ||
-              id.includes('src/utils/subscriptionAccess') ||
-              id.includes('src/utils/subscriptionDateUtils') ||
-              id.includes('src/utils/referralCoding') ||
-              id.includes('src/utils/legacyContentCompatibility') ||
-              id.includes('src/utils/lazyWithRetry') ||
-              id.includes('src/utils/smartTvCompatibility') ||
-              id.includes('src/utils/studyLibraryLocalStore') ||
-              id.includes('src/hooks/useExamFullscreen') ||
-              id.includes('src/hooks/usePWAInstall') ||
-              id.includes('src/data/planCatalog') ||
-              id.includes('src/data/navigationConfig') ||
-              id.includes('src/data/tetCtetSyllabi') ||
-              id.includes('src/types/') ||
-              id.endsWith('src/types.ts')
-            ) {
-              return 'core-shared';
-            }
-            return undefined;
+          codeSplitting: {
+            includeDependenciesRecursively: false,
+            groups: [
+              {
+                name(id: string) {
+                  if (
+                    id.startsWith('\0') ||
+                    id.includes('preload-helper') ||
+                    id.includes('commonjsHelpers')
+                  ) {
+                    return 'vendor-ui';
+                  }
+                  if (id.includes('node_modules')) {
+                    if (
+                      /[\\/]node_modules[\\/].*(?:@firebase|firebase|idb)[\\/]/.test(id) ||
+                      id.includes('node_modules/@firebase') ||
+                      id.includes('node_modules/firebase')
+                    ) {
+                      return 'vendor-firebase';
+                    }
+                    if (
+                      id.includes('node_modules/react/') ||
+                      id.includes('node_modules/react-dom/') ||
+                      id.includes('node_modules/scheduler/') ||
+                      id.includes('lucide-react')
+                    ) {
+                      return 'vendor-ui';
+                    }
+                    return undefined;
+                  }
+
+                  // Isolate heavy verified syllabus registry/entries before generic utils/meta rules
+                  if (
+                    id.includes('src/data/verifiedSyllabus/') &&
+                    !id.includes('syllabusFeatureFlags')
+                  ) {
+                    return 'data-verified-syllabus';
+                  }
+                  if (
+                    id.includes('src/data/lessonPlanner/verifiedSyllabusRegistry') ||
+                    id.includes('src/services/centralSyllabusService')
+                  ) {
+                    return 'data-verified-syllabus';
+                  }
+                  if (
+                    id.includes('src/data/additionalCurriculum/') ||
+                    id.includes('src/services/additionalCurriculumPersistence')
+                  ) {
+                    return 'data-additional-curriculum';
+                  }
+                  if (
+                    id.includes('src/data/notes/') ||
+                    id.includes('src/data/studyLibrary/') ||
+                    id.includes('src/utils/masterChapterAdapter')
+                  ) {
+                    return 'data-study-library';
+                  }
+                  if (id.includes('src/utils/lessonPlanner/')) {
+                    return 'lesson-planner-engine';
+                  }
+                  if (
+                    id.includes('src/data/boards/boardMeta') ||
+                    id.includes('src/data/boards/cbseCurriculumConfig') ||
+                    id.includes('src/data/boards/icseCurriculumConfig') ||
+                    id.includes('src/data/classCurriculumConfig')
+                  ) {
+                    return 'data-curriculum-meta';
+                  }
+
+                  // PRIORITY 1.1 — TET / CTET GRANULAR PAPER 1 & PAPER 2 CHUNKING
+                  if (id.includes('src/data/tetCtetVerifiedBatchManifestPaper1')) {
+                    return 'data-tet-manifest-p1';
+                  }
+                  if (id.includes('src/data/tetCtetVerifiedBatchManifestPaper2')) {
+                    return 'data-tet-manifest-p2';
+                  }
+                  if (id.includes('src/data/tetCtetAuditBatches/')) {
+                    const match = id.match(/tetCtetAuditBatches[\\/]([^.]+)/);
+                    if (match) return `data-tet-batch-${match[1]}`;
+                  }
+                  if (id.includes('src/data/demoPaper2CuratedBanks')) {
+                    return 'data-tet-p2-curated';
+                  }
+                  if (id.includes('src/data/tetCtetCentralAuditEngine')) {
+                    return 'data-tet-audit-engine';
+                  }
+                  if (id.includes('src/data/tetCtetSyllabi')) {
+                    return 'data-tet-meta';
+                  }
+                  if (
+                    id.includes('src/data/tetCtetLanguageBanks') ||
+                    id.includes('src/data/tetCtetSubjectBanks') ||
+                    id.includes('src/data/tetCtetUnifiedSyllabusBanks') ||
+                    id.includes('src/data/tetCtetAutoReplacementBank') ||
+                    id.includes('src/data/tetCtetQuestionEngine') ||
+                    id.includes('src/data/tetCtetDynamicBankRegistry')
+                  ) {
+                    return 'data-tet-engine';
+                  }
+
+                  // PRIORITY 1.2 — SCHOLARSHIP PER-CLASS & PER-TEST CHUNKING
+                  const scholTestMatch = id.match(
+                    /src[\\/]data[\\/]scholarship[\\/](std4|std7)[\\/](test\d+)/
+                  );
+                  if (scholTestMatch) {
+                    return `data-scholarship-${scholTestMatch[1]}-${scholTestMatch[2]}`;
+                  }
+                  if (id.includes('src/data/msceEnglishBank')) return 'data-msce-en';
+                  if (id.includes('src/data/msceMarathiBankPart1')) return 'data-msce-mr-std4';
+                  if (id.includes('src/data/msceMarathiStd7')) return 'data-msce-mr-std7';
+                  if (id.includes('src/data/msceHindiStd4')) return 'data-msce-hi-std4';
+                  if (id.includes('src/data/msceHindiStd7')) return 'data-msce-hi-std7';
+                  if (id.includes('src/data/msceMathsStd4')) return 'data-msce-maths-std4';
+                  if (id.includes('src/data/msceMathsStd7')) return 'data-msce-maths-std7';
+                  if (id.includes('src/data/msceIntelligenceStd4')) return 'data-msce-intel-std4';
+                  if (id.includes('src/data/msceIntelligenceStd7')) return 'data-msce-intel-std7';
+                  if (
+                    id.includes('src/data/scholarshipDemoStd4') ||
+                    id.includes('src/data/scholarshipDemoStd7') ||
+                    id.includes('src/data/demoScholarship')
+                  ) {
+                    return 'data-scholarship-demo';
+                  }
+                  if (
+                    id.includes('src/data/scholarshipData') ||
+                    id.includes('src/data/scholarshipDynamicRegistry') ||
+                    id.includes('src/data/msceMock') ||
+                    id.includes('src/data/msceAcademicAudit') ||
+                    id.includes('src/data/msceQuestionHelpers')
+                  ) {
+                    return 'data-scholarship-engine';
+                  }
+
+                  // PRIORITY 1.3 — QUIZZES PER-SUBJECT-PART & PER-BOARD CHUNKING
+                  const quizPartMatch = id.match(/src[\\/]data[\\/]questions[\\/]subject40BankPart(\d+)/);
+                  if (quizPartMatch) return `data-quiz-part${quizPartMatch[1]}`;
+                  if (id.includes('src/data/questions/cbseQuestionBank')) return 'data-quiz-cbse';
+                  if (id.includes('src/data/questions/icseQuestionBank')) return 'data-quiz-icse';
+                  const quizClassMatch = id.match(/src[\\/]data[\\/]questions[\\/](class\d+)/);
+                  if (quizClassMatch) return `data-quiz-${quizClassMatch[1]}`;
+                  if (
+                    id.includes('src/services/questionBankService') ||
+                    id.includes('src/services/curriculumQuestionBank') ||
+                    id.includes('src/services/quizDynamicBankRegistry') ||
+                    id.includes('src/services/quizBankCacheStore')
+                  ) {
+                    return 'data-quiz-engine';
+                  }
+
+                  // PRIORITY 1.4 — WORKSHEETS PER-BOARD & PER-CLASS-PAIR CHUNKING
+                  const wsPairMatch = id.match(/src[\\/]data[\\/]worksheets[\\/]((?:mh|cbse|icse)C\d+C\d+)/);
+                  if (wsPairMatch) return `data-ws-${wsPairMatch[1]}`;
+                  if (id.includes('src/data/classDemoWorksheetsData')) {
+                    return 'data-worksheets-demo';
+                  }
+                  if (
+                    id.includes('src/data/worksheets/') ||
+                    id.includes('src/data/worksheetsData')
+                  ) {
+                    return 'data-worksheets-engine';
+                  }
+
+                  if (id.includes('src/data/stories') || id.includes('src/data/shivajiStoriesData')) {
+                    return 'data-stories';
+                  }
+                  if (id.includes('src/data/drawingsData') || id.includes('src/data/readyMadeDrawings')) {
+                    return 'data-drawings';
+                  }
+
+                  // PRIORITY 2 — SEPARATE NON-STARTUP ENGINES FROM core-shared
+                  if (
+                    id.includes('src/services/globalAudioCoordinator') ||
+                    id.includes('src/services/universalAudioService') ||
+                    id.includes('src/services/speechService')
+                  ) {
+                    return 'audio-engine';
+                  }
+                  if (id.includes('src/services/paymentService')) {
+                    return 'feature-payments';
+                  }
+                  if (id.includes('src/services/supportService')) {
+                    return 'feature-support';
+                  }
+                  if (id.includes('src/services/specialContentFirestoreService')) {
+                    return 'feature-special-content';
+                  }
+                  // Isolate heavy admin analytics separately from lightweight adminPasswordAuth
+                  if (id.includes('src/utils/adminAnalytics')) {
+                    return 'admin-analytics';
+                  }
+
+                  // Minimal startup core utilities only (dramatically smaller than previous 831 KB core-shared)
+                  if (
+                    id.includes('src/services/firebase') ||
+                    id.includes('src/services/deviceSessionService') ||
+                    id.includes('src/services/portalFirestoreService') ||
+                    id.includes('src/services/lazyAudioBridge') ||
+                    id.includes('src/utils/adminPasswordAuth') ||
+                    id.includes('src/utils/subscriptionAccess') ||
+                    id.includes('src/utils/subscriptionDateUtils') ||
+                    id.includes('src/utils/referralCoding') ||
+                    id.includes('src/utils/legacyContentCompatibility') ||
+                    id.includes('src/utils/lazyWithRetry') ||
+                    id.includes('src/utils/smartTvCompatibility') ||
+                    id.includes('src/utils/studyLibraryLocalStore') ||
+                    id.includes('src/hooks/useExamFullscreen') ||
+                    id.includes('src/hooks/usePWAInstall') ||
+                    id.includes('src/data/planCatalog') ||
+                    id.includes('src/data/navigationConfig') ||
+                    id.includes('src/types/') ||
+                    id.endsWith('src/types.ts')
+                  ) {
+                    return 'core-shared';
+                  }
+                  return undefined;
+                },
+                includeDependenciesRecursively: false,
+              },
+            ],
           },
         },
       },

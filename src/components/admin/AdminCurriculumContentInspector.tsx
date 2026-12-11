@@ -37,7 +37,10 @@ import {
   getStudyMaterialChaptersIndex,
   getStudyMaterialForChapter,
 } from '../../data/notes/studyMaterialsData';
-import { getAllWorksheetsForClass } from '../../data/worksheetsData';
+import {
+  getAllWorksheetsForClass,
+  preloadWorksheetsForClassAndSubject,
+} from '../../data/worksheetsData';
 import { getExamPapersForSubject } from '../../data/studyLibrary/examPapersData';
 import { getVideoLessonsForSubject } from '../../data/studyLibrary/videoLessonsData';
 import {
@@ -269,10 +272,21 @@ export const AdminCurriculumContentInspector: React.FC<AdminCurriculumContentIns
     externalBundle,
   ]);
 
-  const classWorksheets = useMemo(
-    () => getAllWorksheetsForClass(selectedClass, selectedBoard),
-    [selectedClass, selectedBoard]
-  );
+  const [wsRev, setWsRev] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    void preloadWorksheetsForClassAndSubject(selectedClass, selectedBoard).then(() => {
+      if (!cancelled) setWsRev((r) => r + 1);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedClass, selectedBoard]);
+
+  const classWorksheets = useMemo(() => {
+    void wsRev;
+    return getAllWorksheetsForClass(selectedClass, selectedBoard);
+  }, [selectedClass, selectedBoard, wsRev]);
 
   const subjectWorksheets = useMemo(
     () => classWorksheets.filter((w) => w.subject === selectedSubject),

@@ -56,7 +56,8 @@ import {
   getAllWorksheetsForClass,
   getWorksheetsForClassAndSubject,
   getFreeDemoWorksheets,
-  getFreeDemoWorksheetIdsForClass
+  getFreeDemoWorksheetIdsForClass,
+  preloadWorksheetsForClassAndSubject,
 } from '../data/worksheetsData';
 import {
   canAccessWorksheet,
@@ -159,14 +160,16 @@ export const WorksheetsView: React.FC<WorksheetsViewProps> = ({
   );
   const isClassWorksheetsUnlocked = selectedClassInfo.isPaidActive || hasUniversalWs;
   const isPremiumStudent = isClassWorksheetsUnlocked;
+  const [worksheetsChunkRevision, setWorksheetsChunkRevision] = useState<number>(0);
+
   const freeDemoWorksheetIds = useMemo(
     () => getFreeDemoWorksheetIdsForClass(selectedClass, selectedBoard),
     [selectedClass, selectedBoard]
   );
-  const freeDemoWorksheets = useMemo(
-    () => getFreeDemoWorksheets(selectedClass, selectedBoard, selectedMedium),
-    [selectedClass, selectedBoard, selectedMedium]
-  );
+  const freeDemoWorksheets = useMemo(() => {
+    void worksheetsChunkRevision;
+    return getFreeDemoWorksheets(selectedClass, selectedBoard, selectedMedium);
+  }, [selectedClass, selectedBoard, selectedMedium, worksheetsChunkRevision]);
 
   // Keep selectedBoard & selectedClass synced to user's active workspace or explicit deep-link target
   useEffect(() => {
@@ -230,12 +233,30 @@ export const WorksheetsView: React.FC<WorksheetsViewProps> = ({
     return classSubjects.includes(selectedSubject) ? selectedSubject : 'ALL';
   }, [selectedSubject, classSubjects]);
 
+  // Dynamically load ONLY the selected board + class + subject worksheet chunk (~135 KB)
+  useEffect(() => {
+    let cancelled = false;
+    void preloadWorksheetsForClassAndSubject(
+      selectedClass,
+      selectedBoard,
+      effectiveSubject === 'ALL' ? undefined : effectiveSubject
+    ).then(() => {
+      if (!cancelled) {
+        setWorksheetsChunkRevision((rev) => rev + 1);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedClass, selectedBoard, effectiveSubject]);
+
   const subjectScopedWorksheets = useMemo(() => {
+    void worksheetsChunkRevision;
     if (effectiveSubject === 'ALL') {
       return getAllWorksheetsForClass(selectedClass, selectedBoard, selectedMedium);
     }
     return getWorksheetsForClassAndSubject(selectedClass, effectiveSubject, selectedBoard, selectedMedium);
-  }, [selectedClass, effectiveSubject, selectedBoard, selectedMedium]);
+  }, [selectedClass, effectiveSubject, selectedBoard, selectedMedium, worksheetsChunkRevision]);
 
   const inlineAdditional = useMemo(
     () =>

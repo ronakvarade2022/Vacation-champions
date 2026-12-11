@@ -1,14 +1,18 @@
-import { ALL_STD4_QUESTIONS } from './scholarshipStd4';
-import { ALL_STD7_QUESTIONS } from './scholarshipStd7';
+import {
+  getLoadedScholarshipClassQuestions,
+  getLoadedScholarshipTestQuestions,
+  loadAllScholarshipClassTests,
+  loadScholarshipTestSet,
+} from './scholarshipDynamicRegistry';
 
 export type ScholarshipClass = 'Std 4th (PSE)' | 'Std 7th (UPS)';
 
-export type ScholarshipLanguage = 
-  | 'Marathi' 
-  | 'English' 
+export type ScholarshipLanguage =
+  | 'Marathi'
+  | 'English'
   | 'Hindi';
 
-export type ScholarshipSection = 
+export type ScholarshipSection =
   | 'First Language'
   | 'Mathematics'
   | 'Second Language'
@@ -22,7 +26,7 @@ export interface ScholarshipQuestion {
   questionNumberInSet: number; // 1 to 30
   difficulty: 'easy' | 'moderate' | 'difficult';
   type: string;
-  
+
   // Multilingual question texts: mapped by language
   questionText: Record<string, string>;
   options: Record<string, [string, string, string, string]>;
@@ -35,7 +39,7 @@ export interface ScholarshipQuestion {
 export const MSCE_LANGUAGES: { id: ScholarshipLanguage; label: string; script: string }[] = [
   { id: 'Marathi', label: 'मराठी (Marathi)', script: 'मराठी' },
   { id: 'English', label: 'English', script: 'English' },
-  { id: 'Hindi', label: 'हिंदी (Hindi)', script: 'हिंदी' }
+  { id: 'Hindi', label: 'हिंदी (Hindi)', script: 'हिंदी' },
 ];
 
 export const SCHOLARSHIP_SECTION_BREAKDOWN: {
@@ -48,82 +52,80 @@ export const SCHOLARSHIP_SECTION_BREAKDOWN: {
   { section: 'First Language', count: 5, startQ: 1, endQ: 5, marksPerQuestion: 2 },
   { section: 'Mathematics', count: 10, startQ: 6, endQ: 15, marksPerQuestion: 2 },
   { section: 'Second Language', count: 5, startQ: 16, endQ: 20, marksPerQuestion: 2 },
-  { section: 'Intelligence Test', count: 10, startQ: 21, endQ: 30, marksPerQuestion: 2 }
+  { section: 'Intelligence Test', count: 10, startQ: 21, endQ: 30, marksPerQuestion: 2 },
 ];
 
-// Re-export pre-built authentic question banks
-export { ALL_STD4_QUESTIONS, ALL_STD7_QUESTIONS };
-export const STD_4_SCHOLARSHIP_BANK = ALL_STD4_QUESTIONS;
-export const STD_7_SCHOLARSHIP_BANK = ALL_STD7_QUESTIONS;
+export const SCHOLARSHIP_CLASS_BANK_COUNTS: Record<ScholarshipClass, number> = {
+  'Std 4th (PSE)': 300,
+  'Std 7th (UPS)': 300,
+};
+
+export { loadScholarshipTestSet, loadAllScholarshipClassTests };
 
 /**
- * Returns static 30 questions for a given class level and set number (1 to 10).
- * Strictly guarantees:
- * - First Language: 5 Questions (Q1 to Q5)
- * - Mathematics: 10 Questions (Q6 to Q15)
- * - Second Language: 5 Questions (Q16 to Q20)
- * - Intelligence Test: 10 Questions (Q21 to Q30)
- * Total = exactly 30 questions with 0 duplicates.
+ * Returns static 30 questions for a given class level and set number (1 to 10)
+ * from already-loaded dynamic chunks.
  */
 export function getScholarshipSetQuestions(
   classLevel: ScholarshipClass,
   setNumber: number
 ): ScholarshipQuestion[] {
-  const source = classLevel === 'Std 4th (PSE)' ? ALL_STD4_QUESTIONS : ALL_STD7_QUESTIONS;
-  const filtered = source.filter(q => q.testNumber === setNumber);
-  
+  const direct = getLoadedScholarshipTestQuestions(classLevel, setNumber);
+  if (direct.length === 30) {
+    return direct;
+  }
+  const source = getLoadedScholarshipClassQuestions(classLevel);
+  const filtered = source.filter((q) => q.testNumber === setNumber);
   if (filtered.length === 30) {
     return filtered;
   }
-
-  // Safety fallback guaranteeing exactly 30 questions
   return source.slice((setNumber - 1) * 30, setNumber * 30);
 }
 
 /**
- * DYNAMIC ZERO-REPETITION QUESTION SELECTOR:
- * Selects 30 unique questions for the given standard and set, prioritising questions
- * the student has NEVER attempted before.
- * 
- * Rules:
- * 1. Strictly 30 questions (5 First Language + 10 Mathematics + 5 Second Language + 10 Intelligence Test).
- * 2. Filters out any question whose ID is in attemptedQuestionIds.
- * 3. Never shows duplicate questions within a test.
- * 4. If the student has attempted all questions in the bank for a section, safely recycles questions
- *    so the exam never fails to generate.
+ * Async loader for a single Scholarship test set (1 to 10) for Std 4th OR Std 7th.
+ * Downloads ONLY that single ~65 KB test chunk!
+ */
+export async function getScholarshipSetQuestionsAsync(
+  classLevel: ScholarshipClass,
+  setNumber: number
+): Promise<ScholarshipQuestion[]> {
+  return loadScholarshipTestSet(classLevel, setNumber);
+}
+
+/**
+ * DYNAMIC ZERO-REPETITION QUESTION SELECTOR (sync version over already-loaded chunks).
  */
 export function getDynamicScholarshipQuestions(
   classLevel: ScholarshipClass,
   setNumber: number,
   attemptedQuestionIds: string[] = []
 ): ScholarshipQuestion[] {
-  const bank = classLevel === 'Std 4th (PSE)' ? ALL_STD4_QUESTIONS : ALL_STD7_QUESTIONS;
+  const directSet = getLoadedScholarshipTestQuestions(classLevel, setNumber);
+  const allLoaded = getLoadedScholarshipClassQuestions(classLevel);
+  const bank = allLoaded.length > 0 ? allLoaded : directSet;
   const attemptedSet = new Set(attemptedQuestionIds);
 
   const selectedQuestions: ScholarshipQuestion[] = [];
   const chosenIds = new Set<string>();
 
-  // For each section in standard MSCE exam
   for (const breakdown of SCHOLARSHIP_SECTION_BREAKDOWN) {
     const sec = breakdown.section;
     const requiredCount = breakdown.count;
 
-    // 1. Get default questions from this specific set
-    const setSecQuestions = bank.filter(q => q.testNumber === setNumber && q.section === sec);
+    const setSecQuestions = (directSet.length > 0 ? directSet : bank).filter(
+      (q) => q.testNumber === setNumber && q.section === sec
+    );
 
-    // 2. Separate into unattempted and already-attempted
-    const unattemptedInSet = setSecQuestions.filter(q => !attemptedSet.has(q.id));
+    const unattemptedInSet = setSecQuestions.filter((q) => !attemptedSet.has(q.id));
     const secSelected: ScholarshipQuestion[] = [...unattemptedInSet];
-    unattemptedInSet.forEach(q => chosenIds.add(q.id));
+    unattemptedInSet.forEach((q) => chosenIds.add(q.id));
 
-    // 3. If we still need more questions because student attempted some in this set,
-    // draw unattempted questions from other sets in the same standard and section
     if (secSelected.length < requiredCount) {
       const otherUnattemptedInBank = bank.filter(
-        q => q.section === sec && !attemptedSet.has(q.id) && !chosenIds.has(q.id)
+        (q) => q.section === sec && !attemptedSet.has(q.id) && !chosenIds.has(q.id)
       );
-      
-      // Shuffle candidates for diversity
+
       const shuffled = [...otherUnattemptedInBank].sort(() => Math.random() - 0.5);
       for (const q of shuffled) {
         if (secSelected.length >= requiredCount) break;
@@ -132,8 +134,6 @@ export function getDynamicScholarshipQuestions(
       }
     }
 
-    // 4. If the entire standard question bank is exhausted for this section,
-    // fill remainder from the default set questions
     if (secSelected.length < requiredCount) {
       for (const q of setSecQuestions) {
         if (secSelected.length >= requiredCount) break;
@@ -144,14 +144,49 @@ export function getDynamicScholarshipQuestions(
       }
     }
 
-    // Assign ordered question numbering Q1-Q30
     secSelected.forEach((q, idx) => {
       selectedQuestions.push({
         ...q,
-        questionNumberInSet: breakdown.startQ + idx
+        questionNumberInSet: breakdown.startQ + idx,
       });
     });
   }
 
   return selectedQuestions;
+}
+
+/**
+ * ASYNC DYNAMIC ZERO-REPETITION QUESTION SELECTOR:
+ * 1. Downloads ONLY the selected individual test chunk (~65 KB) for the selected class (Std 4th OR Std 7th).
+ * 2. Only if the student has previously attempted questions inside this test set, lazily fetches
+ *    additional test sets from the SAME class to maintain zero-repetition diversity.
+ */
+export async function getDynamicScholarshipQuestionsAsync(
+  classLevel: ScholarshipClass,
+  setNumber: number,
+  attemptedQuestionIds: string[] = []
+): Promise<ScholarshipQuestion[]> {
+  const safeSet = Math.max(1, Math.min(10, setNumber));
+  const primarySet = await loadScholarshipTestSet(classLevel, safeSet);
+  const attemptedSet = new Set(attemptedQuestionIds);
+
+  const needsOverflow = primarySet.some((q) => attemptedSet.has(q.id));
+  if (needsOverflow) {
+    // Load sibling test sets from the SAME class (never the other class) to provide fresh unattempted questions
+    for (let offset = 1; offset <= 9; offset++) {
+      const candidateSet = ((safeSet - 1 + offset) % 10) + 1;
+      await loadScholarshipTestSet(classLevel, candidateSet);
+      // Stop as soon as every section has enough unattempted questions
+      const loaded = getLoadedScholarshipClassQuestions(classLevel);
+      const allSectionsSatisfied = SCHOLARSHIP_SECTION_BREAKDOWN.every((b) => {
+        const unattemptedCount = loaded.filter(
+          (q) => q.section === b.section && !attemptedSet.has(q.id)
+        ).length;
+        return unattemptedCount >= b.count;
+      });
+      if (allSectionsSatisfied) break;
+    }
+  }
+
+  return getDynamicScholarshipQuestions(classLevel, safeSet, attemptedQuestionIds);
 }
