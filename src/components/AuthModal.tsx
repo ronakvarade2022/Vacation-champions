@@ -328,7 +328,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setAdminResetSentCount(0);
     setAdminPassword('');
     setShowAdminPassword(false);
-    if (defaultTab === 'teacher') {
+    if (defaultTab === 'school' || initialRegisterRole === 'school') {
+      setTab('school');
+      setSchoolSubMode(defaultTab === 'register' ? 'register' : 'register');
+    } else if (defaultTab === 'teacher') {
       setRegRoleType('teacher');
       setRegAvatar('👩‍🏫');
     } else if (defaultTab === 'register' && initialRegisterRole) {

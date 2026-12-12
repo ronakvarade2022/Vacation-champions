@@ -792,7 +792,7 @@ export function PublicLandingHomepage({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onOpenAuth('register', portal.id)}
+                    onClick={() => onOpenAuth(portal.id === 'school' ? 'school' : 'register', portal.id)}
                     className={`flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-xl font-extrabold text-xs transition-all cursor-pointer ${portal.registerBtnClass}`}
                   >
                     <UserPlus className="w-3.5 h-3.5" />
