@@ -1561,7 +1561,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         </div>
 
         {/* Focused Two-Option Bar for the Selected Portal (Login vs Register) */}
-        {tab !== 'admin' && (
+        {tab !== 'admin' && tab !== 'school' && (
           <div className="grid grid-cols-2 border-b border-slate-200 bg-slate-100 p-1.5 gap-1.5">
             <button
               type="button"
