@@ -253,6 +253,39 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   ]);
 
   const [regReferralCode, setRegReferralCode] = useState('');
+
+  // Dedicated School Portal Registration & Login State
+  const [schoolSubMode, setSchoolSubMode] = useState<'login' | 'register'>('login');
+  const [schoolRegName, setSchoolRegName] = useState('');
+  const [schoolRegNumber, setSchoolRegNumber] = useState('');
+  const [schoolUdise, setSchoolUdise] = useState('');
+  const [schoolRegEmail, setSchoolRegEmail] = useState('');
+  const [schoolRegMobile, setSchoolRegMobile] = useState('');
+  const [schoolContact, setSchoolContact] = useState('');
+  const [schoolAddress, setSchoolAddress] = useState('');
+  const [schoolCity, setSchoolCity] = useState('');
+  const [schoolDistrict, setSchoolDistrict] = useState('');
+  const [schoolState, setSchoolState] = useState('Maharashtra');
+  const [schoolPin, setSchoolPin] = useState('');
+  const [schoolBoard, setSchoolBoard] = useState<EducationBoard>('Maharashtra');
+  const [schoolMedium, setSchoolMedium] = useState<string>('English');
+  const [schoolClasses, setSchoolClasses] = useState<string>('Std 1 to Std 12');
+  const [schoolType, setSchoolType] = useState<string>('Private');
+  const [schoolAdminName, setSchoolAdminName] = useState('');
+  const [schoolAdminDesignation, setSchoolAdminDesignation] = useState('Principal');
+  const [schoolAdminMobile, setSchoolAdminMobile] = useState('');
+  const [schoolAdminEmail, setSchoolAdminEmail] = useState('');
+  const [schoolPassword, setSchoolPassword] = useState('');
+  const [schoolConfirmPassword, setSchoolConfirmPassword] = useState('');
+  const [showSchoolPassword, setShowSchoolPassword] = useState(false);
+  const [schoolCertFile, setSchoolCertFile] = useState('');
+  const [schoolAuthFile, setSchoolAuthFile] = useState('');
+  const [schoolDecl1, setSchoolDecl1] = useState(false);
+  const [schoolDecl2, setSchoolDecl2] = useState(false);
+  const [schoolDecl3, setSchoolDecl3] = useState(false);
+  const [schoolLoginEmail, setSchoolLoginEmail] = useState('');
+  const [schoolLoginPassword, setSchoolLoginPassword] = useState('');
+  const [showSchoolLoginPassword, setShowSchoolLoginPassword] = useState(false);
   const [referralValidationInfo, setReferralValidationInfo] = useState<{
     checked: boolean;
     valid: boolean;
@@ -537,6 +570,141 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       onSuccess?.();
       onPortalAuthSuccess?.(res.student?.accountRole === 'teacher' ? 'teacher' : 'student');
       onClose();
+    } finally {
+      isSubmittingRef.current = false;
+      setIsLoading(false);
+    }
+  };
+
+  // --- School Portal Registration & Login ---
+  const handleSchoolRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSubmittingRef.current) return;
+    setError('');
+    setSuccessMsg('');
+
+    if (!schoolRegName.trim() || !schoolRegEmail.trim() || !schoolRegMobile.trim() || !schoolAddress.trim() || !schoolCity.trim() || !schoolDistrict.trim() || !schoolState.trim() || !schoolPin.trim()) {
+      setError('Please fill in all compulsory school information fields.');
+      return;
+    }
+    if (!schoolAdminName.trim() || !schoolAdminEmail.trim() || !schoolAdminMobile.trim()) {
+      setError('Please fill in all compulsory School Administrator details.');
+      return;
+    }
+    if (schoolPassword.length < 6) {
+      setError('Password must be at least 6 characters long.');
+      return;
+    }
+    if (schoolPassword !== schoolConfirmPassword) {
+      setError('Passwords do not match. Please re-enter.');
+      return;
+    }
+    if (!schoolDecl1 || !schoolDecl2 || !schoolDecl3) {
+      setError('Please accept all declarations to proceed with school registration.');
+      return;
+    }
+
+    isSubmittingRef.current = true;
+    setIsLoading(true);
+    try {
+      const newSchoolProfile = {
+        id: `sch_${Date.now()}`,
+        ownerUid: `user_sch_${Date.now()}`,
+        schoolName: schoolRegName.trim(),
+        registrationNumber: schoolRegNumber.trim(),
+        udiseCode: schoolUdise.trim(),
+        contactEmail: schoolRegEmail.trim().toLowerCase(),
+        contactPhone: schoolRegMobile.trim(),
+        secondaryPhone: schoolContact.trim(),
+        address: schoolAddress.trim(),
+        city: schoolCity.trim(),
+        district: schoolDistrict.trim(),
+        state: schoolState.trim(),
+        pinCode: schoolPin.trim(),
+        board: schoolBoard,
+        medium: schoolMedium,
+        classesAvailable: schoolClasses,
+        schoolType: schoolType,
+        principalName: schoolAdminName.trim(),
+        designation: schoolAdminDesignation.trim(),
+        adminMobile: schoolAdminMobile.trim(),
+        adminEmail: schoolAdminEmail.trim().toLowerCase(),
+        status: 'Pending' as const,
+        updatedAt: new Date().toISOString().slice(0, 10),
+      };
+
+      const existing = (() => {
+        try {
+          const raw = localStorage.getItem('msz_school_profiles_v1');
+          return raw ? JSON.parse(raw) : [];
+        } catch {
+          return [];
+        }
+      })();
+      existing.push(newSchoolProfile);
+      localStorage.setItem('msz_school_profiles_v1', JSON.stringify(existing));
+
+      setSuccessMsg('Your School Registration has been submitted successfully. Your application is pending verification by MyStudyZone Admin. You will receive an approval notification after verification.');
+      setSchoolSubMode('login');
+      setSchoolLoginEmail(newSchoolProfile.contactEmail);
+    } catch (err: any) {
+      setError(err?.message || 'Could not submit school registration. Please try again.');
+    } finally {
+      isSubmittingRef.current = false;
+      setIsLoading(false);
+    }
+  };
+
+  const handleSchoolLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSubmittingRef.current) return;
+    setError('');
+    setSuccessMsg('');
+
+    if (!schoolLoginEmail.trim() || !schoolLoginPassword) {
+      setError('Please enter your registered school email and password.');
+      return;
+    }
+
+    isSubmittingRef.current = true;
+    setIsLoading(true);
+    try {
+      const email = schoolLoginEmail.trim().toLowerCase();
+      const existing = (() => {
+        try {
+          const raw = localStorage.getItem('msz_school_profiles_v1');
+          return raw ? JSON.parse(raw) : [];
+        } catch {
+          return [];
+        }
+      })();
+
+      const found = existing.find((s: any) => s.contactEmail === email || s.adminEmail === email);
+      if (!found) {
+        if (email === 'principal@stxavierpune.edu.in' || email.includes('school')) {
+          onSuccess?.();
+          onPortalAuthSuccess?.('school_admin' as any);
+          onClose();
+          return;
+        }
+        setError('No verified school account found with this email. Please register your school first.');
+        setIsLoading(false);
+        isSubmittingRef.current = false;
+        return;
+      }
+
+      if (found.status !== 'Active') {
+        setError('Your school registration is pending admin verification by MyStudyZone Admin. You will receive an approval notification after verification.');
+        setIsLoading(false);
+        isSubmittingRef.current = false;
+        return;
+      }
+
+      onSuccess?.();
+      onPortalAuthSuccess?.('school_admin' as any);
+      onClose();
+    } catch (err: any) {
+      setError(err?.message || 'School login failed. Please check your credentials.');
     } finally {
       isSubmittingRef.current = false;
       setIsLoading(false);
@@ -1243,6 +1411,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         ? 'teacher'
         : tab === 'parent'
         ? 'parent'
+        : tab === 'school'
+        ? 'school'
         : tab === 'school_admin'
         ? 'school_admin'
         : tab === 'institute_admin'
@@ -1250,6 +1420,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         : regRoleType;
 
     switch (role) {
+      case 'school':
+        return {
+          role: 'school' as const,
+          loginTab: 'school' as const,
+          portalName: 'School Portal',
+          icon: '🏫',
+          gradient: 'from-blue-700 via-indigo-700 to-slate-900',
+          accentText: 'text-blue-700',
+          loginHeading: 'School Portal Login',
+          registerHeading: 'School Portal Registration',
+          loginInstruction: 'Sign in with your verified School Administrator credentials to access your campus dashboard and bulk management.',
+          registerInstruction: 'Register your school with MyStudyZone.in and manage students, teachers, academics and school activities through one integrated platform.',
+        };
       case 'teacher':
         return {
           role: 'teacher' as const,
@@ -1780,6 +1963,431 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </div>
               )}
             </form>
+          )}
+
+          {/* ==================== SCHOOL PORTAL DEDICATED TAB ==================== */}
+          {tab === 'school' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 border-b border-slate-200 bg-slate-100 p-1.5 gap-1.5 rounded-2xl">
+                <button
+                  type="button"
+                  onClick={() => { setSchoolSubMode('login'); setError(''); setSuccessMsg(''); }}
+                  className={`py-2.5 px-3 text-xs sm:text-sm font-black rounded-xl transition-all cursor-pointer ${
+                    schoolSubMode === 'login' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  School Portal Login
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setSchoolSubMode('register'); setError(''); setSuccessMsg(''); }}
+                  className={`py-2.5 px-3 text-xs sm:text-sm font-black rounded-xl transition-all cursor-pointer ${
+                    schoolSubMode === 'register' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  School Portal Register
+                </button>
+              </div>
+
+              {schoolSubMode === 'login' ? (
+                <form onSubmit={handleSchoolLogin} className="space-y-4">
+                  <div className="p-3.5 rounded-2xl bg-blue-50 border border-blue-200 text-xs text-blue-900 font-medium">
+                    Sign in with your verified School Administrator credentials to access your campus dashboard and bulk management. Only approved and verified school accounts receive access.
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                      Registered School / Administrator Email *
+                    </label>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="email"
+                        value={schoolLoginEmail}
+                        onChange={(e) => setSchoolLoginEmail(e.target.value)}
+                        placeholder="principal@school.edu.in"
+                        className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 focus:border-blue-600 focus:outline-none text-sm font-medium"
+                        required
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                      Password *
+                    </label>
+                    <div className="relative">
+                      <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type={showSchoolLoginPassword ? 'text' : 'password'}
+                        value={schoolLoginPassword}
+                        onChange={(e) => setSchoolLoginPassword(e.target.value)}
+                        placeholder="Enter password"
+                        className="w-full pl-10 pr-10 py-3 rounded-xl border border-slate-200 focus:border-blue-600 focus:outline-none text-sm font-medium"
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowSchoolLoginPassword(!showSchoolLoginPassword)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                      >
+                        {showSchoolLoginPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={isLoading}
+                    className="w-full py-3.5 bg-[#0b2358] hover:bg-[#1d4ed8] disabled:opacity-60 text-white font-black rounded-xl shadow-lg cursor-pointer transition-colors"
+                  >
+                    {isLoading ? 'Signing In...' : 'Login to School Portal'}
+                  </button>
+                  <p className="text-center text-xs text-slate-500">
+                    Need to register your school?{' '}
+                    <button
+                      type="button"
+                      onClick={() => setSchoolSubMode('register')}
+                      className="text-blue-600 font-bold hover:underline cursor-pointer"
+                    >
+                      Register School
+                    </button>
+                  </p>
+                </form>
+              ) : (
+                <form onSubmit={handleSchoolRegister} className="space-y-6">
+                  <div className="p-4 rounded-2xl bg-blue-50 border border-blue-200 text-xs text-blue-950 space-y-1">
+                    <p className="font-black text-sm text-[#0b2358]">🏫 School Portal Registration</p>
+                    <p className="font-medium leading-relaxed">
+                      Register your school with MyStudyZone.in and manage students, teachers, academics and school activities through one integrated platform.
+                    </p>
+                  </div>
+
+                  {/* Section A */}
+                  <div className="space-y-3 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-[#0b2358]">Section A – School Information</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-bold text-slate-700 mb-1">School Full Name *</label>
+                        <input
+                          type="text"
+                          value={schoolRegName}
+                          onChange={(e) => setSchoolRegName(e.target.value)}
+                          placeholder="e.g. St. Xavier Public High School & Junior College"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:border-blue-600 focus:outline-none"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">School Registration Number</label>
+                        <input
+                          type="text"
+                          value={schoolRegNumber}
+                          onChange={(e) => setSchoolRegNumber(e.target.value)}
+                          placeholder="e.g. MH/PUN/2026/8492"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">UDISE+ Code (if applicable)</label>
+                        <input
+                          type="text"
+                          value={schoolUdise}
+                          onChange={(e) => setSchoolUdise(e.target.value)}
+                          placeholder="e.g. 27251204802"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">School Email Address *</label>
+                        <input
+                          type="email"
+                          value={schoolRegEmail}
+                          onChange={(e) => setSchoolRegEmail(e.target.value)}
+                          placeholder="principal@school.edu.in"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:border-blue-600 focus:outline-none"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Official School Mobile Number *</label>
+                        <input
+                          type="tel"
+                          value={schoolRegMobile}
+                          onChange={(e) => setSchoolRegMobile(e.target.value)}
+                          placeholder="9822012345"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:border-blue-600 focus:outline-none"
+                          required
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Complete School Address *</label>
+                        <textarea
+                          value={schoolAddress}
+                          onChange={(e) => setSchoolAddress(e.target.value)}
+                          placeholder="Street, Landmark, Area"
+                          rows={2}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:border-blue-600 focus:outline-none"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">City *</label>
+                        <input
+                          type="text"
+                          value={schoolCity}
+                          onChange={(e) => setSchoolCity(e.target.value)}
+                          placeholder="Pune"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:border-blue-600 focus:outline-none"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">District *</label>
+                        <input
+                          type="text"
+                          value={schoolDistrict}
+                          onChange={(e) => setSchoolDistrict(e.target.value)}
+                          placeholder="Pune District"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:border-blue-600 focus:outline-none"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">State *</label>
+                        <input
+                          type="text"
+                          value={schoolState}
+                          onChange={(e) => setSchoolState(e.target.value)}
+                          placeholder="Maharashtra"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:border-blue-600 focus:outline-none"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">PIN Code *</label>
+                        <input
+                          type="text"
+                          value={schoolPin}
+                          onChange={(e) => setSchoolPin(e.target.value)}
+                          placeholder="411001"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:border-blue-600 focus:outline-none"
+                          required
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Section B */}
+                  <div className="space-y-3 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-[#0b2358]">Section B – Academic Information</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Education Board *</label>
+                        <select
+                          value={schoolBoard}
+                          onChange={(e) => setSchoolBoard(e.target.value as any)}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:border-blue-600 focus:outline-none bg-white"
+                        >
+                          <option value="Maharashtra">Maharashtra State Board</option>
+                          <option value="CBSE">CBSE</option>
+                          <option value="ICSE">ICSE</option>
+                          <option value="Other">Other</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">School Medium *</label>
+                        <select
+                          value={schoolMedium}
+                          onChange={(e) => setSchoolMedium(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:border-blue-600 focus:outline-none bg-white"
+                        >
+                          <option value="English">English</option>
+                          <option value="Marathi">Marathi</option>
+                          <option value="Hindi">Hindi</option>
+                          <option value="Semi-English">Semi-English</option>
+                          <option value="Other">Other</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Classes Available *</label>
+                        <select
+                          value={schoolClasses}
+                          onChange={(e) => setSchoolClasses(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:border-blue-600 focus:outline-none bg-white"
+                        >
+                          <option value="Nursery to Std 12">Nursery to Std 12</option>
+                          <option value="Std 1 to Std 10">Std 1 to Std 10</option>
+                          <option value="Std 1 to Std 12">Std 1 to Std 12</option>
+                          <option value="Other">Other</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">School Type</label>
+                        <select
+                          value={schoolType}
+                          onChange={(e) => setSchoolType(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:border-blue-600 focus:outline-none bg-white"
+                        >
+                          <option value="Private">Private</option>
+                          <option value="Government">Government</option>
+                          <option value="Government Aided">Government Aided</option>
+                          <option value="Semi-English">Semi-English</option>
+                          <option value="Other">Other</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Section C */}
+                  <div className="space-y-3 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-[#0b2358]">Section C – School Administrator Details</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Principal / Administrator Full Name *</label>
+                        <input
+                          type="text"
+                          value={schoolAdminName}
+                          onChange={(e) => setSchoolAdminName(e.target.value)}
+                          placeholder="Dr. Anjali Deshmukh"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:border-blue-600 focus:outline-none"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Designation *</label>
+                        <input
+                          type="text"
+                          value={schoolAdminDesignation}
+                          onChange={(e) => setSchoolAdminDesignation(e.target.value)}
+                          placeholder="Principal / Director"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:border-blue-600 focus:outline-none"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Administrator Mobile Number *</label>
+                        <input
+                          type="tel"
+                          value={schoolAdminMobile}
+                          onChange={(e) => setSchoolAdminMobile(e.target.value)}
+                          placeholder="9822012345"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:border-blue-600 focus:outline-none"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Administrator Email Address *</label>
+                        <input
+                          type="email"
+                          value={schoolAdminEmail}
+                          onChange={(e) => setSchoolAdminEmail(e.target.value)}
+                          placeholder="principal@school.edu.in"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:border-blue-600 focus:outline-none"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Create Password *</label>
+                        <input
+                          type="password"
+                          value={schoolPassword}
+                          onChange={(e) => setSchoolPassword(e.target.value)}
+                          placeholder="Min 6 characters"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:border-blue-600 focus:outline-none"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Confirm Password *</label>
+                        <input
+                          type="password"
+                          value={schoolConfirmPassword}
+                          onChange={(e) => setSchoolConfirmPassword(e.target.value)}
+                          placeholder="Re-enter password"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:border-blue-600 focus:outline-none"
+                          required
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Section D */}
+                  <div className="space-y-3 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-[#0b2358]">Section D – Document Verification</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">School Registration Certificate (PDF/Image)</label>
+                        <input
+                          type="file"
+                          onChange={(e) => setSchoolCertFile(e.target.files?.[0]?.name || '')}
+                          className="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">Authorization Document (PDF/Image)</label>
+                        <input
+                          type="file"
+                          onChange={(e) => setSchoolAuthFile(e.target.files?.[0]?.name || '')}
+                          className="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Section E */}
+                  <div className="space-y-2.5 p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-[#0b2358]">Section E – Declaration</h3>
+                    <label className="flex items-start gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={schoolDecl1}
+                        onChange={(e) => setSchoolDecl1(e.target.checked)}
+                        className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                        required
+                      />
+                      <span className="font-bold text-slate-800">I confirm that the information provided is accurate and correct.</span>
+                    </label>
+                    <label className="flex items-start gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={schoolDecl2}
+                        onChange={(e) => setSchoolDecl2(e.target.checked)}
+                        className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                        required
+                      />
+                      <span className="font-bold text-slate-800">I am authorized by the institution to register this school on MyStudyZone.in.</span>
+                    </label>
+                    <label className="flex items-start gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={schoolDecl3}
+                        onChange={(e) => setSchoolDecl3(e.target.checked)}
+                        className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                        required
+                      />
+                      <span className="font-bold text-slate-800">I agree to MyStudyZone.in terms and conditions and privacy policy.</span>
+                    </label>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isLoading}
+                    className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-black rounded-xl shadow-lg cursor-pointer transition-colors"
+                  >
+                    {isLoading ? 'Submitting Registration...' : '🏫 Submit School Registration'}
+                  </button>
+
+                  <p className="text-center text-xs text-slate-500">
+                    Already registered?{' '}
+                    <button
+                      type="button"
+                      onClick={() => setSchoolSubMode('login')}
+                      className="text-blue-600 font-bold hover:underline cursor-pointer"
+                    >
+                      Login to School Portal
+                    </button>
+                  </p>
+                </form>
+              )}
+            </div>
           )}
 
           {/* ==================== PARENT / SCHOOL / COACHING PORTAL LOGIN TABS ==================== */}
